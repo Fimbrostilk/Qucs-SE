@@ -3,6 +3,7 @@
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QApplication>
+#include <QCursor>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QPainter>
@@ -10,8 +11,10 @@
 #include <QPainterPathStroker>
 #include <QPen>
 #include <QStyleOptionGraphicsItem>
+#include <QTransform>
 #include <QWidget>
 
+#include <algorithm>
 #include <cmath>
 
 namespace qucsse::schematic {
@@ -22,9 +25,23 @@ QPalette activePalette(QWidget *widget) {
     return widget ? widget->palette() : QApplication::palette();
 }
 
-QPointF snapToGrid(const QPointF &pt, int step) {
+QPointF snapToStep(const QPointF &pt, int step) {
     const double s = static_cast<double>(step);
     return QPointF(std::round(pt.x() / s) * s, std::round(pt.y() / s) * s);
+}
+
+QFont designatorFont() {
+    QFont f = QApplication::font();
+    f.setPointSizeF(9.0);
+    f.setBold(true);
+    return f;
+}
+
+QFont valueFont() {
+    QFont f = QApplication::font();
+    f.setPointSizeF(8.5);
+    f.setBold(false);
+    return f;
 }
 
 } // namespace
@@ -34,6 +51,7 @@ ComponentGraphicsItem::ComponentGraphicsItem(core::ComponentInstance instance,
                                              int gridStep,
                                              bool ghost)
     : m_instance(std::move(instance)), m_symbol(symbol), m_gridStep(gridStep), m_ghost(ghost) {
+    m_tightBox = computeTightLocalBox();
     setPos(m_instance.position);
     m_dragStartPos = pos();
 
@@ -45,13 +63,24 @@ ComponentGraphicsItem::ComponentGraphicsItem(core::ComponentInstance instance,
     setZValue(m_ghost ? 10.0 : 2.0);
 }
 
+QRectF ComponentGraphicsItem::computeTightLocalBox() const {
+    const QRectF base = m_symbol ? m_symbol->boundingRect() : QRectF(-20.0, -20.0, 40.0, 40.0);
+    QTransform xform;
+    xform.rotate(static_cast<qreal>(m_instance.rotationDeg));
+    if (m_instance.mirrorX) {
+        xform.scale(-1.0, 1.0);
+    }
+    return xform.mapRect(base).adjusted(-2.0, -2.0, 2.0, 2.0);
+}
+
 QRectF ComponentGraphicsItem::boundingRect() const {
-    QRectF base = m_symbol ? m_symbol->boundingRect() : QRectF(-24.0, -24.0, 48.0, 48.0);
-    // Include generous margin for rotated/unrotated text labels
-    const qreal extent = std::max(std::abs(base.left()), std::abs(base.right()));
-    const qreal extentY = std::max(std::abs(base.top()), std::abs(base.bottom()));
-    const qreal r = std::max(extent, extentY) + 46.0;
-    return QRectF(-r, -r, 2.0 * r, 2.0 * r);
+    return m_tightBox;
+}
+
+QPainterPath ComponentGraphicsItem::shape() const {
+    QPainterPath path;
+    path.addRect(m_tightBox);
+    return path;
 }
 
 void ComponentGraphicsItem::paint(QPainter *painter,
@@ -74,52 +103,144 @@ void ComponentGraphicsItem::paint(QPainter *painter,
     }
     painter->restore();
 
-    // Draw upright designator and value text (skip on ground symbols unless selected)
-    if (m_symbol && m_symbol->isGround) {
-        return;
+    if (selected) {
+        painter->save();
+        QColor selColor = pal.color(QPalette::Highlight);
+        selColor.setAlphaF(0.65);
+        painter->setPen(QPen(selColor, 1.0, Qt::DashLine));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(m_tightBox.adjusted(1.0, 1.0, -1.0, -1.0));
+        painter->restore();
     }
+}
+
+QVariant ComponentGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange && !m_ghost) {
+        const QPointF snapped = snapToStep(value.toPointF(), m_gridStep);
+        if (m_textItem) {
+            const QPointF delta = snapped - pos();
+            if (!delta.isNull()) {
+                m_textItem->syncWithComponentMove(delta);
+            }
+        }
+        return snapped;
+    }
+    return QGraphicsItem::itemChange(change, value);
+}
+
+QPointF ComponentTextGraphicsItem::computeDefaultLocalAnchor(
+    const core::ComponentInstance &instance, const core::SymbolDefinition *symbol) {
+    const QPointF baseLocal = symbol ? symbol->labelOffset : QPointF(0.0, -22.0);
+    QPointF transformed =
+        core::transformSymbolPoint(baseLocal, QPointF(0.0, 0.0), instance.rotationDeg,
+                                   instance.mirrorX);
+
+    // Keep text cleanly outside the tight symbol box when rotated 90/270 deg
+    if (symbol && (instance.rotationDeg % 180 != 0)) {
+        const QRectF base = symbol->boundingRect();
+        QTransform xform;
+        xform.rotate(static_cast<qreal>(instance.rotationDeg));
+        if (instance.mirrorX) {
+            xform.scale(-1.0, 1.0);
+        }
+        const QRectF rotBox = xform.mapRect(base);
+        if (transformed.x() >= 0.0) {
+            transformed.setX(std::max(transformed.x(), rotBox.right() + 26.0));
+        } else {
+            transformed.setX(std::min(transformed.x(), rotBox.left() - 26.0));
+        }
+    }
+    return transformed;
+}
+
+ComponentTextGraphicsItem::ComponentTextGraphicsItem(const core::ComponentInstance &instance,
+                                                     const core::SymbolDefinition *symbol,
+                                                     int snapStep,
+                                                     bool ghost)
+    : m_componentId(instance.id), m_designator(instance.designator), m_value(instance.value()),
+      m_snapStep(snapStep), m_ghost(ghost) {
+    const QPointF localAnchor = computeDefaultLocalAnchor(instance, symbol);
+    m_baseAnchorScenePos = instance.position + localAnchor;
+
+    const QFontMetricsF desFm(designatorFont());
+    const QFontMetricsF valFm(valueFont());
+    const qreal desW = desFm.horizontalAdvance(m_designator);
+    const qreal valW = m_value.isEmpty() ? 0.0 : valFm.horizontalAdvance(m_value);
+    const qreal w = std::max<qreal>(20.0, std::max(desW, valW)) + 8.0;
+    const qreal lineH = std::max(desFm.height(), 13.0);
+    const qreal totalH = m_value.isEmpty() ? (lineH + 4.0) : (lineH + valFm.height() + 4.0);
+    m_textBounds = QRectF(-w / 2.0, -totalH / 2.0, w, totalH);
+
+    setPos(m_baseAnchorScenePos + instance.textOffset);
+    m_dragStartPos = pos();
+
+    if (!m_ghost) {
+        setFlag(QGraphicsItem::ItemIsSelectable, true);
+        setFlag(QGraphicsItem::ItemIsMovable, true);
+        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
+        setCursor(Qt::OpenHandCursor);
+    }
+    setZValue(m_ghost ? 10.5 : 3.5);
+}
+
+QRectF ComponentTextGraphicsItem::boundingRect() const {
+    return m_textBounds;
+}
+
+void ComponentTextGraphicsItem::paint(QPainter *painter,
+                                      const QStyleOptionGraphicsItem *option,
+                                      QWidget *widget) {
+    const QPalette pal = activePalette(widget);
+    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
 
     painter->save();
     if (m_ghost) {
         painter->setOpacity(0.55);
     }
 
-    QFont font = painter->font();
-    font.setPointSizeF(9.0);
-    font.setBold(true);
-    painter->setFont(font);
+    if (selected) {
+        QColor selColor = pal.color(QPalette::Highlight);
+        selColor.setAlphaF(0.65);
+        painter->setPen(QPen(selColor, 1.0, Qt::DotLine));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRoundedRect(m_textBounds.adjusted(0.5, 0.5, -0.5, -0.5), 2.0, 2.0);
+    }
+
+    const QFont dFont = designatorFont();
+    const QFont vFont = valueFont();
+    const qreal topH = QFontMetricsF(dFont).height();
+
+    painter->setFont(dFont);
     painter->setPen(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::WindowText));
+    if (m_value.isEmpty()) {
+        painter->drawText(m_textBounds, Qt::AlignCenter, m_designator);
+    } else {
+        const QRectF desRect(m_textBounds.left(), m_textBounds.top() + 1.0, m_textBounds.width(),
+                             topH);
+        painter->drawText(desRect, Qt::AlignCenter, m_designator);
 
-    const QPointF labelPos = m_symbol ? core::transformSymbolPoint(
-                                            m_symbol->labelOffset, QPointF(0.0, 0.0),
-                                            m_instance.rotationDeg, m_instance.mirrorX)
-                                      : QPointF(0.0, -22.0);
-    const QPointF valuePos = m_symbol ? core::transformSymbolPoint(
-                                            m_symbol->valueOffset, QPointF(0.0, 0.0),
-                                            m_instance.rotationDeg, m_instance.mirrorX)
-                                      : QPointF(0.0, 24.0);
-
-    const QRectF desRect(labelPos.x() - 48.0, labelPos.y() - 9.0, 96.0, 18.0);
-    painter->drawText(desRect, Qt::AlignCenter, m_instance.designator);
-
-    const QString valStr = m_instance.value();
-    if (!valStr.isEmpty()) {
-        font.setBold(false);
-        font.setPointSizeF(8.5);
-        painter->setFont(font);
+        painter->setFont(vFont);
         QColor valColor = pal.color(QPalette::WindowText);
-        valColor.setAlphaF(selected ? 1.0 : 0.8);
+        valColor.setAlphaF(selected ? 1.0 : 0.80);
         painter->setPen(selected ? pal.color(QPalette::Highlight) : valColor);
-        const QRectF valRect(valuePos.x() - 72.0, valuePos.y() - 9.0, 144.0, 18.0);
-        painter->drawText(valRect, Qt::AlignCenter, valStr);
+        const QRectF valRect(m_textBounds.left(), m_textBounds.top() + topH + 1.0,
+                             m_textBounds.width(), m_textBounds.height() - topH - 2.0);
+        painter->drawText(valRect, Qt::AlignCenter, m_value);
     }
 
     painter->restore();
 }
 
-QVariant ComponentGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
-    if (change == ItemPositionChange && !m_ghost) {
-        return snapToGrid(value.toPointF(), m_gridStep);
+void ComponentTextGraphicsItem::syncWithComponentMove(const QPointF &componentDelta) {
+    m_syncingFromComponent = true;
+    m_baseAnchorScenePos += componentDelta;
+    setPos(pos() + componentDelta);
+    m_syncingFromComponent = false;
+}
+
+QVariant ComponentTextGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange && !m_ghost && !m_syncingFromComponent) {
+        return snapToStep(value.toPointF(), m_snapStep);
     }
     return QGraphicsItem::itemChange(change, value);
 }
@@ -154,52 +275,64 @@ void WireGraphicsItem::paint(QPainter *painter,
     painter->drawLine(m_segment.start, m_segment.end);
 }
 
-NetLabelGraphicsItem::NetLabelGraphicsItem(core::NetLabel label, int gridStep)
-    : m_label(std::move(label)), m_gridStep(gridStep) {
+NetLabelGraphicsItem::NetLabelGraphicsItem(core::NetLabel label, int gridStep, bool ghost)
+    : m_label(std::move(label)), m_gridStep(gridStep), m_ghost(ghost) {
+    QFont font = QApplication::font();
+    font.setPointSizeF(8.5);
+    font.setBold(true);
+    const QFontMetricsF fm(font);
+    const qreal w = std::max<qreal>(22.0, fm.horizontalAdvance(m_label.name) + 10.0);
+    m_tagRect = QRectF(7.0, -9.0, w, 18.0);
+
     setPos(m_label.position);
     m_dragStartPos = pos();
-    setFlag(QGraphicsItem::ItemIsSelectable, true);
-    setFlag(QGraphicsItem::ItemIsMovable, true);
-    setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
-    setZValue(3.0);
+    if (!m_ghost) {
+        setFlag(QGraphicsItem::ItemIsSelectable, true);
+        setFlag(QGraphicsItem::ItemIsMovable, true);
+        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
+    }
+    setZValue(m_ghost ? 10.0 : 3.0);
 }
 
 QRectF NetLabelGraphicsItem::boundingRect() const {
-    return QRectF(-8.0, -24.0, 96.0, 32.0);
+    return QRectF(-6.0, -11.0, m_tagRect.right() + 8.0, 22.0);
 }
 
 void NetLabelGraphicsItem::paint(QPainter *painter,
                                  const QStyleOptionGraphicsItem *option,
                                  QWidget *widget) {
     const QPalette pal = activePalette(widget);
-    const bool selected = (option->state & QStyle::State_Selected);
+    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
     const QColor accent = selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::Link);
 
     painter->save();
+    if (m_ghost) {
+        painter->setOpacity(0.65);
+    }
+
+    // Crisp node marker right at the exact clicked/snapped point (0, 0)
     painter->setPen(QPen(accent, 1.5));
     painter->setBrush(accent);
-    painter->drawEllipse(QPointF(0.0, 0.0), 3.0, 3.0);
+    painter->drawEllipse(QPointF(0.0, 0.0), 3.6, 3.6);
+    painter->drawLine(QPointF(3.5, 0.0), QPointF(m_tagRect.left(), 0.0));
 
     QFont font = painter->font();
     font.setPointSizeF(8.5);
     font.setBold(true);
     painter->setFont(font);
-    const QFontMetricsF fm(font);
-    const qreal w = std::max<qreal>(22.0, fm.horizontalAdvance(m_label.name) + 10.0);
-    const QRectF tagRect(4.0, -20.0, w, 16.0);
 
     QColor bg = pal.color(QPalette::Window);
     bg.setAlphaF(0.92);
     painter->setBrush(bg);
-    painter->drawRoundedRect(tagRect, 3.0, 3.0);
+    painter->drawRoundedRect(m_tagRect, 3.0, 3.0);
     painter->setPen(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::WindowText));
-    painter->drawText(tagRect, Qt::AlignCenter, m_label.name);
+    painter->drawText(m_tagRect, Qt::AlignCenter, m_label.name);
     painter->restore();
 }
 
 QVariant NetLabelGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
-    if (change == ItemPositionChange) {
-        return snapToGrid(value.toPointF(), m_gridStep);
+    if (change == ItemPositionChange && !m_ghost) {
+        return snapToStep(value.toPointF(), m_gridStep);
     }
     return QGraphicsItem::itemChange(change, value);
 }

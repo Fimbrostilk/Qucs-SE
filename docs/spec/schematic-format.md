@@ -50,6 +50,7 @@
   - `x`, `y` (number): Component origin in scene coordinates.
   - `rotation` (integer): Clockwise rotation in degrees (`0`, `90`, `180`, `270`).
   - `mirrorX` (boolean): Horizontal reflection applied before rotation.
+  - `textOffset` (object `{ "x", "y" }`, optional): Custom offset applied to the component's designator/value text block relative to its default position.
   - `parameters` (object of string → string): Editable SPICE parameters (`value`, `model`, etc.).
 - `wires` (array): Orthogonal or straight electrical segments (`x1`, `y1`, `x2`, `y2`).
 - `labels` (array): Explicit net names (`name`, `x`, `y`). Names `"0"` and `"GND"` (case-insensitive) map to SPICE reference node `0`.

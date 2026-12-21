@@ -77,6 +77,22 @@ private:
     QList<Entry> m_entries;
 };
 
+class MoveComponentTextCommand final : public QUndoCommand {
+public:
+    MoveComponentTextCommand(SchematicCanvas *canvas,
+                             QString compId,
+                             QPointF oldOffset,
+                             QPointF newOffset);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    QString m_compId;
+    QPointF m_oldOffset;
+    QPointF m_newOffset;
+};
+
 class TransformComponentsCommand final : public QUndoCommand {
 public:
     struct Entry {

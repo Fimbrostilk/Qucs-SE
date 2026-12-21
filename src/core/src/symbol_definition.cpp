@@ -99,7 +99,7 @@ QRectF SymbolDefinition::boundingRect() const {
     if (minX > maxX || minY > maxY) {
         return QRectF(-20.0, -20.0, 40.0, 40.0);
     }
-    return QRectF(QPointF(minX, minY), QPointF(maxX, maxY)).adjusted(-6.0, -6.0, 6.0, 6.0);
+    return QRectF(QPointF(minX, minY), QPointF(maxX, maxY)).adjusted(-3.0, -3.0, 3.0, 3.0);
 }
 
 std::optional<SymbolDefinition> SymbolDefinition::fromJson(const QJsonObject &obj,

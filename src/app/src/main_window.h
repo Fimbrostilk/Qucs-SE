@@ -53,6 +53,7 @@ private slots:
     void runNgspiceSimulation();
     void stopNgspiceSimulation();
     void checkSimulators();
+    void openPreferences();
     void showAboutDialog();
 
     void refreshInspector();
@@ -61,6 +62,9 @@ private:
     void setupDocks();
     void setupMenusAndToolbars();
     void setupStatusBar();
+    void loadPreferences();
+    void savePreferences();
+    void applyPreferences();
     void updateWindowTitle();
 
     core::SymbolLibrary m_symbolLibrary;

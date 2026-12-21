@@ -6,6 +6,7 @@
 #include <QGraphicsItem>
 #include <QPalette>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 
 namespace qucsse::schematic {
@@ -15,7 +16,10 @@ enum class ItemKind {
     Wire = QGraphicsItem::UserType + 2,
     NetLabel = QGraphicsItem::UserType + 3,
     Junction = QGraphicsItem::UserType + 4,
+    ComponentText = QGraphicsItem::UserType + 5,
 };
+
+class ComponentTextGraphicsItem;
 
 class ComponentGraphicsItem final : public QGraphicsItem {
 public:
@@ -26,6 +30,7 @@ public:
 
     int type() const override { return static_cast<int>(ItemKind::Component); }
     QRectF boundingRect() const override;
+    QPainterPath shape() const override;
     void paint(QPainter *painter,
                const QStyleOptionGraphicsItem *option,
                QWidget *widget) override;
@@ -35,15 +40,60 @@ public:
     const QPointF &dragStartPos() const { return m_dragStartPos; }
     void rememberDragStart() { m_dragStartPos = pos(); }
 
+    void setCompanionTextItem(ComponentTextGraphicsItem *textItem) { m_textItem = textItem; }
+
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 
 private:
+    QRectF computeTightLocalBox() const;
+
     core::ComponentInstance m_instance;
     const core::SymbolDefinition *m_symbol = nullptr;
     int m_gridStep = 20;
     bool m_ghost = false;
     QPointF m_dragStartPos;
+    QRectF m_tightBox;
+    ComponentTextGraphicsItem *m_textItem = nullptr;
+};
+
+class ComponentTextGraphicsItem final : public QGraphicsItem {
+public:
+    ComponentTextGraphicsItem(const core::ComponentInstance &instance,
+                              const core::SymbolDefinition *symbol,
+                              int snapStep = 5,
+                              bool ghost = false);
+
+    int type() const override { return static_cast<int>(ItemKind::ComponentText); }
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter,
+               const QStyleOptionGraphicsItem *option,
+               QWidget *widget) override;
+
+    const QString &componentId() const { return m_componentId; }
+    const QPointF &baseAnchorScenePos() const { return m_baseAnchorScenePos; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+    QPointF currentTextOffset() const { return pos() - m_baseAnchorScenePos; }
+
+    void syncWithComponentMove(const QPointF &componentDelta);
+
+    static QPointF computeDefaultLocalAnchor(const core::ComponentInstance &instance,
+                                             const core::SymbolDefinition *symbol);
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    QString m_componentId;
+    QString m_designator;
+    QString m_value;
+    QPointF m_baseAnchorScenePos;
+    QPointF m_dragStartPos;
+    QRectF m_textBounds;
+    int m_snapStep = 5;
+    bool m_ghost = false;
+    bool m_syncingFromComponent = false;
 };
 
 class WireGraphicsItem final : public QGraphicsItem {
@@ -66,7 +116,7 @@ private:
 
 class NetLabelGraphicsItem final : public QGraphicsItem {
 public:
-    NetLabelGraphicsItem(core::NetLabel label, int gridStep);
+    NetLabelGraphicsItem(core::NetLabel label, int gridStep, bool ghost = false);
 
     int type() const override { return static_cast<int>(ItemKind::NetLabel); }
     QRectF boundingRect() const override;
@@ -85,7 +135,9 @@ protected:
 private:
     core::NetLabel m_label;
     int m_gridStep = 20;
+    bool m_ghost = false;
     QPointF m_dragStartPos;
+    QRectF m_tagRect;
 };
 
 class JunctionGraphicsItem final : public QGraphicsItem {

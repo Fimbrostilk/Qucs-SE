@@ -15,6 +15,7 @@ struct ComponentInstance {
     QPointF position;
     int rotationDeg = 0;
     bool mirrorX = false;
+    QPointF textOffset;
     QMap<QString, QString> parameters;
 
     QString value() const;

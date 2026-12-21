@@ -27,6 +27,13 @@ public:
 
     virtual void setHighlightingMode(const QString &mode) = 0;
 
+    virtual bool supportsViMode() const { return false; }
+    virtual bool viModeEnabled() const { return false; }
+    virtual void setViModeEnabled(bool enabled) { Q_UNUSED(enabled); }
+
+    virtual bool supportsNativeSettingsDialog() const { return false; }
+    virtual void openNativeSettingsDialog(QWidget *parent) { Q_UNUSED(parent); }
+
 signals:
     void filePathChanged(const QString &filePath);
     void modifiedChanged(bool modified);

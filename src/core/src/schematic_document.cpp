@@ -195,6 +195,7 @@ SchematicDocument SchematicDocument::createStarterRcFilter() {
                       QPointF(-140.0, 0.0),
                       0,
                       false,
+                      QPointF(-60.0, 0.0),
                       {{QStringLiteral("value"),
                         QStringLiteral("DC 0 AC 1 PULSE(0 5 1u 10n 10n 500u 1m)")}}});
 
@@ -204,6 +205,7 @@ SchematicDocument SchematicDocument::createStarterRcFilter() {
                       QPointF(-20.0, -40.0),
                       0,
                       false,
+                      QPointF(0.0, 0.0),
                       {{QStringLiteral("value"), QStringLiteral("1k")}}});
 
     doc.addComponent({QStringLiteral("comp-c1"),
@@ -212,6 +214,7 @@ SchematicDocument SchematicDocument::createStarterRcFilter() {
                       QPointF(80.0, 0.0),
                       90,
                       false,
+                      QPointF(0.0, 0.0),
                       {{QStringLiteral("value"), QStringLiteral("100n")}}});
 
     doc.addComponent({QStringLiteral("comp-gnd1"),
@@ -220,6 +223,7 @@ SchematicDocument SchematicDocument::createStarterRcFilter() {
                       QPointF(-20.0, 40.0),
                       0,
                       false,
+                      QPointF(0.0, 0.0),
                       {}});
 
     doc.addWire({QStringLiteral("wire-1"), QPointF(-140.0, -40.0), QPointF(-60.0, -40.0)});

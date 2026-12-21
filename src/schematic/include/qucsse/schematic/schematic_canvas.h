@@ -16,12 +16,20 @@ class QGraphicsLineItem;
 namespace qucsse::schematic {
 
 class ComponentGraphicsItem;
+class ComponentTextGraphicsItem;
+class NetLabelGraphicsItem;
 
 enum class EditorMode {
     Select,
     PlaceComponent,
     DrawWire,
     PlaceLabel,
+    MoveText,
+};
+
+enum class WheelBehavior {
+    PanWithCtrlZoom,
+    ZoomDirectly,
 };
 
 class SchematicCanvas : public QGraphicsView {
@@ -44,6 +52,9 @@ public:
     int gridStep() const { return m_gridStep; }
     void setGridStep(int step);
 
+    WheelBehavior wheelBehavior() const { return m_wheelBehavior; }
+    void setWheelBehavior(WheelBehavior behavior);
+
     QString selectedComponentId() const;
     QString selectedLabelId() const;
 
@@ -65,6 +76,7 @@ public slots:
     void startPlaceComponent(const QString &symbolId);
     void startDrawWire();
     void startPlaceLabel();
+    void startMoveTextMode();
 
     void rotateSelected();
     void mirrorSelected();
@@ -89,17 +101,21 @@ protected:
 private:
     void applyZoomFactor(double factor);
     QPointF snapToGrid(const QPointF &pt) const;
+    QPointF snapToStep(const QPointF &pt, int step) const;
     void rebuildScene(const QSet<QString> &preserveSelectionIds = {});
     void rebuildJunctions();
     void clearInteractivePreviews();
     void updateGhostComponent(const QPointF &scenePos);
+    void updateGhostLabel(const QPointF &scenePos);
     void updateWirePreview(const QPointF &scenePos);
+    ComponentTextGraphicsItem *findTextItemByComponentId(const QString &compId) const;
 
     core::SchematicDocument m_document;
     const core::SymbolLibrary *m_symbolLibrary = nullptr;
     QUndoStack *m_undoStack = nullptr;
 
     EditorMode m_mode = EditorMode::Select;
+    WheelBehavior m_wheelBehavior = WheelBehavior::PanWithCtrlZoom;
     int m_gridStep = 20;
     double m_zoomFactor = 1.0;
 
@@ -111,6 +127,10 @@ private:
     int m_placeRotation = 0;
     bool m_placeMirrorX = false;
     ComponentGraphicsItem *m_ghostItem = nullptr;
+    ComponentTextGraphicsItem *m_ghostTextItem = nullptr;
+
+    // PlaceLabel preview state
+    NetLabelGraphicsItem *m_ghostLabelItem = nullptr;
 
     // DrawWire state
     bool m_wireDrawing = false;
@@ -118,6 +138,11 @@ private:
     QPointF m_wireStart;
     QGraphicsLineItem *m_wirePreview1 = nullptr;
     QGraphicsLineItem *m_wirePreview2 = nullptr;
+
+    // MoveText (Ctrl+K) state
+    QString m_movingTextCompId;
+    QPointF m_movingTextOldOffset;
+    ComponentTextGraphicsItem *m_movingTextItem = nullptr;
 
     // Drag tracking for Undo
     bool m_trackingMove = false;

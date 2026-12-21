@@ -83,4 +83,30 @@ void KTextEditorHost::setHighlightingMode(const QString &mode) {
     }
 }
 
+bool KTextEditorHost::supportsViMode() const {
+    return true;
+}
+
+bool KTextEditorHost::viModeEnabled() const {
+    return m_view && m_view->viewInputMode() == KTextEditor::View::ViInputMode;
+}
+
+void KTextEditorHost::setViModeEnabled(bool enabled) {
+    if (!m_view) {
+        return;
+    }
+    m_view->setViewInputMode(enabled ? KTextEditor::View::ViInputMode
+                                     : KTextEditor::View::NormalInputMode);
+}
+
+bool KTextEditorHost::supportsNativeSettingsDialog() const {
+    return KTextEditor::Editor::instance() != nullptr;
+}
+
+void KTextEditorHost::openNativeSettingsDialog(QWidget *parent) {
+    if (auto *editor = KTextEditor::Editor::instance()) {
+        editor->configDialog(parent);
+    }
+}
+
 } // namespace qucsse::integrations

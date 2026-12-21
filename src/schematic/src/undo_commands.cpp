@@ -119,6 +119,27 @@ void MoveItemsCommand::redo() {
     m_canvas->notifyDocumentMutated(ids);
 }
 
+MoveComponentTextCommand::MoveComponentTextCommand(SchematicCanvas *canvas,
+                                                   QString compId,
+                                                   QPointF oldOffset,
+                                                   QPointF newOffset)
+    : QUndoCommand(QObject::tr("Move Component Label")), m_canvas(canvas),
+      m_compId(std::move(compId)), m_oldOffset(oldOffset), m_newOffset(newOffset) {}
+
+void MoveComponentTextCommand::undo() {
+    if (auto *comp = m_canvas->mutableDocument().findComponent(m_compId)) {
+        comp->textOffset = m_oldOffset;
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
+void MoveComponentTextCommand::redo() {
+    if (auto *comp = m_canvas->mutableDocument().findComponent(m_compId)) {
+        comp->textOffset = m_newOffset;
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
 TransformComponentsCommand::TransformComponentsCommand(SchematicCanvas *canvas,
                                                        QList<Entry> entries,
                                                        const QString &text)

@@ -22,6 +22,12 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
         co.insert(QStringLiteral("y"), comp.position.y());
         co.insert(QStringLiteral("rotation"), comp.rotationDeg);
         co.insert(QStringLiteral("mirrorX"), comp.mirrorX);
+        if (!comp.textOffset.isNull()) {
+            QJsonObject to;
+            to.insert(QStringLiteral("x"), comp.textOffset.x());
+            to.insert(QStringLiteral("y"), comp.textOffset.y());
+            co.insert(QStringLiteral("textOffset"), to);
+        }
 
         QJsonObject paramsObj;
         for (auto it = comp.parameters.cbegin(); it != comp.parameters.cend(); ++it) {
@@ -91,6 +97,11 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
                                 co.value(QStringLiteral("y")).toDouble());
         comp.rotationDeg = co.value(QStringLiteral("rotation")).toInt(0);
         comp.mirrorX = co.value(QStringLiteral("mirrorX")).toBool(false);
+        if (co.contains(QStringLiteral("textOffset"))) {
+            const QJsonObject to = co.value(QStringLiteral("textOffset")).toObject();
+            comp.textOffset = QPointF(to.value(QStringLiteral("x")).toDouble(),
+                                      to.value(QStringLiteral("y")).toDouble());
+        }
 
         const QJsonObject paramsObj = co.value(QStringLiteral("parameters")).toObject();
         for (auto it = paramsObj.begin(); it != paramsObj.end(); ++it) {

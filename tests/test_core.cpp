@@ -45,6 +45,8 @@ private slots:
         QCOMPARE(restored->title(), original.title());
         QCOMPARE(restored->gridStep(), original.gridStep());
         QCOMPARE(restored->components().size(), original.components().size());
+        QCOMPARE(restored->components().first().textOffset,
+                 original.components().first().textOffset);
         QCOMPARE(restored->wires().size(), original.wires().size());
         QCOMPARE(restored->labels().size(), original.labels().size());
         QCOMPARE(restored->spiceDirectives(), original.spiceDirectives());
@@ -79,6 +81,7 @@ private slots:
                           QPointF(0.0, 0.0),
                           0,
                           false,
+                          QPointF(0.0, 0.0),
                           {{QStringLiteral("value"), QStringLiteral("10k")}}});
         // Wire spanning (40, 0) -> (120, 0)
         doc.addWire({QStringLiteral("w1"), QPointF(40.0, 0.0), QPointF(120.0, 0.0)});

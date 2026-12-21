@@ -28,6 +28,13 @@ public:
 
     void setHighlightingMode(const QString &mode) override;
 
+    bool supportsViMode() const override;
+    bool viModeEnabled() const override;
+    void setViModeEnabled(bool enabled) override;
+
+    bool supportsNativeSettingsDialog() const override;
+    void openNativeSettingsDialog(QWidget *parent) override;
+
 private:
     KTextEditorHost(KTextEditor::Document *document, KTextEditor::View *view, QObject *parent);
 

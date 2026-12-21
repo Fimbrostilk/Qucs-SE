@@ -1,6 +1,7 @@
 #include "main_window.h"
 
 #include "component_palette_widget.h"
+#include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "simulation_panel_widget.h"
 
@@ -26,6 +27,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSettings>
 #include <QStatusBar>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -130,7 +132,9 @@ MainWindow::MainWindow(QWidget *parent)
                     5000);
             });
 
+    loadPreferences();
     loadStarterRcFilter();
+    applyPreferences();
     m_canvas->setSelectMode();
 }
 
@@ -271,6 +275,11 @@ void MainWindow::setupMenusAndToolbars() {
     editMenu->addAction(redoAct);
 
     editMenu->addSeparator();
+    auto *moveTextAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("transform-move")),
+                                            tr("Move Component &Label"), m_canvas,
+                                            &schematic::SchematicCanvas::startMoveTextMode);
+    moveTextAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+
     auto *rotateAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-rotate-right")),
                                           tr("&Rotate (R)"), m_canvas,
                                           &schematic::SchematicCanvas::rotateSelected);
@@ -280,6 +289,12 @@ void MainWindow::setupMenusAndToolbars() {
     auto *deleteAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")),
                                           tr("&Delete (Del)"), m_canvas,
                                           &schematic::SchematicCanvas::deleteSelected);
+
+    editMenu->addSeparator();
+    auto *prefsAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("configure")),
+                                         tr("&Preferences..."), this,
+                                         &MainWindow::openPreferences);
+    prefsAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
 
     // Schematic menu
     auto *schMenu = menuBar()->addMenu(tr("S&chematic"));
@@ -359,6 +374,7 @@ void MainWindow::setupMenusAndToolbars() {
     mainToolbar->addAction(selectAct);
     mainToolbar->addAction(wireAct);
     mainToolbar->addAction(labelAct);
+    mainToolbar->addAction(moveTextAct);
     mainToolbar->addAction(rotateAct);
     mainToolbar->addAction(mirrorAct);
     mainToolbar->addAction(deleteAct);
@@ -563,6 +579,54 @@ void MainWindow::checkSimulators() {
                                : tr("Not found in PATH. Install ngspice to run simulations.");
     QMessageBox::information(this, tr("Simulator Status"),
                              tr("%1 (%2)\n%3").arg(ngspice.displayName, ngspice.id, status));
+}
+
+void MainWindow::openPreferences() {
+    AppPreferences current;
+    current.wheelBehavior = m_canvas->wheelBehavior();
+    current.gridStep = m_canvas->gridStep();
+    current.kateViMode = m_textEditor->viModeEnabled();
+
+    PreferencesDialog dialog(current, m_textEditor, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const AppPreferences updated = dialog.preferences();
+    m_canvas->setWheelBehavior(updated.wheelBehavior);
+    m_canvas->setGridStep(updated.gridStep);
+    m_textEditor->setViModeEnabled(updated.kateViMode);
+    savePreferences();
+
+    statusBar()->showMessage(tr("Preferences updated."), 3000);
+}
+
+void MainWindow::loadPreferences() {
+    QSettings settings;
+    const int wheelMode = settings.value(
+        QStringLiteral("schematic/wheelBehavior"),
+        static_cast<int>(schematic::WheelBehavior::PanWithCtrlZoom)).toInt();
+    m_canvas->setWheelBehavior(static_cast<schematic::WheelBehavior>(wheelMode));
+
+    const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
+    m_canvas->setGridStep(gridStep);
+
+    const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
+    m_textEditor->setViModeEnabled(viMode);
+}
+
+void MainWindow::savePreferences() {
+    QSettings settings;
+    settings.setValue(QStringLiteral("schematic/wheelBehavior"),
+                      static_cast<int>(m_canvas->wheelBehavior()));
+    settings.setValue(QStringLiteral("schematic/gridStep"), m_canvas->gridStep());
+    settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
+}
+
+void MainWindow::applyPreferences() {
+    QSettings settings;
+    const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
+    m_canvas->setGridStep(gridStep);
 }
 
 void MainWindow::showAboutDialog() {
