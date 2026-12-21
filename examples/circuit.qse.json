@@ -1,0 +1,143 @@
+{
+    "components": [
+        {
+            "designator": "V1",
+            "id": "comp-1258e471",
+            "mirrorX": false,
+            "parameters": {
+                "value": "DC 0 AC 1"
+            },
+            "rotation": 0,
+            "symbolId": "circuitikz:vsource",
+            "textOffset": {
+                "x": -95,
+                "y": 10
+            },
+            "x": -80,
+            "y": 0
+        },
+        {
+            "designator": "R1",
+            "id": "comp-1d3cfef9",
+            "mirrorX": false,
+            "parameters": {
+                "value": "1k"
+            },
+            "rotation": 0,
+            "symbolId": "circuitikz:R",
+            "textOffset": {
+                "x": 0,
+                "y": -15
+            },
+            "x": 0,
+            "y": -80
+        },
+        {
+            "designator": "C1",
+            "id": "comp-3832c5fe",
+            "mirrorX": false,
+            "parameters": {
+                "value": "100n"
+            },
+            "rotation": 90,
+            "symbolId": "circuitikz:C",
+            "x": 80,
+            "y": 0
+        },
+        {
+            "designator": "GND1",
+            "id": "comp-c2f5589c",
+            "mirrorX": false,
+            "parameters": {
+            },
+            "rotation": 0,
+            "symbolId": "circuitikz:ground",
+            "x": -80,
+            "y": 60
+        },
+        {
+            "designator": "GND2",
+            "id": "comp-15b705c1",
+            "mirrorX": false,
+            "parameters": {
+            },
+            "rotation": 0,
+            "symbolId": "circuitikz:ground",
+            "x": 80,
+            "y": 60
+        }
+    ],
+    "directives": [
+        ".ac dec 20 10 1Meg",
+        ".tran 5u 2m"
+    ],
+    "gridStep": 20,
+    "labels": [
+        {
+            "id": "lbl-40226f67",
+            "name": "in",
+            "textOffset": {
+                "x": -25,
+                "y": -25
+            },
+            "x": -80,
+            "y": -80
+        },
+        {
+            "id": "lbl-b769b39a",
+            "name": "out",
+            "textOffset": {
+                "x": 25,
+                "y": -25
+            },
+            "x": 80,
+            "y": -80
+        }
+    ],
+    "schemaVersion": 1,
+    "title": "RC Low-Pass Filter",
+    "wires": [
+        {
+            "id": "wire-ea7d4052",
+            "x1": -40,
+            "x2": -80,
+            "y1": -80,
+            "y2": -80
+        },
+        {
+            "id": "wire-f0018c1b",
+            "x1": -80,
+            "x2": -80,
+            "y1": -80,
+            "y2": -40
+        },
+        {
+            "id": "wire-fdc7d73b",
+            "x1": -80,
+            "x2": -80,
+            "y1": 40,
+            "y2": 60
+        },
+        {
+            "id": "wire-53755f3d",
+            "x1": 80,
+            "x2": 80,
+            "y1": 40,
+            "y2": 60
+        },
+        {
+            "id": "wire-2b541bfd",
+            "x1": 80,
+            "x2": 80,
+            "y1": -40,
+            "y2": -80
+        },
+        {
+            "id": "wire-0c97d7b9",
+            "x1": 80,
+            "x2": 40,
+            "y1": -80,
+            "y2": -80
+        }
+    ]
+}

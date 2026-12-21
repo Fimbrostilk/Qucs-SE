@@ -25,10 +25,19 @@ target_link_libraries(qucs-se
         qucsse_warnings
 )
 
+target_compile_definitions(qucs-se
+    PRIVATE
+        QUCSSE_SOURCE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
+)
+
 install(TARGETS qucs-se
     RUNTIME DESTINATION bin
 )
 
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/symbols
+    DESTINATION share/qucs-se
+)
+
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples
     DESTINATION share/qucs-se
 )

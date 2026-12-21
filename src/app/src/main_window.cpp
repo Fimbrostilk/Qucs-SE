@@ -16,6 +16,7 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
@@ -285,9 +286,8 @@ void MainWindow::setupMenusAndToolbars() {
 
     editMenu->addSeparator();
     auto *moveTextAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("transform-move")),
-                                            tr("Move Component &Label"), m_canvas,
+                                            tr("Move Component &Label (K)"), m_canvas,
                                             &schematic::SchematicCanvas::startMoveTextMode);
-    moveTextAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
 
     auto *rotateAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-rotate-right")),
                                           tr("&Rotate (R)"), m_canvas,
@@ -489,6 +489,31 @@ void MainWindow::saveSchematicFileAs() {
 
 void MainWindow::loadStarterRcFilter() {
     m_liveSyncCheck->setChecked(true);
+
+    QStringList candidatePaths;
+    candidatePaths << QDir::current().filePath(QStringLiteral("examples/circuit.qse.json"));
+    const QString appDir = QCoreApplication::applicationDirPath();
+    if (!appDir.isEmpty()) {
+        candidatePaths << QDir(appDir).filePath(QStringLiteral("examples/circuit.qse.json"));
+        candidatePaths << QDir(appDir).filePath(
+            QStringLiteral("../share/qucs-se/examples/circuit.qse.json"));
+    }
+#ifdef QUCSSE_SOURCE_EXAMPLES_DIR
+    candidatePaths << QDir(QStringLiteral(QUCSSE_SOURCE_EXAMPLES_DIR))
+                          .filePath(QStringLiteral("circuit.qse.json"));
+#endif
+
+    for (const QString &path : candidatePaths) {
+        if (QFileInfo::exists(path)) {
+            auto loaded = core::SchematicSerializer::loadFromFile(path);
+            if (loaded.has_value()) {
+                loaded->setFilePath(QString());
+                m_canvas->setDocument(std::move(*loaded));
+                return;
+            }
+        }
+    }
+
     m_canvas->setDocument(core::SchematicDocument::createStarterRcFilter());
 }
 

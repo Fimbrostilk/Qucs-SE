@@ -321,12 +321,8 @@ ComponentTextGraphicsItem::ComponentTextGraphicsItem(const core::ComponentInstan
     setPos(m_baseAnchorScenePos + instance.textOffset);
     m_dragStartPos = pos();
 
-    if (!m_ghost) {
-        setFlag(QGraphicsItem::ItemIsSelectable, true);
-        setFlag(QGraphicsItem::ItemIsMovable, true);
-        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
-        setCursor(Qt::OpenHandCursor);
-    }
+    // Component labels are moved exclusively via Move Component Label mode (K),
+    // not by direct dragging in Select / Move mode.
     setZValue(m_ghost ? 10.5 : 3.5);
 }
 

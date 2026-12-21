@@ -1096,6 +1096,10 @@ void SchematicCanvas::keyPressEvent(QKeyEvent *event) {
             startPlaceLabel();
             event->accept();
             return;
+        case Qt::Key_K:
+            startMoveTextMode();
+            event->accept();
+            return;
         case Qt::Key_R:
             rotateSelected();
             event->accept();

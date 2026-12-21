@@ -26,8 +26,8 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     : QDialog(parent), m_original(instance), m_symbol(symbol) {
     const QString symName = symbol ? symbol->name : instance.symbolId;
     setWindowTitle(tr("Component Properties — %1 (%2)").arg(instance.designator, symName));
-    setMinimumWidth(460);
-    resize(520, 560);
+    setMinimumWidth(530);
+    resize(600, 580);
 
     const Qt::ScrollBarPolicy sbPolicy =
         showScrollBars ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
