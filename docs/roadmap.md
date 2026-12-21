@@ -33,12 +33,18 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [x] Direct schematic probing (`P` mode: click wire/node/pin to plot `v(net)` or component for `i(comp)`)
 - [x] Embedded schematic plots (Qucs-S style via shared `PlotRenderer`) and full workspace/embedded plot persistence in `.qse.json`
 
-## Phase 3 — CircuiTikZ Symbol Ecosystem & Multi-SPICE *(Next)*
-- [ ] Automated generator script extracting geometry from CircuiTikZ definitions
-- [ ] Expanded standard component library (diodes, BJTs, MOSFETs, op-amps, controlled sources)
-- [ ] Built-in custom symbol editor and user symbol library paths
-- [ ] Additional SPICE simulator backends (e.g., Xyce, LTspice) via `ISimulatorBackend`
-- [ ] Optional `libngspice` shared-library backend for interactive simulation
+## Phase 3 — CircuiTikZ Symbol Ecosystem & Multi-SPICE *(In Progress)*
+### Phase 3A — CircuiTikZ Symbol Pack, Extractor & Authoring Tools *(Complete)*
+- [x] Automated CircuiTikZ geometry extractor script (`tools/circuitikz_extract.py`, DVI + `dvisvgm`, `ADR-0006`)
+- [x] Expanded standard component library (33 symbols: passives, diodes, Zener, Schottky, LED, BJT NPN/PNP, MOSFET NMOS/PMOS, 3-pin/5-pin op-amps, VCVS/VCCS/CCVS/CCCS, power rails VCC/VDD/VSS, ports, voltage switch, transformer, AND/OR/NOT/NAND/NOR/XOR gates) with automatic deduplicated `.model`/`.subckt` emission
+- [x] Visual interactive Symbol Editor with live Light/Dark preview and in-app CircuiTikZ snippet importer
+- [x] SPICE `.subckt` Symbol Wizard (`SubcktParser` + auto DIP/box symbol generator)
+- [x] Configurable user & project-local symbol libraries with palette search filter and live reload
+
+### Phase 3B — Multi-SPICE Simulator Registry & Backends *(Next)*
+- [ ] Unified `ISimulatorRunner` / `SimulatorRegistry` with toolbar & Preferences simulator selector
+- [ ] Optional `libngspice` shared-library backend for interactive in-memory simulation
+- [ ] Additional SPICE simulator backends (Xyce, LTspice native/Wine, Generic Custom SPICE) via `ISimulatorBackend`
 
 ## Phase 4 — Native Lcapy & Jupyter Integration
 - [ ] Companion Python package (`python/qucsse_py`) reading Qucs-SE schematics and `.raw` outputs

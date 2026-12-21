@@ -1,6 +1,7 @@
 add_library(qucsse_core STATIC
     src/version.cpp
     src/symbol_definition.cpp
+    src/subckt_parser.cpp
     src/symbol_library.cpp
     src/schematic_document.cpp
     src/schematic_serializer.cpp

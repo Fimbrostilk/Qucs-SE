@@ -1,0 +1,30 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:port",
+    "name": "Subcircuit Port",
+    "category": "Connections",
+    "style": "american",
+    "isGround": false,
+    "isPowerRail": true,
+    "defaultNetName": "PORT",
+    "spice": {
+        "prefix": "P",
+        "template": "",
+        "defaultParams": {
+            "value": "PORT"
+        }
+    },
+    "circuitikz": {
+        "element": "ocirc",
+        "lcapyPrefix": "P"
+    },
+    "labelOffset": { "x": -18, "y": -18 },
+    "valueOffset": { "x": -18, "y": -18 },
+    "pins": [
+        { "name": "1", "x": 20, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": 4, "y1": 0, "x2": 20, "y2": 0, "role": "component" },
+        { "type": "polyline", "points": [[-22, -8], [-6, -8], [4, 0], [-6, 8], [-22, 8]], "closed": true, "role": "accent" }
+    ]
+}

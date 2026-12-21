@@ -1,0 +1,34 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:D",
+    "name": "Diode",
+    "category": "Semiconductors",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "D",
+        "template": "{designator} {pin:A} {pin:K} {value}",
+        "defaultParams": {
+            "value": "D_STD"
+        },
+        "defaultModels": [
+            ".model D_STD D(IS=1e-14 N=1 RS=0.5 BV=100 IBV=1e-4)"
+        ]
+    },
+    "circuitikz": {
+        "element": "D",
+        "lcapyPrefix": "D"
+    },
+    "labelOffset": { "x": 0, "y": -24 },
+    "valueOffset": { "x": 0, "y": 24 },
+    "pins": [
+        { "name": "A", "x": -40, "y": 0, "direction": "left" },
+        { "name": "K", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": 0, "x2": -12, "y2": 0, "role": "component" },
+        { "type": "polyline", "points": [[-12, -12], [12, 0], [-12, 12]], "closed": true, "role": "component" },
+        { "type": "line", "x1": 12, "y1": -12, "x2": 12, "y2": 12, "strokeWidth": 2.4, "role": "component" },
+        { "type": "line", "x1": 12, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

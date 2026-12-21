@@ -39,9 +39,11 @@ void SymbolRenderer::paintSymbol(QPainter *painter,
 
     for (const auto &prim : symbol.primitives) {
         QColor color = roleColor(prim.role, palette, selected);
-        QPen pen(color, selected ? 2.4 : 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        const double baseWidth = (prim.strokeWidth > 0.0) ? prim.strokeWidth : 1.8;
+        const double width = selected ? (baseWidth + 0.6) : baseWidth;
+        QPen pen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         painter->setPen(pen);
-        painter->setBrush(Qt::NoBrush);
+        painter->setBrush(prim.filled ? QBrush(color) : Qt::NoBrush);
 
         switch (prim.type) {
         case core::PrimitiveType::Line:

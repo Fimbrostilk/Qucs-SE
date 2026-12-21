@@ -58,6 +58,9 @@ private slots:
     void stopNgspiceSimulation();
     void checkSimulators();
     void openPreferences();
+    void openSymbolEditor(const QString &symbolIdToLoad = QString());
+    void openSubcktWizard();
+    void reloadSymbolLibraries();
     void openComponentPropertiesDialog(const QString &compId);
     void openLabelRenameDialog(const QString &labelId);
     void showAboutDialog();
@@ -113,6 +116,8 @@ private:
     bool m_statusShowZoom = true;
     bool m_statusShowCoords = true;
     bool m_statusShowNgspiceVersion = true;
+
+    QStringList m_userSymbolPaths;
 };
 
 } // namespace qucsse::app

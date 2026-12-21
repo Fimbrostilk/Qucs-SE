@@ -15,12 +15,15 @@ Symbols are declarative, theme-aware vector descriptions designed to match **Cir
     "category": "Passives",
     "style": "american",
     "isGround": false,
+    "isPowerRail": false,
+    "defaultNetName": "",
     "spice": {
         "prefix": "R",
         "template": "{designator} {pin:1} {pin:2} {value}",
         "defaultParams": {
             "value": "1k"
-        }
+        },
+        "defaultModels": []
     },
     "circuitikz": {
         "element": "R",
@@ -43,11 +46,26 @@ Symbols are declarative, theme-aware vector descriptions designed to match **Cir
 ## Supported Primitives
 
 - `line`: `x1, y1, x2, y2`
-- `rect`: `x, y, width, height`
-- `ellipse`: `x, y, width, height` (bounding box)
-- `polyline`: `points` (`[[x, y], ...]`), optional `closed` (boolean)
+- `rect`: `x, y, width, height`, optional `filled` (boolean)
+- `ellipse`: `x, y, width, height` (bounding box), optional `filled` (boolean)
+- `polyline`: `points` (`[[x, y], ...]`), optional `closed` (boolean), optional `filled` (boolean)
 - `arc`: `x, y, width, height`, `startAngle` (degrees, 0 = 3 o'clock, CCW positive), `spanAngle` (degrees)
 - `text`: `x, y, text`, optional `fontSize`
+
+Every primitive also accepts optional `strokeWidth` (number, `0` = theme default `1.8`) and `role`.
+
+## Power Rails & Default Models
+
+- `isPowerRail`: when `true`, all pins on the symbol are globally connected to the resolved rail net (`net` param → `value` param → `defaultNetName` → `designator`), similar to a global net label.
+- `spice.defaultModels`: optional array of `.model`, `.subckt ... .ends`, or `.include` strings emitted automatically (deduplicated) whenever the symbol is instantiated, unless the schematic's SPICE directives already define the same `.model` or `.subckt` name.
+
+## Library Search & Override Order
+
+`SymbolLibrary::loadAllSearchPaths()` loads `.sym.json` files in increasing priority (later entries override earlier IDs):
+1. Built-in standard symbols (`symbols/standard/`)
+2. User default library (`~/.local/share/qucs-se/symbols`)
+3. Extra user library directories configured in Preferences (`symbols/userPaths`)
+4. Active project-local library (`<projectDir>/symbols`)
 
 ## Semantic Roles
 

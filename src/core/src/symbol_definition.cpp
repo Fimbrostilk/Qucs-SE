@@ -1,11 +1,14 @@
 #include "qucsse/core/symbol_definition.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace qucsse::core {
@@ -111,6 +114,8 @@ std::optional<SymbolDefinition> SymbolDefinition::fromJson(const QJsonObject &ob
     sym.category = obj.value(QStringLiteral("category")).toString(QStringLiteral("General"));
     sym.style = obj.value(QStringLiteral("style")).toString(QStringLiteral("american"));
     sym.isGround = obj.value(QStringLiteral("isGround")).toBool(false);
+    sym.isPowerRail = obj.value(QStringLiteral("isPowerRail")).toBool(false);
+    sym.defaultNetName = obj.value(QStringLiteral("defaultNetName")).toString().trimmed();
 
     if (sym.id.isEmpty() || sym.name.isEmpty()) {
         if (errorMessage) {
@@ -125,6 +130,13 @@ std::optional<SymbolDefinition> SymbolDefinition::fromJson(const QJsonObject &ob
     const QJsonObject defaultsObj = spiceObj.value(QStringLiteral("defaultParams")).toObject();
     for (auto it = defaultsObj.begin(); it != defaultsObj.end(); ++it) {
         sym.spice.defaultParams.insert(it.key(), it.value().toString());
+    }
+    const QJsonArray modelsArr = spiceObj.value(QStringLiteral("defaultModels")).toArray();
+    for (const QJsonValue &mv : modelsArr) {
+        const QString line = mv.toString();
+        if (!line.trimmed().isEmpty()) {
+            sym.spice.defaultModels.push_back(line);
+        }
     }
 
     const QJsonObject ctikzObj = obj.value(QStringLiteral("circuitikz")).toObject();
@@ -161,6 +173,8 @@ std::optional<SymbolDefinition> SymbolDefinition::fromJson(const QJsonObject &ob
         const QString typeStr = po.value(QStringLiteral("type")).toString();
         SymbolPrimitive prim;
         prim.role = po.value(QStringLiteral("role")).toString(QStringLiteral("component"));
+        prim.filled = po.value(QStringLiteral("filled")).toBool(false);
+        prim.strokeWidth = po.value(QStringLiteral("strokeWidth")).toDouble(0.0);
 
         if (typeStr == QStringLiteral("line")) {
             prim.type = PrimitiveType::Line;
@@ -234,7 +248,171 @@ std::optional<SymbolDefinition> SymbolDefinition::loadFromFile(const QString &fi
         return std::nullopt;
     }
 
-    return fromJson(doc.object(), errorMessage);
+    auto sym = fromJson(doc.object(), errorMessage);
+    if (sym.has_value()) {
+        sym->sourceFilePath = QFileInfo(filePath).absoluteFilePath();
+    }
+    return sym;
+}
+
+QJsonObject SymbolDefinition::toJson() const {
+    auto roundCoord = [](double v) { return std::round(v * 100.0) / 100.0; };
+
+    QJsonObject obj;
+    obj.insert(QStringLiteral("schemaVersion"), schemaVersion);
+    obj.insert(QStringLiteral("id"), id);
+    obj.insert(QStringLiteral("name"), name);
+    obj.insert(QStringLiteral("category"), category);
+    obj.insert(QStringLiteral("style"), style);
+    obj.insert(QStringLiteral("isGround"), isGround);
+    if (isPowerRail) {
+        obj.insert(QStringLiteral("isPowerRail"), true);
+    }
+    if (!defaultNetName.isEmpty()) {
+        obj.insert(QStringLiteral("defaultNetName"), defaultNetName);
+    }
+
+    QJsonObject spiceObj;
+    spiceObj.insert(QStringLiteral("prefix"), spice.prefix);
+    spiceObj.insert(QStringLiteral("template"), spice.lineTemplate);
+    QJsonObject defaultParamsObj;
+    for (auto it = spice.defaultParams.cbegin(); it != spice.defaultParams.cend(); ++it) {
+        defaultParamsObj.insert(it.key(), it.value());
+    }
+    spiceObj.insert(QStringLiteral("defaultParams"), defaultParamsObj);
+    if (!spice.defaultModels.isEmpty()) {
+        QJsonArray modelsArr;
+        for (const QString &m : spice.defaultModels) {
+            modelsArr.append(m);
+        }
+        spiceObj.insert(QStringLiteral("defaultModels"), modelsArr);
+    }
+    obj.insert(QStringLiteral("spice"), spiceObj);
+
+    QJsonObject ctikzObj;
+    ctikzObj.insert(QStringLiteral("element"), circuitikz.element);
+    ctikzObj.insert(QStringLiteral("lcapyPrefix"), circuitikz.lcapyPrefix);
+    obj.insert(QStringLiteral("circuitikz"), ctikzObj);
+
+    QJsonObject lo;
+    lo.insert(QStringLiteral("x"), roundCoord(labelOffset.x()));
+    lo.insert(QStringLiteral("y"), roundCoord(labelOffset.y()));
+    obj.insert(QStringLiteral("labelOffset"), lo);
+
+    QJsonObject vo;
+    vo.insert(QStringLiteral("x"), roundCoord(valueOffset.x()));
+    vo.insert(QStringLiteral("y"), roundCoord(valueOffset.y()));
+    obj.insert(QStringLiteral("valueOffset"), vo);
+
+    QJsonArray pinsArr;
+    for (const auto &pin : pins) {
+        QJsonObject po;
+        po.insert(QStringLiteral("name"), pin.name);
+        po.insert(QStringLiteral("x"), roundCoord(pin.position.x()));
+        po.insert(QStringLiteral("y"), roundCoord(pin.position.y()));
+        if (!pin.direction.isEmpty()) {
+            po.insert(QStringLiteral("direction"), pin.direction);
+        }
+        pinsArr.append(po);
+    }
+    obj.insert(QStringLiteral("pins"), pinsArr);
+
+    QJsonArray primsArr;
+    for (const auto &prim : primitives) {
+        QJsonObject po;
+        switch (prim.type) {
+        case PrimitiveType::Line:
+            po.insert(QStringLiteral("type"), QStringLiteral("line"));
+            po.insert(QStringLiteral("x1"), roundCoord(prim.p1.x()));
+            po.insert(QStringLiteral("y1"), roundCoord(prim.p1.y()));
+            po.insert(QStringLiteral("x2"), roundCoord(prim.p2.x()));
+            po.insert(QStringLiteral("y2"), roundCoord(prim.p2.y()));
+            break;
+        case PrimitiveType::Rect:
+            po.insert(QStringLiteral("type"), QStringLiteral("rect"));
+            po.insert(QStringLiteral("x"), roundCoord(prim.rect.x()));
+            po.insert(QStringLiteral("y"), roundCoord(prim.rect.y()));
+            po.insert(QStringLiteral("width"), roundCoord(prim.rect.width()));
+            po.insert(QStringLiteral("height"), roundCoord(prim.rect.height()));
+            break;
+        case PrimitiveType::Ellipse:
+            po.insert(QStringLiteral("type"), QStringLiteral("ellipse"));
+            po.insert(QStringLiteral("x"), roundCoord(prim.rect.x()));
+            po.insert(QStringLiteral("y"), roundCoord(prim.rect.y()));
+            po.insert(QStringLiteral("width"), roundCoord(prim.rect.width()));
+            po.insert(QStringLiteral("height"), roundCoord(prim.rect.height()));
+            break;
+        case PrimitiveType::Polyline: {
+            po.insert(QStringLiteral("type"), QStringLiteral("polyline"));
+            QJsonArray pts;
+            for (const auto &pt : prim.points) {
+                QJsonArray pair;
+                pair.append(roundCoord(pt.x()));
+                pair.append(roundCoord(pt.y()));
+                pts.append(pair);
+            }
+            po.insert(QStringLiteral("points"), pts);
+            if (prim.closed) {
+                po.insert(QStringLiteral("closed"), true);
+            }
+            break;
+        }
+        case PrimitiveType::Arc:
+            po.insert(QStringLiteral("type"), QStringLiteral("arc"));
+            po.insert(QStringLiteral("x"), roundCoord(prim.rect.x()));
+            po.insert(QStringLiteral("y"), roundCoord(prim.rect.y()));
+            po.insert(QStringLiteral("width"), roundCoord(prim.rect.width()));
+            po.insert(QStringLiteral("height"), roundCoord(prim.rect.height()));
+            po.insert(QStringLiteral("startAngle"), roundCoord(prim.startAngleDeg));
+            po.insert(QStringLiteral("spanAngle"), roundCoord(prim.spanAngleDeg));
+            break;
+        case PrimitiveType::Text:
+            po.insert(QStringLiteral("type"), QStringLiteral("text"));
+            po.insert(QStringLiteral("x"), roundCoord(prim.p1.x()));
+            po.insert(QStringLiteral("y"), roundCoord(prim.p1.y()));
+            po.insert(QStringLiteral("text"), prim.text);
+            po.insert(QStringLiteral("fontSize"), roundCoord(prim.fontSize));
+            break;
+        }
+        if (prim.filled) {
+            po.insert(QStringLiteral("filled"), true);
+        }
+        if (prim.strokeWidth > 0.0) {
+            po.insert(QStringLiteral("strokeWidth"), roundCoord(prim.strokeWidth));
+        }
+        po.insert(QStringLiteral("role"), prim.role.isEmpty() ? QStringLiteral("component") : prim.role);
+        primsArr.append(po);
+    }
+    obj.insert(QStringLiteral("primitives"), primsArr);
+
+    return obj;
+}
+
+QByteArray SymbolDefinition::toJsonBytes() const {
+    return QJsonDocument(toJson()).toJson(QJsonDocument::Indented);
+}
+
+bool SymbolDefinition::saveToFile(const QString &filePath, QString *errorMessage) const {
+    const QFileInfo fi(filePath);
+    if (!fi.absolutePath().isEmpty()) {
+        QDir().mkpath(fi.absolutePath());
+    }
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Cannot open file for writing: %1 (%2)")
+                                .arg(filePath, file.errorString());
+        }
+        return false;
+    }
+    const QByteArray bytes = toJsonBytes();
+    if (file.write(bytes) != bytes.size()) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Failed writing symbol to %1").arg(filePath);
+        }
+        return false;
+    }
+    return true;
 }
 
 } // namespace qucsse::core

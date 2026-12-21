@@ -32,7 +32,8 @@ Qucs-SE/
 │   ├── plotting/             # Waveform viewer & math expressions
 │   ├── integrations/         # Optional KF6 (Kate/KIO) + fallbacks + Python bridge
 │   └── app/                  # MainWindow, docks, menus, entry point
-├── symbols/                  # CircuiTikZ-style symbol library & generators
+├── symbols/                  # CircuiTikZ-style symbol library (.sym.json)
+├── tools/                    # Offline/on-demand authoring utilities (CircuiTikZ extractor)
 ├── python/                   # Companion Python package (Lcapy / Jupyter)
 └── tests/                    # Automated unit tests (CTest + Qt6::Test)
 ```

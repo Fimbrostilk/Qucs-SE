@@ -5,6 +5,8 @@
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "simulation_panel_widget.h"
+#include "subckt_wizard_dialog.h"
+#include "symbol_editor_dialog.h"
 #include "tool_dock_widget.h"
 
 #include "qucsse/core/netlist_generator.h"
@@ -121,6 +123,12 @@ MainWindow::MainWindow(QWidget *parent)
             &schematic::SchematicCanvas::startDrawWire);
     connect(m_paletteWidget, &ComponentPaletteWidget::labelModeRequested, m_canvas,
             &schematic::SchematicCanvas::startPlaceLabel);
+    connect(m_paletteWidget, &ComponentPaletteWidget::symbolEditorRequested, this,
+            &MainWindow::openSymbolEditor);
+    connect(m_paletteWidget, &ComponentPaletteWidget::subcktWizardRequested, this,
+            &MainWindow::openSubcktWizard);
+    connect(m_paletteWidget, &ComponentPaletteWidget::reloadLibrariesRequested, this,
+            &MainWindow::reloadSymbolLibraries);
 
     // Inspector signals
     connect(m_inspectorWidget, &PropertyInspectorWidget::componentEdited, m_canvas,
@@ -178,6 +186,7 @@ MainWindow::MainWindow(QWidget *parent)
             });
 
     loadPreferences();
+    reloadSymbolLibraries();
     loadStarterRcFilter();
     applyStartupDocks();
     applyStatusBarVisibility();
@@ -428,6 +437,19 @@ void MainWindow::setupMenusAndToolbars() {
     simMenu->addAction(QIcon::fromTheme(QStringLiteral("system-run")),
                        tr("Check &Simulators (NGSpice)"), this, &MainWindow::checkSimulators);
 
+    // Tools menu (Symbol authoring & libraries)
+    auto *toolsMenu = menuBar()->addMenu(tr("&Tools"));
+    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("draw-freehand")),
+                         tr("&Symbol Editor..."), this,
+                         [this]() { openSymbolEditor(QString()); });
+    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("document-import")),
+                         tr("Import SPICE &.subckt Symbol Wizard..."), this,
+                         &MainWindow::openSubcktWizard);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
+                         tr("&Reload Symbol Libraries"), this,
+                         &MainWindow::reloadSymbolLibraries);
+
     // Help menu
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
@@ -517,6 +539,7 @@ void MainWindow::openSchematicPath(const QString &filePath) {
     m_liveSyncCheck->setChecked(true);
     const QList<QJsonObject> savedPlots = doc->workspacePlots();
     m_canvas->setDocument(std::move(*doc));
+    reloadSymbolLibraries();
     if (!savedPlots.isEmpty()) {
         m_plotWorkspace->restoreWorkspaceFigures(savedPlots);
     }
@@ -596,6 +619,7 @@ void MainWindow::openProjectFolder() {
         this, tr("Open Project Folder"), m_fileBrowser->rootDirectory());
     if (!dir.isEmpty()) {
         m_fileBrowser->setRootDirectory(dir);
+        reloadSymbolLibraries();
         statusBar()->showMessage(tr("Project folder: %1").arg(dir), 3000);
     }
 }
@@ -710,6 +734,7 @@ void MainWindow::openPreferences() {
     current.statusShowZoom = m_statusShowZoom;
     current.statusShowCoords = m_statusShowCoords;
     current.statusShowNgspiceVersion = m_statusShowNgspiceVersion;
+    current.userSymbolPaths = m_userSymbolPaths;
 
     PreferencesDialog dialog(current, m_textEditor, this);
     if (dialog.exec() != QDialog::Accepted) {
@@ -720,6 +745,7 @@ void MainWindow::openPreferences() {
     m_canvas->setWheelBehavior(updated.wheelBehavior);
     m_canvas->setScrollBarsVisible(updated.showScrollBars);
     m_plotWorkspace->setScrollBarsVisible(updated.showScrollBars);
+    m_paletteWidget->setScrollBarsVisible(updated.showScrollBars);
     m_canvas->setGridStep(updated.gridStep);
     m_textEditor->setViModeEnabled(updated.kateViMode);
 
@@ -733,12 +759,90 @@ void MainWindow::openPreferences() {
     m_statusShowZoom = updated.statusShowZoom;
     m_statusShowCoords = updated.statusShowCoords;
     m_statusShowNgspiceVersion = updated.statusShowNgspiceVersion;
+    const bool pathsChanged = (m_userSymbolPaths != updated.userSymbolPaths);
+    m_userSymbolPaths = updated.userSymbolPaths;
 
     savePreferences();
+    if (pathsChanged) {
+        reloadSymbolLibraries();
+    }
     applyStartupDocks();
     applyStatusBarVisibility();
 
     statusBar()->showMessage(tr("Preferences updated."), 3000);
+}
+
+void MainWindow::openSymbolEditor(const QString &symbolIdToLoad) {
+    SymbolEditorDialog dialog(&m_symbolLibrary, core::SymbolLibrary::defaultUserSymbolsDir(),
+                              m_canvas->scrollBarsVisible(), this);
+    if (!symbolIdToLoad.isEmpty()) {
+        if (const auto *sym = m_symbolLibrary.find(symbolIdToLoad)) {
+            core::SymbolDefinition copy = *sym;
+            if (!copy.sourceFilePath.startsWith(core::SymbolLibrary::defaultUserSymbolsDir())) {
+                // Cloning a built-in symbol defaults to custom:<name> so standard pack isn't overwritten
+                copy.id = QStringLiteral("custom:%1").arg(copy.id.section(QLatin1Char(':'), -1));
+                copy.sourceFilePath.clear();
+            }
+            dialog.loadSymbol(copy);
+        }
+    }
+    connect(&dialog, &SymbolEditorDialog::symbolSaved, this,
+            [this](const QString &, const QString &symId) {
+                reloadSymbolLibraries();
+                statusBar()->showMessage(tr("Reloaded libraries — symbol '%1' ready.").arg(symId),
+                                         4000);
+            });
+    dialog.exec();
+}
+
+void MainWindow::openSubcktWizard() {
+    SubcktWizardDialog wizard(core::SymbolLibrary::defaultUserSymbolsDir(), this);
+    connect(&wizard, &SubcktWizardDialog::symbolSaved, this,
+            [this](const QString &, const QString &symId) {
+                reloadSymbolLibraries();
+                statusBar()->showMessage(
+                    tr("Imported .subckt symbol '%1' into library.").arg(symId), 4000);
+            });
+    if (wizard.exec() == QDialog::Accepted && wizard.openInEditorRequested()) {
+        SymbolEditorDialog editor(&m_symbolLibrary, core::SymbolLibrary::defaultUserSymbolsDir(),
+                                  m_canvas->scrollBarsVisible(), this);
+        editor.loadSymbol(wizard.generatedSymbol());
+        connect(&editor, &SymbolEditorDialog::symbolSaved, this,
+                [this](const QString &, const QString &symId) {
+                    reloadSymbolLibraries();
+                    statusBar()->showMessage(
+                        tr("Reloaded libraries — symbol '%1' ready.").arg(symId), 4000);
+                });
+        editor.exec();
+    }
+}
+
+void MainWindow::reloadSymbolLibraries() {
+    QStringList extraPaths = m_userSymbolPaths;
+    if (m_fileBrowser && !m_fileBrowser->rootDirectory().isEmpty()) {
+        extraPaths << QDir(m_fileBrowser->rootDirectory()).filePath(QStringLiteral("symbols"));
+    }
+    const QString schPath = m_canvas ? m_canvas->document().filePath() : QString();
+    if (!schPath.isEmpty()) {
+        extraPaths << QDir(QFileInfo(schPath).absolutePath()).filePath(QStringLiteral("symbols"));
+    }
+    extraPaths.removeDuplicates();
+
+    QStringList errors;
+    m_symbolLibrary.loadAllSearchPaths(extraPaths, &errors);
+    if (m_paletteWidget) {
+        m_paletteWidget->setSymbolLibrary(&m_symbolLibrary);
+    }
+    if (m_canvas) {
+        m_canvas->setSymbolLibrary(&m_symbolLibrary);
+    }
+    if (statusBar()) {
+        statusBar()->showMessage(
+            errors.isEmpty()
+                ? tr("Loaded %1 symbols.").arg(m_symbolLibrary.count())
+                : tr("Loaded %1 symbols (%2 warnings).").arg(m_symbolLibrary.count()).arg(errors.size()),
+            3000);
+    }
 }
 
 void MainWindow::openComponentPropertiesDialog(const QString &compId) {
@@ -778,6 +882,7 @@ void MainWindow::loadPreferences() {
         settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
     m_canvas->setScrollBarsVisible(showScrollBars);
     m_plotWorkspace->setScrollBarsVisible(showScrollBars);
+    m_paletteWidget->setScrollBarsVisible(showScrollBars);
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
@@ -798,6 +903,8 @@ void MainWindow::loadPreferences() {
     m_statusShowCoords = settings.value(QStringLiteral("statusbar/showCoords"), true).toBool();
     m_statusShowNgspiceVersion =
         settings.value(QStringLiteral("statusbar/showNgspiceVersion"), true).toBool();
+
+    m_userSymbolPaths = settings.value(QStringLiteral("symbols/userPaths")).toStringList();
 }
 
 void MainWindow::savePreferences() {
@@ -819,6 +926,7 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("statusbar/showZoom"), m_statusShowZoom);
     settings.setValue(QStringLiteral("statusbar/showCoords"), m_statusShowCoords);
     settings.setValue(QStringLiteral("statusbar/showNgspiceVersion"), m_statusShowNgspiceVersion);
+    settings.setValue(QStringLiteral("symbols/userPaths"), m_userSymbolPaths);
 }
 
 void MainWindow::applyStatusBarVisibility() {
@@ -833,6 +941,7 @@ void MainWindow::applyStartupDocks() {
         settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
     m_canvas->setScrollBarsVisible(showScrollBars);
     m_plotWorkspace->setScrollBarsVisible(showScrollBars);
+    m_paletteWidget->setScrollBarsVisible(showScrollBars);
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);

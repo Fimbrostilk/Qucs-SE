@@ -119,12 +119,33 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     QList<PinRef> pinRefs;
     QSet<int> groundPoints;
 
+    struct LabelRef {
+        QString id;
+        QString name;
+        int pointIdx = -1;
+        bool isSyntheticPowerRail = false;
+    };
+    QList<LabelRef> labelRefs;
+
     for (const auto &comp : doc.components()) {
         const SymbolDefinition *sym = library.find(comp.symbolId);
         if (!sym) {
             result.warnings << QStringLiteral("Unknown symbol '%1' for component '%2'.")
                                    .arg(comp.symbolId, comp.designator);
             continue;
+        }
+        QString railNet;
+        if (sym->isPowerRail) {
+            railNet = comp.parameters.value(QStringLiteral("net")).trimmed();
+            if (railNet.isEmpty()) {
+                railNet = comp.parameters.value(QStringLiteral("value")).trimmed();
+            }
+            if (railNet.isEmpty()) {
+                railNet = sym->defaultNetName.trimmed();
+            }
+            if (railNet.isEmpty()) {
+                railNet = comp.designator.trimmed();
+            }
         }
         for (const auto &pin : sym->pins) {
             const QPointF scenePos =
@@ -133,23 +154,23 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
             pinRefs.push_back({comp.id, pin.name, pidx});
             if (sym->isGround) {
                 groundPoints.insert(pidx);
+            } else if (sym->isPowerRail && !railNet.isEmpty()) {
+                if (isGroundLabel(railNet)) {
+                    groundPoints.insert(pidx);
+                } else {
+                    labelRefs.push_back({QString(), railNet, pidx, true});
+                }
             }
         }
     }
 
-    struct LabelRef {
-        QString id;
-        QString name;
-        int pointIdx = -1;
-    };
-    QList<LabelRef> labelRefs;
     for (const auto &lbl : doc.labels()) {
         const QString trimmed = lbl.name.trimmed();
         if (trimmed.isEmpty()) {
             continue;
         }
         const int pidx = internPoint(toGridPoint(lbl.position));
-        labelRefs.push_back({lbl.id, trimmed, pidx});
+        labelRefs.push_back({lbl.id, trimmed, pidx, false});
         if (isGroundLabel(trimmed)) {
             groundPoints.insert(pidx);
         }
@@ -256,6 +277,9 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         result.wireNets.insert(w.id, net);
     }
     for (const auto &lr : labelRefs) {
+        if (lr.isSyntheticPowerRail || lr.id.isEmpty()) {
+            continue;
+        }
         const QString net = rootToNetName.value(uf.find(lr.pointIdx), QStringLiteral("NC"));
         result.labelNets.insert(lr.id, net);
     }
@@ -266,6 +290,24 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     lines << QString();
 
     static const QRegularExpression placeholderRe(QStringLiteral("\\{([^}]+)\\}"));
+    static const QRegularExpression modelDeclRe(
+        QStringLiteral("^\\s*\\.(model|subckt)\\s+(\\S+)"),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption);
+
+    // Collect model/subckt names already defined in user directives so we don't duplicate them.
+    QSet<QString> userDefinedModels;
+    const QString joinedUserDirectives = doc.spiceDirectives().join(QLatin1Char('\n'));
+    {
+        auto it = modelDeclRe.globalMatch(joinedUserDirectives);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            userDefinedModels.insert(m.captured(1).toLower() + QLatin1Char(':') +
+                                     m.captured(2).toLower());
+        }
+    }
+
+    QStringList autoModels;
+    QSet<QString> seenAutoModels;
     int emittedComponents = 0;
 
     for (const auto &comp : doc.components()) {
@@ -303,11 +345,37 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         expanded += line.mid(lastPos);
         lines << expanded.trimmed();
         ++emittedComponents;
+
+        // Collect default .model / .subckt / .include lines referenced by this symbol.
+        for (const QString &modelEntry : sym->spice.defaultModels) {
+            const QString trimmedModel = modelEntry.trimmed();
+            if (trimmedModel.isEmpty() || seenAutoModels.contains(trimmedModel)) {
+                continue;
+            }
+            const auto m = modelDeclRe.match(trimmedModel);
+            if (m.hasMatch()) {
+                const QString key =
+                    m.captured(1).toLower() + QLatin1Char(':') + m.captured(2).toLower();
+                if (userDefinedModels.contains(key)) {
+                    continue;
+                }
+            }
+            seenAutoModels.insert(trimmedModel);
+            autoModels.push_back(trimmedModel);
+        }
     }
 
     if (emittedComponents > 0 && groundRoots.isEmpty()) {
         result.warnings << QStringLiteral(
             "No ground reference (node 0) found. Add a Ground symbol or '0' net label.");
+    }
+
+    if (!autoModels.isEmpty()) {
+        lines << QString();
+        lines << QStringLiteral("* Default symbol models & subcircuits");
+        for (const QString &m : autoModels) {
+            lines << m;
+        }
     }
 
     if (!doc.spiceDirectives().isEmpty()) {

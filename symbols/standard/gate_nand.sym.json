@@ -1,0 +1,37 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:nand",
+    "name": "NAND Gate (2-in)",
+    "category": "Digital",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "U",
+        "template": "X{designator} {pin:A} {pin:B} {pin:Y} {value}",
+        "defaultParams": {
+            "value": "QUCSSE_NAND2"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_NAND2 a b y\nB1 int 0 V = 5 * (1 - (0.5*(1+tanh(20*(v(a)-2.5)))) * (0.5*(1+tanh(20*(v(b)-2.5)))))\nRout int y 100\n.ends QUCSSE_NAND2"
+        ]
+    },
+    "circuitikz": {
+        "element": "american nand port",
+        "lcapyPrefix": "U"
+    },
+    "labelOffset": { "x": 0, "y": -30 },
+    "valueOffset": { "x": 0, "y": 32 },
+    "pins": [
+        { "name": "A", "x": -40, "y": -20, "direction": "left" },
+        { "name": "B", "x": -40, "y": 20, "direction": "left" },
+        { "name": "Y", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": -20, "x2": -26, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -26, "y2": 20, "role": "component" },
+        { "type": "polyline", "points": [[-4, -24], [-26, -24], [-26, 24], [-4, 24]], "role": "component" },
+        { "type": "arc", "x": -28, "y": -24, "width": 48, "height": 48, "startAngle": -90, "spanAngle": 180, "role": "component" },
+        { "type": "ellipse", "x": 20, "y": -4, "width": 8, "height": 8, "role": "component" },
+        { "type": "line", "x1": 28, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

@@ -5,7 +5,11 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QLineEdit>
+#include <QMap>
+#include <QMenu>
 #include <QPushButton>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -39,10 +43,39 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
     toolsRow->addWidget(labelBtn);
     layout->addLayout(toolsRow);
 
+    // Search + Library authoring actions row
+    auto *filterRow = new QHBoxLayout();
+    filterRow->setSpacing(4);
+
+    m_searchEdit = new QLineEdit(this);
+    m_searchEdit->setPlaceholderText(tr("Filter symbols (e.g. npn, opamp, diode)..."));
+    m_searchEdit->setClearButtonEnabled(true);
+    connect(m_searchEdit, &QLineEdit::textChanged, this, &ComponentPaletteWidget::populate);
+
+    auto *newSymBtn = new QToolButton(this);
+    newSymBtn->setIcon(QIcon::fromTheme(QStringLiteral("document-new")));
+    newSymBtn->setText(tr("+"));
+    newSymBtn->setToolTip(tr("Open Symbol Editor (create custom symbol)"));
+    connect(newSymBtn, &QToolButton::clicked, this,
+            [this]() { emit symbolEditorRequested(QString()); });
+
+    auto *reloadBtn = new QToolButton(this);
+    reloadBtn->setIcon(QIcon::fromTheme(QStringLiteral("view-refresh")));
+    reloadBtn->setText(tr("↻"));
+    reloadBtn->setToolTip(tr("Reload Standard, User & Project Symbol Libraries"));
+    connect(reloadBtn, &QToolButton::clicked, this,
+            &ComponentPaletteWidget::reloadLibrariesRequested);
+
+    filterRow->addWidget(m_searchEdit, 1);
+    filterRow->addWidget(newSymBtn);
+    filterRow->addWidget(reloadBtn);
+    layout->addLayout(filterRow);
+
     m_tree = new QTreeWidget(this);
     m_tree->setHeaderHidden(true);
     m_tree->setIconSize(QSize(32, 32));
     m_tree->setRootIsDecorated(true);
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
     connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item, int) {
         if (!item) {
@@ -54,11 +87,44 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
         }
     });
 
+    connect(m_tree, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QTreeWidgetItem *item = m_tree->itemAt(pos);
+        QMenu menu(this);
+        if (item) {
+            const QString symbolId = item->data(0, Qt::UserRole).toString();
+            if (!symbolId.isEmpty()) {
+                menu.addAction(tr("Place Symbol"), this,
+                               [this, symbolId]() { emit symbolChosen(symbolId); });
+                menu.addAction(tr("Open / Edit in Symbol Editor..."), this,
+                               [this, symbolId]() { emit symbolEditorRequested(symbolId); });
+                menu.addSeparator();
+            }
+        }
+        menu.addAction(tr("New Symbol in Symbol Editor..."), this,
+                       [this]() { emit symbolEditorRequested(QString()); });
+        menu.addAction(tr("Import SPICE .subckt Symbol..."), this,
+                       &ComponentPaletteWidget::subcktWizardRequested);
+        menu.addAction(tr("Reload Symbol Libraries"), this,
+                       &ComponentPaletteWidget::reloadLibrariesRequested);
+        menu.exec(m_tree->viewport()->mapToGlobal(pos));
+    });
+
     layout->addWidget(m_tree, 1);
 }
 
 void ComponentPaletteWidget::setSymbolLibrary(const core::SymbolLibrary *library) {
     m_library = library;
+    populate();
+}
+
+void ComponentPaletteWidget::setScrollBarsVisible(bool visible) {
+    const Qt::ScrollBarPolicy policy =
+        visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    m_tree->setVerticalScrollBarPolicy(policy);
+    m_tree->setHorizontalScrollBarPolicy(policy);
+}
+
+void ComponentPaletteWidget::refresh() {
     populate();
 }
 
@@ -69,17 +135,30 @@ void ComponentPaletteWidget::populate() {
     }
 
     const QPalette pal = palette();
-    for (const QString &cat : m_library->categories()) {
-        auto *catItem = new QTreeWidgetItem(m_tree, {cat});
+    const QString query = m_searchEdit ? m_searchEdit->text().trimmed() : QString();
+    const QList<core::SymbolDefinition> symbols =
+        query.isEmpty() ? m_library->allSymbols() : m_library->search(query);
+
+    QMap<QString, QList<core::SymbolDefinition>> byCat;
+    for (const auto &sym : symbols) {
+        byCat[sym.category].push_back(sym);
+    }
+
+    for (auto it = byCat.cbegin(); it != byCat.cend(); ++it) {
+        auto *catItem = new QTreeWidgetItem(
+            m_tree, {QStringLiteral("%1 (%2)").arg(it.key()).arg(it.value().size())});
         catItem->setFlags(Qt::ItemIsEnabled);
         QFont f = catItem->font(0);
         f.setBold(true);
         catItem->setFont(0, f);
 
-        for (const auto &sym : m_library->symbolsInCategory(cat)) {
+        for (const auto &sym : it.value()) {
             auto *symItem = new QTreeWidgetItem(catItem, {sym.name});
             symItem->setData(0, Qt::UserRole, sym.id);
-            symItem->setToolTip(0, tr("%1 (%2)").arg(sym.name, sym.id));
+            symItem->setToolTip(
+                0, tr("%1\nID: %2\nSPICE: %3")
+                       .arg(sym.name, sym.id,
+                            sym.spice.lineTemplate.isEmpty() ? tr("(net/ground)") : sym.spice.lineTemplate));
             symItem->setIcon(0, schematic::SymbolRenderer::renderIcon(sym, pal, 32));
         }
         catItem->setExpanded(true);

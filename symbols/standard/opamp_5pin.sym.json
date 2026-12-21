@@ -1,0 +1,44 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:opamp_5pin",
+    "name": "Op-Amp (Powered 5-pin)",
+    "category": "Amplifiers",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "X",
+        "template": "{designator} {pin:+} {pin:-} {pin:v+} {pin:v-} {pin:out} {value}",
+        "defaultParams": {
+            "value": "QUCSSE_OPAMP_PWR"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_OPAMP_PWR inp inm vp vm out\nRin inp inm 1e9\nB1 int 0 V = min(v(vp), max(v(vm), 1e5 * (v(inp) - v(inm))))\nRout int out 50\n.ends QUCSSE_OPAMP_PWR"
+        ]
+    },
+    "circuitikz": {
+        "element": "op amp",
+        "lcapyPrefix": "E"
+    },
+    "labelOffset": { "x": 28, "y": -32 },
+    "valueOffset": { "x": 28, "y": 36 },
+    "pins": [
+        { "name": "+", "x": -40, "y": -20, "direction": "left" },
+        { "name": "-", "x": -40, "y": 20, "direction": "left" },
+        { "name": "v+", "x": 0, "y": -40, "direction": "up" },
+        { "name": "v-", "x": 0, "y": 40, "direction": "down" },
+        { "name": "out", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "polyline", "points": [[-26, -32], [28, 0], [-26, 32]], "closed": true, "role": "component" },
+        { "type": "line", "x1": -40, "y1": -20, "x2": -26, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -26, "y2": 20, "role": "component" },
+        { "type": "line", "x1": 28, "y1": 0, "x2": 40, "y2": 0, "role": "component" },
+        { "type": "line", "x1": 0, "y1": -40, "x2": 0, "y2": -17, "role": "component" },
+        { "type": "line", "x1": 0, "y1": 17, "x2": 0, "y2": 40, "role": "component" },
+        { "type": "line", "x1": -21, "y1": -20, "x2": -13, "y2": -20, "strokeWidth": 1.5, "role": "component" },
+        { "type": "line", "x1": -17, "y1": -24, "x2": -17, "y2": -16, "strokeWidth": 1.5, "role": "component" },
+        { "type": "line", "x1": -21, "y1": 20, "x2": -13, "y2": 20, "strokeWidth": 1.5, "role": "component" },
+        { "type": "text", "x": 4, "y": -26, "text": "V+", "fontSize": 7.0, "role": "accent" },
+        { "type": "text", "x": 4, "y": 33, "text": "V-", "fontSize": 7.0, "role": "accent" }
+    ]
+}

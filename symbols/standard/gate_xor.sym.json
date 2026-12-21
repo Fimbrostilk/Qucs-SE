@@ -1,0 +1,36 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:xor",
+    "name": "XOR Gate (2-in)",
+    "category": "Digital",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "U",
+        "template": "X{designator} {pin:A} {pin:B} {pin:Y} {value}",
+        "defaultParams": {
+            "value": "QUCSSE_XOR2"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_XOR2 a b y\nB1 int 0 V = 5 * ((0.5*(1+tanh(20*(v(a)-2.5)))) + (0.5*(1+tanh(20*(v(b)-2.5)))) - 2*(0.5*(1+tanh(20*(v(a)-2.5))))*(0.5*(1+tanh(20*(v(b)-2.5)))))\nRout int y 100\n.ends QUCSSE_XOR2"
+        ]
+    },
+    "circuitikz": {
+        "element": "american xor port",
+        "lcapyPrefix": "U"
+    },
+    "labelOffset": { "x": 0, "y": -30 },
+    "valueOffset": { "x": 0, "y": 32 },
+    "pins": [
+        { "name": "A", "x": -40, "y": -20, "direction": "left" },
+        { "name": "B", "x": -40, "y": 20, "direction": "left" },
+        { "name": "Y", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": -20, "x2": -22, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -22, "y2": 20, "role": "component" },
+        { "type": "polyline", "points": [[-30, -24], [-24, -12], [-22, 0], [-24, 12], [-30, 24]], "role": "component" },
+        { "type": "polyline", "points": [[-24, -24], [-8, -24], [5, -20], [16, -11], [24, 0], [16, 11], [5, 20], [-8, 24], [-24, 24], [-18, 12], [-16, 0], [-18, -12], [-24, -24]], "role": "component" },
+        { "type": "line", "x1": 24, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

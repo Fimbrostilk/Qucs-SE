@@ -159,6 +159,97 @@ private slots:
         QVERIFY(lowFreqMag > 0.95);
         QVERIFY(highFreqMag < 0.01);
     }
+
+    void endToEndNgspiceOpAmpInvertingAmplifier() {
+        qucsse::simulation::NgspiceRunner runner;
+        if (!runner.detectBackend().available) {
+            QSKIP("ngspice binary not available in this environment");
+        }
+
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+
+        // Inverting amplifier: Vin = 1V -> R1=1k -> inv(-); Rf=10k from inv(-) to out; (+) -> GND.
+        // Expected V(out) = -10V.
+        qucsse::core::SchematicDocument doc(QStringLiteral("Inverting Op-Amp"));
+        qucsse::core::ComponentInstance vin;
+        vin.id = QStringLiteral("v1");
+        vin.designator = QStringLiteral("V1");
+        vin.symbolId = QStringLiteral("circuitikz:vsource");
+        vin.position = QPointF(-160, 40);
+        vin.parameters = {{QStringLiteral("value"), QStringLiteral("DC 1")}};
+        doc.addComponent(vin); // + at (-160, 0), - at (-160, 80)
+
+        qucsse::core::ComponentInstance g1;
+        g1.id = QStringLiteral("g1");
+        g1.designator = QStringLiteral("GND1");
+        g1.symbolId = QStringLiteral("circuitikz:ground");
+        g1.position = QPointF(-160, 80);
+        doc.addComponent(g1);
+
+        qucsse::core::ComponentInstance r1;
+        r1.id = QStringLiteral("r1");
+        r1.designator = QStringLiteral("R1");
+        r1.symbolId = QStringLiteral("circuitikz:R");
+        r1.position = QPointF(-100, 0); // pins (-140, 0) and (-60, 0)
+        r1.parameters = {{QStringLiteral("value"), QStringLiteral("1k")}};
+        doc.addComponent(r1);
+
+        qucsse::core::ComponentInstance rf;
+        rf.id = QStringLiteral("r2");
+        rf.designator = QStringLiteral("R2");
+        rf.symbolId = QStringLiteral("circuitikz:R");
+        rf.position = QPointF(0, 60); // pins (-40, 60) and (40, 60)
+        rf.parameters = {{QStringLiteral("value"), QStringLiteral("10k")}};
+        doc.addComponent(rf);
+
+        qucsse::core::ComponentInstance u1;
+        u1.id = QStringLiteral("u1");
+        u1.designator = QStringLiteral("X1");
+        u1.symbolId = QStringLiteral("circuitikz:opamp");
+        u1.position = QPointF(0, 0); // + at (-40,-20), - at (-40,20), out at (40,0)
+        u1.parameters = {{QStringLiteral("value"), QStringLiteral("QUCSSE_OPAMP_IDEAL")}};
+        doc.addComponent(u1);
+
+        qucsse::core::ComponentInstance g2;
+        g2.id = QStringLiteral("g2");
+        g2.designator = QStringLiteral("GND2");
+        g2.symbolId = QStringLiteral("circuitikz:ground");
+        g2.position = QPointF(-40, -20);
+        doc.addComponent(g2);
+
+        // Wires: V1(+) (-160,0) -> R1(1) (-140,0)
+        doc.addWire({QStringLiteral("w1"), QPointF(-160, 0), QPointF(-140, 0)});
+        // R1(2) (-60,0) -> (-40,0) -> (-40,20) [opamp -] -> (-40,60) [Rf(1)]
+        doc.addWire({QStringLiteral("w2"), QPointF(-60, 0), QPointF(-40, 0)});
+        doc.addWire({QStringLiteral("w3"), QPointF(-40, 0), QPointF(-40, 60)});
+        // opamp out (40,0) -> Rf(2) (40,60)
+        doc.addWire({QStringLiteral("w4"), QPointF(40, 0), QPointF(40, 60)});
+        doc.addLabel({QStringLiteral("lout"), QStringLiteral("out"), QPointF(40, 0)});
+        doc.setSpiceDirectives({QStringLiteral(".dc V1 0 1 0.5")});
+
+        const auto netRes = qucsse::core::NetlistGenerator::generate(doc, lib);
+        QVERIFY2(netRes.warnings.isEmpty(), qPrintable(netRes.warnings.join(QStringLiteral("; "))));
+        QVERIFY(netRes.netlist.contains(QStringLiteral(".subckt QUCSSE_OPAMP_IDEAL")));
+
+        qRegisterMetaType<qucsse::simulation::SimulationRunResult>(
+            "qucsse::simulation::SimulationRunResult");
+        QSignalSpy finishedSpy(&runner, &qucsse::simulation::NgspiceRunner::finished);
+
+        runner.runNetlist(netRes.netlist);
+        QVERIFY2(finishedSpy.wait(10000), "NGSpice opamp simulation timed out");
+        const auto result =
+            finishedSpy.at(0).at(0).value<qucsse::simulation::SimulationRunResult>();
+        QVERIFY2(result.success, qPrintable(result.errorMessage + "\n" + result.logOutput));
+        QVERIFY(!result.dataset.plots.isEmpty());
+
+        const auto *vout = result.dataset.plots.first().findVector(QStringLiteral("v(out)"));
+        QVERIFY(vout != nullptr);
+        QVERIFY(!vout->realValues.isEmpty());
+        // At Vin=1V (last sweep point), V(out) should be very close to -10.0 V
+        QVERIFY2(std::abs(vout->realValues.last() + 10.0) < 0.05,
+                 qPrintable(QStringLiteral("Expected -10V, got %1").arg(vout->realValues.last())));
+    }
 };
 
 QTEST_MAIN(SimulationTest)

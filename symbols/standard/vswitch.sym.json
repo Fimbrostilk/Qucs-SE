@@ -1,0 +1,43 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:vswitch",
+    "name": "Voltage-Controlled Switch",
+    "category": "Passives",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "S",
+        "template": "{designator} {pin:1} {pin:2} {pin:nc+} {pin:nc-} {value}",
+        "defaultParams": {
+            "value": "SW_STD"
+        },
+        "defaultModels": [
+            ".model SW_STD SW(Vt=2.5 Vh=0.1 Ron=1 Roff=1e8)"
+        ]
+    },
+    "circuitikz": {
+        "element": "nos",
+        "lcapyPrefix": "SW"
+    },
+    "labelOffset": { "x": 0, "y": -26 },
+    "valueOffset": { "x": 0, "y": 54 },
+    "pins": [
+        { "name": "1", "x": -40, "y": 0, "direction": "left" },
+        { "name": "2", "x": 40, "y": 0, "direction": "right" },
+        { "name": "nc+", "x": -20, "y": 40, "direction": "down" },
+        { "name": "nc-", "x": 20, "y": 40, "direction": "down" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": 0, "x2": -16, "y2": 0, "role": "component" },
+        { "type": "ellipse", "x": -19, "y": -3, "width": 6, "height": 6, "role": "component" },
+        { "type": "line", "x1": -14, "y1": -2, "x2": 14, "y2": -16, "strokeWidth": 2.2, "role": "component" },
+        { "type": "ellipse", "x": 13, "y": -3, "width": 6, "height": 6, "role": "component" },
+        { "type": "line", "x1": 16, "y1": 0, "x2": 40, "y2": 0, "role": "component" },
+        { "type": "line", "x1": -20, "y1": 40, "x2": -20, "y2": 18, "role": "accent" },
+        { "type": "line", "x1": 20, "y1": 40, "x2": 20, "y2": 18, "role": "accent" },
+        { "type": "line", "x1": -20, "y1": 18, "x2": 20, "y2": 18, "role": "accent" },
+        { "type": "line", "x1": 0, "y1": 18, "x2": 0, "y2": -6, "strokeWidth": 1.2, "role": "accent" },
+        { "type": "text", "x": -28, "y": 32, "text": "+", "fontSize": 8.0, "role": "accent" },
+        { "type": "text", "x": 23, "y": 32, "text": "-", "fontSize": 8.0, "role": "accent" }
+    ]
+}

@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:cccs",
+    "name": "CCCS (F Source)",
+    "category": "Sources",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "F",
+        "template": "{designator} {pin:n+} {pin:n-} {vctrl} {value}",
+        "defaultParams": {
+            "vctrl": "V1",
+            "value": "10"
+        }
+    },
+    "circuitikz": {
+        "element": "cI",
+        "lcapyPrefix": "F"
+    },
+    "labelOffset": { "x": 32, "y": -10 },
+    "valueOffset": { "x": 32, "y": 10 },
+    "pins": [
+        { "name": "n+", "x": 0, "y": -40, "direction": "up" },
+        { "name": "n-", "x": 0, "y": 40, "direction": "down" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": 0, "y1": -40, "x2": 0, "y2": -24, "role": "component" },
+        { "type": "polyline", "points": [[0, -24], [22, 0], [0, 24], [-22, 0]], "closed": true, "role": "component" },
+        { "type": "line", "x1": 0, "y1": -11, "x2": 0, "y2": 11, "role": "component" },
+        { "type": "polyline", "points": [[0, 12], [-4, 4], [4, 4]], "closed": true, "filled": true, "strokeWidth": 1.0, "role": "component" },
+        { "type": "line", "x1": 0, "y1": 24, "x2": 0, "y2": 40, "role": "component" }
+    ]
+}

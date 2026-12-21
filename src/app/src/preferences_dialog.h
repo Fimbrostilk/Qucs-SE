@@ -3,9 +3,11 @@
 #include "qucsse/schematic/schematic_canvas.h"
 
 #include <QDialog>
+#include <QStringList>
 
 class QCheckBox;
 class QComboBox;
+class QListWidget;
 class QSpinBox;
 
 namespace qucsse::integrations {
@@ -31,6 +33,8 @@ struct AppPreferences {
     bool statusShowZoom = true;
     bool statusShowCoords = true;
     bool statusShowNgspiceVersion = true;
+
+    QStringList userSymbolPaths;
 };
 
 class PreferencesDialog : public QDialog {
@@ -60,6 +64,8 @@ private:
     QCheckBox *m_statusShowZoomCheck = nullptr;
     QCheckBox *m_statusShowCoordsCheck = nullptr;
     QCheckBox *m_statusShowNgspiceCheck = nullptr;
+
+    QListWidget *m_symbolPathsList = nullptr;
 };
 
 } // namespace qucsse::app

@@ -12,6 +12,10 @@ add_executable(qucs-se
     src/property_inspector_widget.cpp
     src/simulation_panel_widget.h
     src/simulation_panel_widget.cpp
+    src/subckt_wizard_dialog.h
+    src/subckt_wizard_dialog.cpp
+    src/symbol_editor_dialog.h
+    src/symbol_editor_dialog.cpp
     src/main_window.h
     src/main_window.cpp
 )
@@ -30,6 +34,7 @@ target_link_libraries(qucs-se
 target_compile_definitions(qucs-se
     PRIVATE
         QUCSSE_SOURCE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
+        QUCSSE_SOURCE_TOOLS_DIR="${CMAKE_SOURCE_DIR}/tools"
 )
 
 install(TARGETS qucs-se
@@ -42,4 +47,8 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/symbols
 
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples
     DESTINATION share/qucs-se
+)
+
+install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py
+    DESTINATION share/qucs-se/tools
 )

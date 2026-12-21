@@ -1,0 +1,42 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:vcvs",
+    "name": "VCVS (Controlled Voltage)",
+    "category": "Sources",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "E",
+        "template": "{designator} {pin:n+} {pin:n-} {pin:nc+} {pin:nc-} {value}",
+        "defaultParams": {
+            "value": "10"
+        }
+    },
+    "circuitikz": {
+        "element": "cV",
+        "lcapyPrefix": "E"
+    },
+    "labelOffset": { "x": 0, "y": -34 },
+    "valueOffset": { "x": 0, "y": 36 },
+    "pins": [
+        { "name": "nc+", "x": -40, "y": -20, "direction": "left" },
+        { "name": "nc-", "x": -40, "y": 20, "direction": "left" },
+        { "name": "n+", "x": 40, "y": -20, "direction": "right" },
+        { "name": "n-", "x": 40, "y": 20, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "polyline", "points": [[12, -24], [32, 0], [12, 24], [-8, 0]], "closed": true, "role": "component" },
+        { "type": "line", "x1": 12, "y1": -24, "x2": 12, "y2": -20, "role": "component" },
+        { "type": "line", "x1": 12, "y1": -20, "x2": 40, "y2": -20, "role": "component" },
+        { "type": "line", "x1": 12, "y1": 24, "x2": 12, "y2": 20, "role": "component" },
+        { "type": "line", "x1": 12, "y1": 20, "x2": 40, "y2": 20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": -20, "x2": -20, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -20, "y2": 20, "role": "component" },
+        { "type": "line", "x1": -20, "y1": -20, "x2": -20, "y2": 20, "strokeWidth": 1.2, "role": "accent" },
+        { "type": "line", "x1": 8, "y1": -9, "x2": 16, "y2": -9, "strokeWidth": 1.5, "role": "component" },
+        { "type": "line", "x1": 12, "y1": -13, "x2": 12, "y2": -5, "strokeWidth": 1.5, "role": "component" },
+        { "type": "line", "x1": 8, "y1": 9, "x2": 16, "y2": 9, "strokeWidth": 1.5, "role": "component" },
+        { "type": "text", "x": -34, "y": -8, "text": "+", "fontSize": 8.0, "role": "accent" },
+        { "type": "text", "x": -34, "y": 15, "text": "-", "fontSize": 8.0, "role": "accent" }
+    ]
+}

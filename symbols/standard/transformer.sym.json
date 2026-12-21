@@ -1,0 +1,50 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:transformer",
+    "name": "Transformer (Coupled Inductors)",
+    "category": "Passives",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "X",
+        "template": "{designator} {pin:P1} {pin:P2} {pin:S1} {pin:S2} QUCSSE_XFMR Lp={Lp} Ls={Ls} K={K}",
+        "defaultParams": {
+            "Lp": "10m",
+            "Ls": "10m",
+            "K": "0.99"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_XFMR p1 p2 s1 s2 params: Lp=10m Ls=10m K=0.99\nL1 p1 p2 {Lp}\nL2 s1 s2 {Ls}\nK12 L1 L2 {K}\n.ends QUCSSE_XFMR"
+        ]
+    },
+    "circuitikz": {
+        "element": "transformer core",
+        "lcapyPrefix": "TF"
+    },
+    "labelOffset": { "x": 0, "y": -34 },
+    "valueOffset": { "x": 0, "y": 36 },
+    "pins": [
+        { "name": "P1", "x": -40, "y": -20, "direction": "left" },
+        { "name": "P2", "x": -40, "y": 20, "direction": "left" },
+        { "name": "S1", "x": 40, "y": -20, "direction": "right" },
+        { "name": "S2", "x": 40, "y": 20, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": -20, "x2": -16, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -16, "y2": 20, "role": "component" },
+        { "type": "arc", "x": -22, "y": -20, "width": 12, "height": 10, "startAngle": 270, "spanAngle": 180, "role": "component" },
+        { "type": "arc", "x": -22, "y": -10, "width": 12, "height": 10, "startAngle": 270, "spanAngle": 180, "role": "component" },
+        { "type": "arc", "x": -22, "y": 0, "width": 12, "height": 10, "startAngle": 270, "spanAngle": 180, "role": "component" },
+        { "type": "arc", "x": -22, "y": 10, "width": 12, "height": 10, "startAngle": 270, "spanAngle": 180, "role": "component" },
+        { "type": "line", "x1": -3, "y1": -22, "x2": -3, "y2": 22, "role": "component" },
+        { "type": "line", "x1": 3, "y1": -22, "x2": 3, "y2": 22, "role": "component" },
+        { "type": "arc", "x": 10, "y": -20, "width": 12, "height": 10, "startAngle": 90, "spanAngle": 180, "role": "component" },
+        { "type": "arc", "x": 10, "y": -10, "width": 12, "height": 10, "startAngle": 90, "spanAngle": 180, "role": "component" },
+        { "type": "arc", "x": 10, "y": 0, "width": 12, "height": 10, "startAngle": 90, "spanAngle": 180, "role": "component" },
+        { "type": "arc", "x": 10, "y": 10, "width": 12, "height": 10, "startAngle": 90, "spanAngle": 180, "role": "component" },
+        { "type": "line", "x1": 16, "y1": -20, "x2": 40, "y2": -20, "role": "component" },
+        { "type": "line", "x1": 16, "y1": 20, "x2": 40, "y2": 20, "role": "component" },
+        { "type": "ellipse", "x": -25, "y": -17, "width": 4, "height": 4, "filled": true, "role": "component" },
+        { "type": "ellipse", "x": 21, "y": -17, "width": 4, "height": 4, "filled": true, "role": "component" }
+    ]
+}

@@ -1,0 +1,38 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:opamp",
+    "name": "Op-Amp (Ideal 3-pin)",
+    "category": "Amplifiers",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "X",
+        "template": "{designator} {pin:+} {pin:-} {pin:out} {value}",
+        "defaultParams": {
+            "value": "QUCSSE_OPAMP_IDEAL"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_OPAMP_IDEAL inp inm out\nRin inp inm 1e9\nEgain int 0 inp inm 1e5\nRout int out 50\n.ends QUCSSE_OPAMP_IDEAL"
+        ]
+    },
+    "circuitikz": {
+        "element": "op amp",
+        "lcapyPrefix": "E"
+    },
+    "labelOffset": { "x": 0, "y": -38 },
+    "valueOffset": { "x": 0, "y": 40 },
+    "pins": [
+        { "name": "+", "x": -40, "y": -20, "direction": "left" },
+        { "name": "-", "x": -40, "y": 20, "direction": "left" },
+        { "name": "out", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "polyline", "points": [[-26, -32], [28, 0], [-26, 32]], "closed": true, "role": "component" },
+        { "type": "line", "x1": -40, "y1": -20, "x2": -26, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -26, "y2": 20, "role": "component" },
+        { "type": "line", "x1": 28, "y1": 0, "x2": 40, "y2": 0, "role": "component" },
+        { "type": "line", "x1": -21, "y1": -20, "x2": -13, "y2": -20, "strokeWidth": 1.5, "role": "component" },
+        { "type": "line", "x1": -17, "y1": -24, "x2": -17, "y2": -16, "strokeWidth": 1.5, "role": "component" },
+        { "type": "line", "x1": -21, "y1": 20, "x2": -13, "y2": 20, "strokeWidth": 1.5, "role": "component" }
+    ]
+}

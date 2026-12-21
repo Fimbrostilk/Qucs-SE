@@ -1,9 +1,11 @@
 #include "qucsse/core/netlist_generator.h"
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/schematic_serializer.h"
+#include "qucsse/core/subckt_parser.h"
 #include "qucsse/core/symbol_library.h"
 #include "qucsse/core/version.h"
 
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
 
 class CoreTest : public QObject {
@@ -125,6 +127,128 @@ private slots:
         QCOMPARE(restored->embeddedPlots().first().position, QPointF(200.0, -80.0));
         QCOMPARE(restored->embeddedPlots().first().size, QSizeF(400.0, 280.0));
         QCOMPARE(restored->workspacePlots().size(), 1);
+    }
+
+    void expandedStandardSymbolPackLoadsCleanly() {
+        qucsse::core::SymbolLibrary lib;
+        QStringList errors;
+        const int loaded = lib.loadDefaultSearchPaths(&errors);
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.join(QStringLiteral("; "))));
+        QVERIFY2(loaded >= 33, qPrintable(QStringLiteral("Expected >= 33 symbols, got %1").arg(loaded)));
+
+        const QStringList requiredIds = {
+            QStringLiteral("circuitikz:D"),      QStringLiteral("circuitikz:zD"),
+            QStringLiteral("circuitikz:sD"),     QStringLiteral("circuitikz:leD"),
+            QStringLiteral("circuitikz:npn"),    QStringLiteral("circuitikz:pnp"),
+            QStringLiteral("circuitikz:nmos"),   QStringLiteral("circuitikz:pmos"),
+            QStringLiteral("circuitikz:opamp"),  QStringLiteral("circuitikz:opamp_5pin"),
+            QStringLiteral("circuitikz:vcvs"),   QStringLiteral("circuitikz:vccs"),
+            QStringLiteral("circuitikz:ccvs"),   QStringLiteral("circuitikz:cccs"),
+            QStringLiteral("circuitikz:vcc"),    QStringLiteral("circuitikz:vdd"),
+            QStringLiteral("circuitikz:vss"),    QStringLiteral("circuitikz:port"),
+            QStringLiteral("circuitikz:vswitch"),QStringLiteral("circuitikz:transformer"),
+            QStringLiteral("circuitikz:and"),    QStringLiteral("circuitikz:or"),
+            QStringLiteral("circuitikz:not"),    QStringLiteral("circuitikz:nand"),
+            QStringLiteral("circuitikz:nor"),    QStringLiteral("circuitikz:xor"),
+        };
+        for (const QString &id : requiredIds) {
+            QVERIFY2(lib.find(id) != nullptr, qPrintable(QStringLiteral("Missing symbol: %1").arg(id)));
+        }
+
+        QVERIFY(lib.find(QStringLiteral("circuitikz:vcc"))->isPowerRail);
+        QVERIFY(!lib.search(QStringLiteral("opamp")).isEmpty());
+    }
+
+    void symbolSaveAndReloadRoundTrip() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+        const auto *npn = lib.find(QStringLiteral("circuitikz:npn"));
+        QVERIFY(npn != nullptr);
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString path = tmp.filePath(QStringLiteral("custom_npn.sym.json"));
+
+        qucsse::core::SymbolDefinition custom = *npn;
+        custom.id = QStringLiteral("custom:npn_test");
+        custom.name = QStringLiteral("Custom NPN");
+        QString err;
+        QVERIFY2(custom.saveToFile(path, &err), qPrintable(err));
+
+        const auto reloaded = qucsse::core::SymbolDefinition::loadFromFile(path, &err);
+        QVERIFY2(reloaded.has_value(), qPrintable(err));
+        QCOMPARE(reloaded->id, custom.id);
+        QCOMPARE(reloaded->pins.size(), custom.pins.size());
+        QCOMPARE(reloaded->primitives.size(), custom.primitives.size());
+        QCOMPARE(reloaded->spice.defaultModels, custom.spice.defaultModels);
+
+        // Verify extra user path loading in SymbolLibrary
+        qucsse::core::SymbolLibrary libWithUser;
+        libWithUser.loadAllSearchPaths({tmp.path()});
+        QVERIFY(libWithUser.find(QStringLiteral("custom:npn_test")) != nullptr);
+    }
+
+    void subcktParserAndSymbolGenerator() {
+        const QString spice = QStringLiteral(
+            "* Test library\n"
+            ".SUBCKT MY_STAGE in_p in_m\n"
+            "+ out_p out_m PARAMS: GAIN=15 ROUT=50\n"
+            "E1 out_p 0 in_p in_m {GAIN}\n"
+            ".ENDS MY_STAGE\n");
+
+        const auto defs = qucsse::core::SubcktParser::parseText(spice);
+        QCOMPARE(defs.size(), 1);
+        QCOMPARE(defs.first().name, QStringLiteral("MY_STAGE"));
+        QCOMPARE(defs.first().pins,
+                 (QStringList{QStringLiteral("in_p"), QStringLiteral("in_m"),
+                              QStringLiteral("out_p"), QStringLiteral("out_m")}));
+        QCOMPARE(defs.first().defaultParams.value(QStringLiteral("GAIN")), QStringLiteral("15"));
+        QCOMPARE(defs.first().defaultParams.value(QStringLiteral("ROUT")), QStringLiteral("50"));
+
+        qucsse::core::SubcktSymbolOptions opts;
+        opts.embedDefinition = true;
+        const auto sym = qucsse::core::SubcktParser::generateSymbol(defs.first(), opts);
+        QCOMPARE(sym.id, QStringLiteral("custom:MY_STAGE"));
+        QCOMPARE(sym.pins.size(), 4);
+        QCOMPARE(sym.spice.prefix, QStringLiteral("X"));
+        QVERIFY(sym.spice.lineTemplate.contains(QStringLiteral("{pin:in_p}")));
+        QVERIFY(sym.spice.lineTemplate.contains(QStringLiteral("MY_STAGE")));
+        QVERIFY(!sym.spice.defaultModels.isEmpty());
+    }
+
+    void powerRailsAndDefaultModelsInNetlist() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+
+        qucsse::core::SchematicDocument doc(QStringLiteral("Diode Rail Test"));
+        // VCC at (0, 0) connects to diode D1 anode at (0, 0) (D1 centered at (40,0), pins A=(0,0), K=(80,0))
+        qucsse::core::ComponentInstance vcc;
+        vcc.id = QStringLiteral("p1");
+        vcc.designator = QStringLiteral("PWR1");
+        vcc.symbolId = QStringLiteral("circuitikz:vcc");
+        vcc.position = QPointF(0.0, 0.0);
+        vcc.parameters = {{QStringLiteral("value"), QStringLiteral("V5")}};
+        doc.addComponent(vcc);
+
+        qucsse::core::ComponentInstance d1;
+        d1.id = QStringLiteral("d1");
+        d1.designator = QStringLiteral("D1");
+        d1.symbolId = QStringLiteral("circuitikz:D");
+        d1.position = QPointF(40.0, 0.0);
+        d1.parameters = {{QStringLiteral("value"), QStringLiteral("D_STD")}};
+        doc.addComponent(d1);
+
+        qucsse::core::ComponentInstance gnd;
+        gnd.id = QStringLiteral("g1");
+        gnd.designator = QStringLiteral("GND1");
+        gnd.symbolId = QStringLiteral("circuitikz:ground");
+        gnd.position = QPointF(80.0, 0.0);
+        doc.addComponent(gnd);
+
+        const auto net = qucsse::core::NetlistGenerator::generate(doc, lib);
+        QVERIFY2(net.warnings.isEmpty(), qPrintable(net.warnings.join(QStringLiteral("; "))));
+        QVERIFY(net.netlist.contains(QStringLiteral("D1 V5 0 D_STD")));
+        QVERIFY(net.netlist.contains(QStringLiteral(".model D_STD D(")));
     }
 };
 

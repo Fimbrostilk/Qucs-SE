@@ -4,10 +4,19 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QSet>
+#include <QStandardPaths>
 
 #include <algorithm>
 
 namespace qucsse::core {
+
+QString SymbolLibrary::defaultUserSymbolsDir() {
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (!dataDir.isEmpty()) {
+        return QDir(dataDir).filePath(QStringLiteral("symbols"));
+    }
+    return QDir::home().filePath(QStringLiteral(".local/share/qucs-se/symbols"));
+}
 
 QStringList SymbolLibrary::defaultSearchPaths() {
     QStringList paths;
@@ -60,6 +69,31 @@ int SymbolLibrary::loadDefaultSearchPaths(QStringList *errors) {
     return total;
 }
 
+int SymbolLibrary::loadAllSearchPaths(const QStringList &extraPaths, QStringList *errors) {
+    clear();
+    int total = loadDefaultSearchPaths(errors);
+
+    QStringList userAndProject;
+    const QString defaultUser = defaultUserSymbolsDir();
+    if (!defaultUser.isEmpty()) {
+        userAndProject << defaultUser;
+    }
+    for (const QString &p : extraPaths) {
+        const QString trimmed = p.trimmed();
+        if (!trimmed.isEmpty()) {
+            userAndProject << trimmed;
+        }
+    }
+    userAndProject.removeDuplicates();
+
+    for (const QString &dirPath : userAndProject) {
+        if (QDir(dirPath).exists()) {
+            total += loadDirectory(dirPath, errors);
+        }
+    }
+    return total;
+}
+
 void SymbolLibrary::registerSymbol(SymbolDefinition symbol) {
     const QString key = symbol.id;
     m_symbols.insert(key, std::move(symbol));
@@ -86,6 +120,30 @@ QList<SymbolDefinition> SymbolLibrary::allSymbols() const {
         return a.name < b.name;
     });
     return list;
+}
+
+QList<SymbolDefinition> SymbolLibrary::search(const QString &query) const {
+    const QString q = query.trimmed();
+    if (q.isEmpty()) {
+        return allSymbols();
+    }
+    QList<SymbolDefinition> matches;
+    for (const auto &sym : m_symbols) {
+        if (sym.name.contains(q, Qt::CaseInsensitive) ||
+            sym.id.contains(q, Qt::CaseInsensitive) ||
+            sym.category.contains(q, Qt::CaseInsensitive) ||
+            sym.spice.prefix.contains(q, Qt::CaseInsensitive) ||
+            sym.circuitikz.element.contains(q, Qt::CaseInsensitive)) {
+            matches.push_back(sym);
+        }
+    }
+    std::sort(matches.begin(), matches.end(), [](const SymbolDefinition &a, const SymbolDefinition &b) {
+        if (a.category != b.category) {
+            return a.category < b.category;
+        }
+        return a.name < b.name;
+    });
+    return matches;
 }
 
 QStringList SymbolLibrary::categories() const {

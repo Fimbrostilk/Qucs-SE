@@ -1,0 +1,34 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:not",
+    "name": "NOT Gate (Inverter)",
+    "category": "Digital",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "U",
+        "template": "X{designator} {pin:A} {pin:Y} {value}",
+        "defaultParams": {
+            "value": "QUCSSE_NOT"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_NOT a y\nB1 int 0 V = 5 * (1 - 0.5*(1+tanh(20*(v(a)-2.5))))\nRout int y 100\n.ends QUCSSE_NOT"
+        ]
+    },
+    "circuitikz": {
+        "element": "american not port",
+        "lcapyPrefix": "U"
+    },
+    "labelOffset": { "x": 0, "y": -26 },
+    "valueOffset": { "x": 0, "y": 28 },
+    "pins": [
+        { "name": "A", "x": -40, "y": 0, "direction": "left" },
+        { "name": "Y", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": 0, "x2": -22, "y2": 0, "role": "component" },
+        { "type": "polyline", "points": [[-22, -18], [16, 0], [-22, 18]], "closed": true, "role": "component" },
+        { "type": "ellipse", "x": 16, "y": -4, "width": 8, "height": 8, "role": "component" },
+        { "type": "line", "x1": 24, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

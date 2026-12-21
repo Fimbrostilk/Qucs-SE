@@ -1,0 +1,36 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:nor",
+    "name": "NOR Gate (2-in)",
+    "category": "Digital",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "U",
+        "template": "X{designator} {pin:A} {pin:B} {pin:Y} {value}",
+        "defaultParams": {
+            "value": "QUCSSE_NOR2"
+        },
+        "defaultModels": [
+            ".subckt QUCSSE_NOR2 a b y\nB1 int 0 V = 5 * (1 - 0.5*(1+tanh(20*(v(a)-2.5)))) * (1 - 0.5*(1+tanh(20*(v(b)-2.5))))\nRout int y 100\n.ends QUCSSE_NOR2"
+        ]
+    },
+    "circuitikz": {
+        "element": "american nor port",
+        "lcapyPrefix": "U"
+    },
+    "labelOffset": { "x": 0, "y": -30 },
+    "valueOffset": { "x": 0, "y": 32 },
+    "pins": [
+        { "name": "A", "x": -40, "y": -20, "direction": "left" },
+        { "name": "B", "x": -40, "y": 20, "direction": "left" },
+        { "name": "Y", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": -20, "x2": -24, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -24, "y2": 20, "role": "component" },
+        { "type": "polyline", "points": [[-28, -24], [-12, -24], [1, -20], [13, -11], [20, 0], [13, 11], [1, 20], [-12, 24], [-28, 24], [-22, 12], [-20, 0], [-22, -12], [-28, -24]], "role": "component" },
+        { "type": "ellipse", "x": 20, "y": -4, "width": 8, "height": 8, "role": "component" },
+        { "type": "line", "x1": 28, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

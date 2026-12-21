@@ -1,10 +1,12 @@
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QMap>
 #include <QPointF>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -29,6 +31,8 @@ struct SymbolPrimitive {
     QRectF rect;
     QList<QPointF> points;
     bool closed = false;
+    bool filled = false;
+    double strokeWidth = 0.0;
     double startAngleDeg = 0.0;
     double spanAngleDeg = 0.0;
     QString text;
@@ -45,6 +49,7 @@ struct SpiceTemplate {
     QString prefix;
     QString lineTemplate;
     QMap<QString, QString> defaultParams;
+    QStringList defaultModels;
 };
 
 struct CircuitikzMapping {
@@ -59,14 +64,20 @@ struct SymbolDefinition {
     QString category;
     QString style = QStringLiteral("american");
     bool isGround = false;
+    bool isPowerRail = false;
+    QString defaultNetName;
     SpiceTemplate spice;
     CircuitikzMapping circuitikz;
     QPointF labelOffset{0.0, -20.0};
     QPointF valueOffset{0.0, 22.0};
     QList<SymbolPin> pins;
     QList<SymbolPrimitive> primitives;
+    QString sourceFilePath;
 
     QRectF boundingRect() const;
+    QJsonObject toJson() const;
+    QByteArray toJsonBytes() const;
+    bool saveToFile(const QString &filePath, QString *errorMessage = nullptr) const;
 
     static std::optional<SymbolDefinition> fromJson(const QJsonObject &obj,
                                                     QString *errorMessage = nullptr);

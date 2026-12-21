@@ -1,0 +1,30 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:vcc",
+    "name": "Power Rail (VCC)",
+    "category": "Connections",
+    "style": "american",
+    "isGround": false,
+    "isPowerRail": true,
+    "defaultNetName": "VCC",
+    "spice": {
+        "prefix": "PWR",
+        "template": "",
+        "defaultParams": {
+            "value": "VCC"
+        }
+    },
+    "circuitikz": {
+        "element": "vcc",
+        "lcapyPrefix": "VCC"
+    },
+    "labelOffset": { "x": 0, "y": -28 },
+    "valueOffset": { "x": 0, "y": -28 },
+    "pins": [
+        { "name": "1", "x": 0, "y": 0, "direction": "down" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": -18, "role": "component" },
+        { "type": "polyline", "points": [[-8, -10], [0, -20], [8, -10]], "role": "component" }
+    ]
+}

@@ -1,0 +1,39 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:vccs",
+    "name": "VCCS (Controlled Current)",
+    "category": "Sources",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "G",
+        "template": "{designator} {pin:n+} {pin:n-} {pin:nc+} {pin:nc-} {value}",
+        "defaultParams": {
+            "value": "1m"
+        }
+    },
+    "circuitikz": {
+        "element": "cI",
+        "lcapyPrefix": "G"
+    },
+    "labelOffset": { "x": 0, "y": -34 },
+    "valueOffset": { "x": 0, "y": 36 },
+    "pins": [
+        { "name": "nc+", "x": -40, "y": -20, "direction": "left" },
+        { "name": "nc-", "x": -40, "y": 20, "direction": "left" },
+        { "name": "n+", "x": 40, "y": -20, "direction": "right" },
+        { "name": "n-", "x": 40, "y": 20, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "polyline", "points": [[12, -24], [32, 0], [12, 24], [-8, 0]], "closed": true, "role": "component" },
+        { "type": "line", "x1": 12, "y1": -20, "x2": 40, "y2": -20, "role": "component" },
+        { "type": "line", "x1": 12, "y1": 20, "x2": 40, "y2": 20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": -20, "x2": -20, "y2": -20, "role": "component" },
+        { "type": "line", "x1": -40, "y1": 20, "x2": -20, "y2": 20, "role": "component" },
+        { "type": "line", "x1": -20, "y1": -20, "x2": -20, "y2": 20, "strokeWidth": 1.2, "role": "accent" },
+        { "type": "line", "x1": 12, "y1": -11, "x2": 12, "y2": 11, "role": "component" },
+        { "type": "polyline", "points": [[12, 12], [8, 4], [16, 4]], "closed": true, "filled": true, "strokeWidth": 1.0, "role": "component" },
+        { "type": "text", "x": -34, "y": -8, "text": "+", "fontSize": 8.0, "role": "accent" },
+        { "type": "text", "x": -34, "y": 15, "text": "-", "fontSize": 8.0, "role": "accent" }
+    ]
+}

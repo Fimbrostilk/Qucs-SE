@@ -1,0 +1,34 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:ccvs",
+    "name": "CCVS (H Source)",
+    "category": "Sources",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "H",
+        "template": "{designator} {pin:n+} {pin:n-} {vctrl} {value}",
+        "defaultParams": {
+            "vctrl": "V1",
+            "value": "1k"
+        }
+    },
+    "circuitikz": {
+        "element": "cV",
+        "lcapyPrefix": "H"
+    },
+    "labelOffset": { "x": 32, "y": -10 },
+    "valueOffset": { "x": 32, "y": 10 },
+    "pins": [
+        { "name": "n+", "x": 0, "y": -40, "direction": "up" },
+        { "name": "n-", "x": 0, "y": 40, "direction": "down" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": 0, "y1": -40, "x2": 0, "y2": -24, "role": "component" },
+        { "type": "polyline", "points": [[0, -24], [22, 0], [0, 24], [-22, 0]], "closed": true, "role": "component" },
+        { "type": "line", "x1": -4, "y1": -9, "x2": 4, "y2": -9, "role": "component" },
+        { "type": "line", "x1": 0, "y1": -13, "x2": 0, "y2": -5, "role": "component" },
+        { "type": "line", "x1": -4, "y1": 9, "x2": 4, "y2": 9, "role": "component" },
+        { "type": "line", "x1": 0, "y1": 24, "x2": 0, "y2": 40, "role": "component" }
+    ]
+}

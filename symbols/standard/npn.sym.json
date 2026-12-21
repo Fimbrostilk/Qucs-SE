@@ -1,0 +1,38 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:npn",
+    "name": "BJT NPN",
+    "category": "Semiconductors",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "Q",
+        "template": "{designator} {pin:C} {pin:B} {pin:E} {value}",
+        "defaultParams": {
+            "value": "Q_NPN"
+        },
+        "defaultModels": [
+            ".model Q_NPN NPN(IS=1e-14 BF=200 VAF=100)"
+        ]
+    },
+    "circuitikz": {
+        "element": "npn",
+        "lcapyPrefix": "Q"
+    },
+    "labelOffset": { "x": 36, "y": -10 },
+    "valueOffset": { "x": 36, "y": 10 },
+    "pins": [
+        { "name": "B", "x": -40, "y": 0, "direction": "left" },
+        { "name": "C", "x": 20, "y": -40, "direction": "up" },
+        { "name": "E", "x": 20, "y": 40, "direction": "down" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": 0, "x2": -8, "y2": 0, "role": "component" },
+        { "type": "line", "x1": -8, "y1": -20, "x2": -8, "y2": 20, "strokeWidth": 2.8, "role": "component" },
+        { "type": "line", "x1": -8, "y1": -10, "x2": 20, "y2": -26, "role": "component" },
+        { "type": "line", "x1": 20, "y1": -26, "x2": 20, "y2": -40, "role": "component" },
+        { "type": "line", "x1": -8, "y1": 10, "x2": 20, "y2": 26, "role": "component" },
+        { "type": "line", "x1": 20, "y1": 26, "x2": 20, "y2": 40, "role": "component" },
+        { "type": "polyline", "points": [[15, 23], [4, 22], [8, 14]], "closed": true, "filled": true, "strokeWidth": 1.2, "role": "component" }
+    ]
+}

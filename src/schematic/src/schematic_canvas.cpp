@@ -881,6 +881,13 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                 comp.rotationDeg = m_placeRotation;
                 comp.mirrorX = m_placeMirrorX;
                 comp.parameters = sym->spice.defaultParams;
+                if (sym->isGround) {
+                    comp.showDesignator = false;
+                    comp.showValue = false;
+                } else if (sym->isPowerRail) {
+                    comp.showDesignator = false;
+                    comp.showValue = true;
+                }
                 m_undoStack->push(new AddComponentCommand(this, std::move(comp)));
                 updateGhostComponent(snapped);
             }
