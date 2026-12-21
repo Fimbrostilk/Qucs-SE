@@ -413,7 +413,9 @@ void SchematicCanvas::updateComponentInstance(const core::ComponentInstance &upd
     }
     if (comp->designator == updated.designator && comp->parameters == updated.parameters &&
         comp->rotationDeg == updated.rotationDeg && comp->mirrorX == updated.mirrorX &&
-        comp->textOffset == updated.textOffset) {
+        comp->textOffset == updated.textOffset && comp->showDesignator == updated.showDesignator &&
+        comp->showValue == updated.showValue && comp->showAnnotation == updated.showAnnotation &&
+        comp->annotation == updated.annotation && comp->waveformBadge == updated.waveformBadge) {
         return;
     }
     m_undoStack->push(new EditComponentPropertiesCommand(this, updated.id, *comp, updated));
@@ -452,7 +454,7 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
     scene()->clear();
 
     for (const auto &wire : m_document.wires()) {
-        auto *wItem = new WireGraphicsItem(wire);
+        auto *wItem = new WireGraphicsItem(wire, m_gridStep);
         scene()->addItem(wItem);
         if (preserveSelectionIds.contains(wire.id)) {
             wItem->setSelected(true);
@@ -466,9 +468,14 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
         scene()->addItem(cItem);
 
         if (!sym || !sym->isGround) {
-            auto *tItem = new ComponentTextGraphicsItem(comp, sym, kTextSnapStep, false);
-            cItem->setCompanionTextItem(tItem);
-            scene()->addItem(tItem);
+            auto *tItem =
+                new ComponentTextGraphicsItem(comp, sym, kTextSnapStep, m_gridStep, false);
+            if (tItem->hasVisibleContent()) {
+                cItem->setCompanionTextItem(tItem);
+                scene()->addItem(tItem);
+            } else {
+                delete tItem;
+            }
         }
 
         if (preserveSelectionIds.contains(comp.id)) {
@@ -478,7 +485,8 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
 
     for (const auto &lbl : m_document.labels()) {
         auto *lAnchor = new NetLabelGraphicsItem(lbl, m_gridStep, false);
-        auto *lTag = new NetLabelTagGraphicsItem(lbl, lAnchor, kTextSnapStep, false);
+        auto *lTag =
+            new NetLabelTagGraphicsItem(lbl, lAnchor, kTextSnapStep, m_gridStep, false);
         lAnchor->setCompanionTagItem(lTag);
         scene()->addItem(lAnchor);
         scene()->addItem(lTag);
@@ -574,7 +582,8 @@ void SchematicCanvas::updateGhostComponent(const QPointF &scenePos) {
     scene()->addItem(m_ghostItem);
 
     if (!sym->isGround) {
-        m_ghostTextItem = new ComponentTextGraphicsItem(preview, sym, kTextSnapStep, true);
+        m_ghostTextItem =
+            new ComponentTextGraphicsItem(preview, sym, kTextSnapStep, m_gridStep, true);
         scene()->addItem(m_ghostTextItem);
     }
 }
@@ -586,7 +595,7 @@ void SchematicCanvas::updateGhostLabel(const QPointF &scenePos) {
                                QPointF(14.0, -14.0)};
         m_ghostLabelAnchor = new NetLabelGraphicsItem(preview, m_gridStep, true);
         m_ghostLabelTag = new NetLabelTagGraphicsItem(preview, m_ghostLabelAnchor, kTextSnapStep,
-                                                      true);
+                                                      m_gridStep, true);
         m_ghostLabelAnchor->setCompanionTagItem(m_ghostLabelTag);
         scene()->addItem(m_ghostLabelAnchor);
         scene()->addItem(m_ghostLabelTag);
@@ -644,6 +653,34 @@ NetLabelTagGraphicsItem *SchematicCanvas::findTagItemByLabelId(const QString &la
         }
     }
     return nullptr;
+}
+
+void SchematicCanvas::normalizeMultiSelection() {
+    QSet<QString> selectedCompIds;
+    QSet<QString> selectedLabelIds;
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::Component)) {
+            selectedCompIds.insert(static_cast<ComponentGraphicsItem *>(item)->componentId());
+        } else if (item->type() == static_cast<int>(ItemKind::NetLabel)) {
+            selectedLabelIds.insert(static_cast<NetLabelGraphicsItem *>(item)->labelId());
+        }
+    }
+    if (selectedCompIds.isEmpty() && selectedLabelIds.isEmpty()) {
+        return;
+    }
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::ComponentText)) {
+            if (selectedCompIds.contains(
+                    static_cast<ComponentTextGraphicsItem *>(item)->componentId())) {
+                item->setSelected(false);
+            }
+        } else if (item->type() == static_cast<int>(ItemKind::NetLabelTag)) {
+            if (selectedLabelIds.contains(
+                    static_cast<NetLabelTagGraphicsItem *>(item)->labelId())) {
+                item->setSelected(false);
+            }
+        }
+    }
 }
 
 void SchematicCanvas::drawBackground(QPainter *painter, const QRectF &rect) {
@@ -916,10 +953,15 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
     QGraphicsView::mousePressEvent(event);
 
     if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select) {
+        normalizeMultiSelection();
+
         m_trackingMove = false;
         for (QGraphicsItem *item : scene()->selectedItems()) {
             if (item->type() == static_cast<int>(ItemKind::Component)) {
                 static_cast<ComponentGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
+            } else if (item->type() == static_cast<int>(ItemKind::Wire)) {
+                static_cast<WireGraphicsItem *>(item)->rememberDragStart();
                 m_trackingMove = true;
             } else if (item->type() == static_cast<int>(ItemKind::NetLabel)) {
                 static_cast<NetLabelGraphicsItem *>(item)->rememberDragStart();
@@ -982,49 +1024,54 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
 
     QGraphicsView::mouseReleaseEvent(event);
 
-    if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select && m_trackingMove) {
+    if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select) {
+        if (!m_trackingMove) {
+            normalizeMultiSelection();
+            return;
+        }
         m_trackingMove = false;
         QList<MoveItemsCommand::Entry> moved;
-        QList<ComponentTextGraphicsItem *> movedCompTexts;
-        QList<NetLabelTagGraphicsItem *> movedLabelTags;
 
         for (QGraphicsItem *item : scene()->selectedItems()) {
             if (item->type() == static_cast<int>(ItemKind::Component)) {
                 auto *ci = static_cast<ComponentGraphicsItem *>(item);
                 if (ci->pos() != ci->dragStartPos()) {
-                    moved.push_back({ci->componentId(), false, ci->dragStartPos(), ci->pos()});
+                    moved.push_back({ci->componentId(), MoveItemsCommand::TargetKind::Component,
+                                     ci->dragStartPos(), ci->pos()});
+                }
+            } else if (item->type() == static_cast<int>(ItemKind::Wire)) {
+                auto *wi = static_cast<WireGraphicsItem *>(item);
+                if (wi->pos() != wi->dragStartPos()) {
+                    moved.push_back({wi->wireId(), MoveItemsCommand::TargetKind::Wire,
+                                     wi->dragStartPos(), wi->pos()});
                 }
             } else if (item->type() == static_cast<int>(ItemKind::NetLabel)) {
                 auto *li = static_cast<NetLabelGraphicsItem *>(item);
                 if (li->pos() != li->dragStartPos()) {
-                    moved.push_back({li->labelId(), true, li->dragStartPos(), li->pos()});
+                    moved.push_back({li->labelId(), MoveItemsCommand::TargetKind::Label,
+                                     li->dragStartPos(), li->pos()});
                 }
             } else if (item->type() == static_cast<int>(ItemKind::ComponentText)) {
                 auto *ti = static_cast<ComponentTextGraphicsItem *>(item);
                 if (ti->pos() != ti->dragStartPos()) {
-                    movedCompTexts.push_back(ti);
+                    const QPointF oldOffset = ti->dragStartPos() - ti->baseAnchorScenePos();
+                    const QPointF newOffset = ti->currentTextOffset();
+                    moved.push_back({ti->componentId(), MoveItemsCommand::TargetKind::ComponentText,
+                                     oldOffset, newOffset});
                 }
             } else if (item->type() == static_cast<int>(ItemKind::NetLabelTag)) {
                 auto *ti = static_cast<NetLabelTagGraphicsItem *>(item);
                 if (ti->pos() != ti->dragStartPos()) {
-                    movedLabelTags.push_back(ti);
+                    const QPointF oldOffset = ti->dragStartPos() - ti->anchorScenePos();
+                    const QPointF newOffset = ti->currentTextOffset();
+                    moved.push_back({ti->labelId(), MoveItemsCommand::TargetKind::LabelTag,
+                                     oldOffset, newOffset});
                 }
             }
         }
 
         if (!moved.isEmpty()) {
             m_undoStack->push(new MoveItemsCommand(this, std::move(moved)));
-        } else if (!movedCompTexts.isEmpty()) {
-            auto *ti = movedCompTexts.first();
-            const QPointF oldOffset = ti->dragStartPos() - ti->baseAnchorScenePos();
-            const QPointF newOffset = ti->currentTextOffset();
-            m_undoStack->push(
-                new MoveComponentTextCommand(this, ti->componentId(), oldOffset, newOffset));
-        } else if (!movedLabelTags.isEmpty()) {
-            auto *ti = movedLabelTags.first();
-            const QPointF oldOffset = ti->dragStartPos() - ti->anchorScenePos();
-            const QPointF newOffset = ti->currentTextOffset();
-            m_undoStack->push(new MoveLabelTextCommand(this, ti->labelId(), oldOffset, newOffset));
         }
     }
 }

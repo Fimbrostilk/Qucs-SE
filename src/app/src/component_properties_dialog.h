@@ -9,6 +9,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QPlainTextEdit;
 class QTableWidget;
 
 namespace qucsse::app {
@@ -36,6 +37,13 @@ private:
     QLineEdit *m_designatorEdit = nullptr;
     QComboBox *m_rotationCombo = nullptr;
     QCheckBox *m_mirrorCheck = nullptr;
+
+    QCheckBox *m_showDesignatorCheck = nullptr;
+    QCheckBox *m_showValueCheck = nullptr;
+    QCheckBox *m_showAnnotationCheck = nullptr;
+    QPlainTextEdit *m_annotationEdit = nullptr;
+    QComboBox *m_waveformBadgeCombo = nullptr;
+
     QTableWidget *m_paramsTable = nullptr;
     QLabel *m_spiceTemplateLabel = nullptr;
 };

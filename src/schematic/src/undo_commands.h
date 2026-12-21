@@ -61,9 +61,11 @@ private:
 
 class MoveItemsCommand final : public QUndoCommand {
 public:
+    enum class TargetKind { Component, Label, Wire, ComponentText, LabelTag };
+
     struct Entry {
         QString id;
-        bool isLabel = false;
+        TargetKind kind = TargetKind::Component;
         QPointF oldPos;
         QPointF newPos;
     };

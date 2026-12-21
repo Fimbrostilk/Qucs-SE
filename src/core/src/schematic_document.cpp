@@ -88,6 +88,24 @@ const QList<WireSegment> &SchematicDocument::wires() const {
     return m_wires;
 }
 
+WireSegment *SchematicDocument::findWire(const QString &id) {
+    for (auto &w : m_wires) {
+        if (w.id == id) {
+            return &w;
+        }
+    }
+    return nullptr;
+}
+
+const WireSegment *SchematicDocument::findWire(const QString &id) const {
+    for (const auto &w : m_wires) {
+        if (w.id == id) {
+            return &w;
+        }
+    }
+    return nullptr;
+}
+
 void SchematicDocument::addWire(WireSegment wire) {
     if (wire.id.isEmpty()) {
         wire.id = generateId(QStringLiteral("wire"));
@@ -189,42 +207,42 @@ QString SchematicDocument::generateId(const QString &prefix) {
 SchematicDocument SchematicDocument::createStarterRcFilter() {
     SchematicDocument doc(QStringLiteral("RC Low-Pass Filter"));
 
-    doc.addComponent({QStringLiteral("comp-v1"),
-                      QStringLiteral("V1"),
-                      QStringLiteral("circuitikz:vsource"),
-                      QPointF(-140.0, 0.0),
-                      0,
-                      false,
-                      QPointF(-60.0, 0.0),
-                      {{QStringLiteral("value"),
-                        QStringLiteral("DC 0 AC 1 PULSE(0 5 1u 10n 10n 500u 1m)")}}});
+    ComponentInstance v1;
+    v1.id = QStringLiteral("comp-v1");
+    v1.designator = QStringLiteral("V1");
+    v1.symbolId = QStringLiteral("circuitikz:vsource");
+    v1.position = QPointF(-140.0, 0.0);
+    v1.textOffset = QPointF(-70.0, 0.0);
+    v1.parameters = {{QStringLiteral("value"),
+                      QStringLiteral("DC 0 AC 1 PULSE(0 5 1u 10n 10n 500u 1m)")}};
+    v1.showValue = false;
+    v1.annotation = QStringLiteral("AC 1V / Pulse 0-5V");
+    v1.waveformBadge = QStringLiteral("auto");
+    doc.addComponent(std::move(v1));
 
-    doc.addComponent({QStringLiteral("comp-r1"),
-                      QStringLiteral("R1"),
-                      QStringLiteral("circuitikz:R"),
-                      QPointF(-20.0, -40.0),
-                      0,
-                      false,
-                      QPointF(0.0, 0.0),
-                      {{QStringLiteral("value"), QStringLiteral("1k")}}});
+    ComponentInstance r1;
+    r1.id = QStringLiteral("comp-r1");
+    r1.designator = QStringLiteral("R1");
+    r1.symbolId = QStringLiteral("circuitikz:R");
+    r1.position = QPointF(-20.0, -40.0);
+    r1.parameters = {{QStringLiteral("value"), QStringLiteral("1k")}};
+    doc.addComponent(std::move(r1));
 
-    doc.addComponent({QStringLiteral("comp-c1"),
-                      QStringLiteral("C1"),
-                      QStringLiteral("circuitikz:C"),
-                      QPointF(80.0, 0.0),
-                      90,
-                      false,
-                      QPointF(0.0, 0.0),
-                      {{QStringLiteral("value"), QStringLiteral("100n")}}});
+    ComponentInstance c1;
+    c1.id = QStringLiteral("comp-c1");
+    c1.designator = QStringLiteral("C1");
+    c1.symbolId = QStringLiteral("circuitikz:C");
+    c1.position = QPointF(80.0, 0.0);
+    c1.rotationDeg = 90;
+    c1.parameters = {{QStringLiteral("value"), QStringLiteral("100n")}};
+    doc.addComponent(std::move(c1));
 
-    doc.addComponent({QStringLiteral("comp-gnd1"),
-                      QStringLiteral("GND1"),
-                      QStringLiteral("circuitikz:ground"),
-                      QPointF(-20.0, 40.0),
-                      0,
-                      false,
-                      QPointF(0.0, 0.0),
-                      {}});
+    ComponentInstance gnd1;
+    gnd1.id = QStringLiteral("comp-gnd1");
+    gnd1.designator = QStringLiteral("GND1");
+    gnd1.symbolId = QStringLiteral("circuitikz:ground");
+    gnd1.position = QPointF(-20.0, 40.0);
+    doc.addComponent(std::move(gnd1));
 
     doc.addWire({QStringLiteral("wire-1"), QPointF(-140.0, -40.0), QPointF(-60.0, -40.0)});
     doc.addWire({QStringLiteral("wire-2"), QPointF(20.0, -40.0), QPointF(80.0, -40.0)});

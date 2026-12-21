@@ -6,6 +6,7 @@
 #include <QCursor>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QGraphicsScene>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
@@ -41,6 +42,13 @@ QFont valueFont() {
     QFont f = QApplication::font();
     f.setPointSizeF(8.5);
     f.setBold(false);
+    return f;
+}
+
+QFont annotationFont() {
+    QFont f = QApplication::font();
+    f.setPointSizeF(8.0);
+    f.setItalic(true);
     return f;
 }
 
@@ -80,11 +88,111 @@ QRectF ComponentGraphicsItem::computeTightLocalBox() const {
     return xform.mapRect(base).adjusted(-2.0, -2.0, 2.0, 2.0);
 }
 
+QString ComponentGraphicsItem::resolvedWaveformBadge() const {
+    if (!m_symbol) {
+        return {};
+    }
+    const bool isSource = (m_symbol->spice.prefix == QStringLiteral("V") ||
+                           m_symbol->spice.prefix == QStringLiteral("I"));
+    if (!isSource) {
+        return {};
+    }
+
+    const QString mode = m_instance.waveformBadge.trimmed().toLower();
+    if (mode == QStringLiteral("none")) {
+        return {};
+    }
+    if (mode == QStringLiteral("dc") || mode == QStringLiteral("sine") ||
+        mode == QStringLiteral("pulse") || mode == QStringLiteral("pwl")) {
+        return mode;
+    }
+
+    // "auto": infer behavior from SPICE value expression
+    const QString val = m_instance.value().toUpper();
+    if (val.contains(QStringLiteral("PULSE(")) || val.contains(QStringLiteral("PULSE "))) {
+        return QStringLiteral("pulse");
+    }
+    if (val.contains(QStringLiteral("SIN(")) || val.contains(QStringLiteral("SIN "))) {
+        return QStringLiteral("sine");
+    }
+    if (val.contains(QStringLiteral("PWL(")) || val.contains(QStringLiteral("PWL "))) {
+        return QStringLiteral("pwl");
+    }
+    if (val.contains(QStringLiteral("AC ")) || val.startsWith(QStringLiteral("AC"))) {
+        return QStringLiteral("sine");
+    }
+    if (val.contains(QStringLiteral("DC")) || !val.trimmed().isEmpty()) {
+        return QStringLiteral("dc");
+    }
+    return {};
+}
+
+void ComponentGraphicsItem::paintWaveformBadge(QPainter *painter,
+                                               const QString &badge,
+                                               const QPalette &pal,
+                                               bool selected) const {
+    if (badge.isEmpty()) {
+        return;
+    }
+
+    // Small crisp badge tucked at the upper-right of the source circle
+    const QRectF r(10.0, -25.0, 18.0, 13.0);
+    painter->save();
+    if (m_ghost) {
+        painter->setOpacity(0.55);
+    }
+
+    const QColor borderColor =
+        selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::Link);
+    QColor fill = pal.color(QPalette::Window);
+    fill.setAlphaF(0.95);
+    painter->setPen(QPen(borderColor, 1.1));
+    painter->setBrush(fill);
+    painter->drawRoundedRect(r, 3.0, 3.0);
+
+    painter->setPen(QPen(selected ? pal.color(QPalette::Highlight)
+                                  : pal.color(QPalette::WindowText),
+                         1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter->setBrush(Qt::NoBrush);
+
+    const qreal cx = r.center().x();
+    const qreal cy = r.center().y();
+    if (badge == QStringLiteral("pulse")) {
+        QPolygonF poly;
+        poly << QPointF(cx - 6.0, cy + 3.0) << QPointF(cx - 3.0, cy + 3.0)
+             << QPointF(cx - 3.0, cy - 3.0) << QPointF(cx + 3.0, cy - 3.0)
+             << QPointF(cx + 3.0, cy + 3.0) << QPointF(cx + 6.0, cy + 3.0);
+        painter->drawPolyline(poly);
+    } else if (badge == QStringLiteral("sine")) {
+        QPainterPath p;
+        p.moveTo(cx - 6.0, cy);
+        p.cubicTo(cx - 4.0, cy - 6.5, cx - 1.5, cy - 6.5, cx, cy);
+        p.cubicTo(cx + 1.5, cy + 6.5, cx + 4.0, cy + 6.5, cx + 6.0, cy);
+        painter->drawPath(p);
+    } else if (badge == QStringLiteral("pwl")) {
+        QPolygonF poly;
+        poly << QPointF(cx - 6.0, cy + 3.0) << QPointF(cx - 1.0, cy - 3.0)
+             << QPointF(cx + 3.0, cy + 1.5) << QPointF(cx + 6.0, cy - 3.0);
+        painter->drawPolyline(poly);
+    } else if (badge == QStringLiteral("dc")) {
+        painter->drawLine(QPointF(cx - 5.5, cy - 2.0), QPointF(cx + 5.5, cy - 2.0));
+        painter->drawLine(QPointF(cx - 5.5, cy + 2.0), QPointF(cx - 2.5, cy + 2.0));
+        painter->drawLine(QPointF(cx - 1.0, cy + 2.0), QPointF(cx + 1.5, cy + 2.0));
+        painter->drawLine(QPointF(cx + 3.0, cy + 2.0), QPointF(cx + 5.5, cy + 2.0));
+    }
+
+    painter->restore();
+}
+
 QRectF ComponentGraphicsItem::boundingRect() const {
+    if (!resolvedWaveformBadge().isEmpty()) {
+        return m_tightBox.united(QRectF(9.0, -26.0, 20.0, 15.0));
+    }
     return m_tightBox;
 }
 
 QPainterPath ComponentGraphicsItem::shape() const {
+    // Hit-box remains strictly the tight symbol box (excluding labels)
     QPainterPath path;
     path.addRect(m_tightBox);
     return path;
@@ -109,6 +217,8 @@ void ComponentGraphicsItem::paint(QPainter *painter,
         painter->drawRect(QRectF(-20.0, -20.0, 40.0, 40.0));
     }
     painter->restore();
+
+    paintWaveformBadge(painter, resolvedWaveformBadge(), pal, selected);
 
     if (selected) {
         painter->save();
@@ -162,19 +272,50 @@ QPointF ComponentTextGraphicsItem::computeDefaultLocalAnchor(
 ComponentTextGraphicsItem::ComponentTextGraphicsItem(const core::ComponentInstance &instance,
                                                      const core::SymbolDefinition *symbol,
                                                      int snapStep,
+                                                     int groupGridStep,
                                                      bool ghost)
-    : m_componentId(instance.id), m_designator(instance.designator), m_value(instance.value()),
-      m_snapStep(snapStep), m_ghost(ghost) {
+    : m_componentId(instance.id), m_snapStep(snapStep), m_groupGridStep(groupGridStep),
+      m_ghost(ghost) {
+    if (instance.showDesignator && !instance.designator.isEmpty()) {
+        m_designator = instance.designator;
+    }
+    if (instance.showValue && !instance.value().isEmpty()) {
+        m_value = instance.value();
+    }
+    if (instance.showAnnotation && !instance.annotation.trimmed().isEmpty()) {
+        for (const QString &line : instance.annotation.split(QLatin1Char('\n'))) {
+            if (!line.trimmed().isEmpty()) {
+                m_annotationLines.push_back(line.trimmed());
+            }
+        }
+    }
+
+    m_hasVisibleContent =
+        !m_designator.isEmpty() || !m_value.isEmpty() || !m_annotationLines.isEmpty();
+
     const QPointF localAnchor = computeDefaultLocalAnchor(instance, symbol);
     m_baseAnchorScenePos = instance.position + localAnchor;
 
     const QFontMetricsF desFm(designatorFont());
     const QFontMetricsF valFm(valueFont());
-    const qreal desW = desFm.horizontalAdvance(m_designator);
-    const qreal valW = m_value.isEmpty() ? 0.0 : valFm.horizontalAdvance(m_value);
-    const qreal w = std::max<qreal>(20.0, std::max(desW, valW)) + 8.0;
-    const qreal lineH = std::max(desFm.height(), 13.0);
-    const qreal totalH = m_value.isEmpty() ? (lineH + 4.0) : (lineH + valFm.height() + 4.0);
+    const QFontMetricsF annFm(annotationFont());
+
+    qreal maxW = 0.0;
+    qreal totalH = 4.0;
+    if (!m_designator.isEmpty()) {
+        maxW = std::max(maxW, desFm.horizontalAdvance(m_designator));
+        totalH += desFm.height();
+    }
+    if (!m_value.isEmpty()) {
+        maxW = std::max(maxW, valFm.horizontalAdvance(m_value));
+        totalH += valFm.height();
+    }
+    for (const QString &line : m_annotationLines) {
+        maxW = std::max(maxW, annFm.horizontalAdvance(line));
+        totalH += annFm.height();
+    }
+
+    const qreal w = std::max<qreal>(20.0, maxW) + 8.0;
     m_textBounds = QRectF(-w / 2.0, -totalH / 2.0, w, totalH);
 
     setPos(m_baseAnchorScenePos + instance.textOffset);
@@ -196,6 +337,10 @@ QRectF ComponentTextGraphicsItem::boundingRect() const {
 void ComponentTextGraphicsItem::paint(QPainter *painter,
                                       const QStyleOptionGraphicsItem *option,
                                       QWidget *widget) {
+    if (!m_hasVisibleContent) {
+        return;
+    }
+
     const QPalette pal = activePalette(widget);
     const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
 
@@ -212,26 +357,42 @@ void ComponentTextGraphicsItem::paint(QPainter *painter,
         painter->drawRoundedRect(m_textBounds.adjusted(0.5, 0.5, -0.5, -0.5), 2.0, 2.0);
     }
 
-    const QFont dFont = designatorFont();
-    const QFont vFont = valueFont();
-    const qreal topH = QFontMetricsF(dFont).height();
+    qreal y = m_textBounds.top() + 2.0;
+    if (!m_designator.isEmpty()) {
+        const QFont f = designatorFont();
+        const qreal h = QFontMetricsF(f).height();
+        painter->setFont(f);
+        painter->setPen(selected ? pal.color(QPalette::Highlight)
+                                 : pal.color(QPalette::WindowText));
+        painter->drawText(QRectF(m_textBounds.left(), y, m_textBounds.width(), h), Qt::AlignCenter,
+                          m_designator);
+        y += h;
+    }
 
-    painter->setFont(dFont);
-    painter->setPen(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::WindowText));
-    if (m_value.isEmpty()) {
-        painter->drawText(m_textBounds, Qt::AlignCenter, m_designator);
-    } else {
-        const QRectF desRect(m_textBounds.left(), m_textBounds.top() + 1.0, m_textBounds.width(),
-                             topH);
-        painter->drawText(desRect, Qt::AlignCenter, m_designator);
-
-        painter->setFont(vFont);
+    if (!m_value.isEmpty()) {
+        const QFont f = valueFont();
+        const qreal h = QFontMetricsF(f).height();
+        painter->setFont(f);
         QColor valColor = pal.color(QPalette::WindowText);
-        valColor.setAlphaF(selected ? 1.0 : 0.80);
+        valColor.setAlphaF(selected ? 1.0 : 0.82);
         painter->setPen(selected ? pal.color(QPalette::Highlight) : valColor);
-        const QRectF valRect(m_textBounds.left(), m_textBounds.top() + topH + 1.0,
-                             m_textBounds.width(), m_textBounds.height() - topH - 2.0);
-        painter->drawText(valRect, Qt::AlignCenter, m_value);
+        painter->drawText(QRectF(m_textBounds.left(), y, m_textBounds.width(), h), Qt::AlignCenter,
+                          m_value);
+        y += h;
+    }
+
+    if (!m_annotationLines.isEmpty()) {
+        const QFont f = annotationFont();
+        const qreal h = QFontMetricsF(f).height();
+        painter->setFont(f);
+        QColor annColor = pal.color(QPalette::WindowText);
+        annColor.setAlphaF(selected ? 1.0 : 0.68);
+        painter->setPen(selected ? pal.color(QPalette::Highlight) : annColor);
+        for (const QString &line : m_annotationLines) {
+            painter->drawText(QRectF(m_textBounds.left(), y, m_textBounds.width(), h),
+                              Qt::AlignCenter, line);
+            y += h;
+        }
     }
 
     painter->restore();
@@ -246,13 +407,17 @@ void ComponentTextGraphicsItem::syncWithComponentMove(const QPointF &componentDe
 
 QVariant ComponentTextGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
     if (change == ItemPositionChange && !m_ghost && !m_syncingFromComponent) {
-        return snapToStep(value.toPointF(), m_snapStep);
+        const bool inMultiSelect = scene() && scene()->selectedItems().size() > 1;
+        return snapToStep(value.toPointF(), inMultiSelect ? m_groupGridStep : m_snapStep);
     }
     return QGraphicsItem::itemChange(change, value);
 }
 
-WireGraphicsItem::WireGraphicsItem(core::WireSegment segment) : m_segment(std::move(segment)) {
+WireGraphicsItem::WireGraphicsItem(core::WireSegment segment, int gridStep)
+    : m_segment(std::move(segment)), m_gridStep(gridStep) {
     setFlag(QGraphicsItem::ItemIsSelectable, true);
+    setFlag(QGraphicsItem::ItemIsMovable, true);
+    setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
     setZValue(1.0);
 }
 
@@ -279,6 +444,13 @@ void WireGraphicsItem::paint(QPainter *painter,
         selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::Link);
     painter->setPen(QPen(wireColor, selected ? 2.8 : 2.0, Qt::SolidLine, Qt::RoundCap));
     painter->drawLine(m_segment.start, m_segment.end);
+}
+
+QVariant WireGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange) {
+        return snapToStep(value.toPointF(), m_gridStep);
+    }
+    return QGraphicsItem::itemChange(change, value);
 }
 
 NetLabelGraphicsItem::NetLabelGraphicsItem(core::NetLabel label, int gridStep, bool ghost)
@@ -315,7 +487,6 @@ QRectF NetLabelGraphicsItem::boundingRect() const {
 }
 
 QPainterPath NetLabelGraphicsItem::shape() const {
-    // Selection hit-box is centered tightly on the anchor node dot
     QPainterPath path;
     path.addEllipse(QPointF(0.0, 0.0), 7.0, 7.0);
     return path;
@@ -333,7 +504,6 @@ void NetLabelGraphicsItem::paint(QPainter *painter,
         painter->setOpacity(0.65);
     }
 
-    // Qucs-S style leader line ("lazo") connecting node anchor (0,0) to movable label tag
     if (!m_tagLocalOffset.isNull()) {
         QColor leaderColor = accent;
         leaderColor.setAlphaF(selected ? 0.95 : 0.72);
@@ -341,7 +511,6 @@ void NetLabelGraphicsItem::paint(QPainter *painter,
         painter->drawLine(QPointF(0.0, 0.0), m_tagLocalOffset);
     }
 
-    // Crisp electrical node anchor dot right at (0, 0)
     painter->setPen(QPen(accent, 1.5));
     painter->setBrush(accent);
     painter->drawEllipse(QPointF(0.0, 0.0), 3.6, 3.6);
@@ -365,9 +534,11 @@ QVariant NetLabelGraphicsItem::itemChange(GraphicsItemChange change, const QVari
 NetLabelTagGraphicsItem::NetLabelTagGraphicsItem(const core::NetLabel &label,
                                                  NetLabelGraphicsItem *anchorItem,
                                                  int snapStep,
+                                                 int groupGridStep,
                                                  bool ghost)
     : m_labelId(label.id), m_name(label.name), m_anchorItem(anchorItem),
-      m_anchorScenePos(label.position), m_snapStep(snapStep), m_ghost(ghost) {
+      m_anchorScenePos(label.position), m_snapStep(snapStep), m_groupGridStep(groupGridStep),
+      m_ghost(ghost) {
     const QFontMetricsF fm(netLabelFont());
     const qreal w = std::max<qreal>(22.0, fm.horizontalAdvance(m_name) + 12.0);
     const qreal h = std::max<qreal>(18.0, fm.height() + 4.0);
@@ -422,7 +593,8 @@ void NetLabelTagGraphicsItem::syncWithAnchorMove(const QPointF &anchorDelta) {
 
 QVariant NetLabelTagGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
     if (change == ItemPositionChange && !m_ghost && !m_syncingFromAnchor) {
-        return snapToStep(value.toPointF(), m_snapStep);
+        const bool inMultiSelect = scene() && scene()->selectedItems().size() > 1;
+        return snapToStep(value.toPointF(), inMultiSelect ? m_groupGridStep : m_snapStep);
     }
     if (change == ItemPositionHasChanged && m_anchorItem && !m_syncingFromAnchor) {
         m_anchorItem->onTagMoved(pos());

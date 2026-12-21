@@ -8,6 +8,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QString>
+#include <QStringList>
 
 namespace qucsse::schematic {
 
@@ -49,6 +50,9 @@ protected:
 
 private:
     QRectF computeTightLocalBox() const;
+    QString resolvedWaveformBadge() const;
+    void paintWaveformBadge(QPainter *painter, const QString &badge, const QPalette &pal,
+                            bool selected) const;
 
     core::ComponentInstance m_instance;
     const core::SymbolDefinition *m_symbol = nullptr;
@@ -64,6 +68,7 @@ public:
     ComponentTextGraphicsItem(const core::ComponentInstance &instance,
                               const core::SymbolDefinition *symbol,
                               int snapStep = 5,
+                              int groupGridStep = 20,
                               bool ghost = false);
 
     int type() const override { return static_cast<int>(ItemKind::ComponentText); }
@@ -72,6 +77,7 @@ public:
                const QStyleOptionGraphicsItem *option,
                QWidget *widget) override;
 
+    bool hasVisibleContent() const { return m_hasVisibleContent; }
     const QString &componentId() const { return m_componentId; }
     const QPointF &baseAnchorScenePos() const { return m_baseAnchorScenePos; }
     const QPointF &dragStartPos() const { return m_dragStartPos; }
@@ -90,17 +96,20 @@ private:
     QString m_componentId;
     QString m_designator;
     QString m_value;
+    QStringList m_annotationLines;
+    bool m_hasVisibleContent = false;
     QPointF m_baseAnchorScenePos;
     QPointF m_dragStartPos;
     QRectF m_textBounds;
     int m_snapStep = 5;
+    int m_groupGridStep = 20;
     bool m_ghost = false;
     bool m_syncingFromComponent = false;
 };
 
 class WireGraphicsItem final : public QGraphicsItem {
 public:
-    explicit WireGraphicsItem(core::WireSegment segment);
+    WireGraphicsItem(core::WireSegment segment, int gridStep);
 
     int type() const override { return static_cast<int>(ItemKind::Wire); }
     QRectF boundingRect() const override;
@@ -111,9 +120,16 @@ public:
 
     const QString &wireId() const { return m_segment.id; }
     const core::WireSegment &segment() const { return m_segment; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 
 private:
     core::WireSegment m_segment;
+    int m_gridStep = 20;
+    QPointF m_dragStartPos;
 };
 
 class NetLabelGraphicsItem final : public QGraphicsItem {
@@ -152,6 +168,7 @@ public:
     NetLabelTagGraphicsItem(const core::NetLabel &label,
                             NetLabelGraphicsItem *anchorItem,
                             int snapStep = 5,
+                            int groupGridStep = 20,
                             bool ghost = false);
 
     int type() const override { return static_cast<int>(ItemKind::NetLabelTag); }
@@ -179,6 +196,7 @@ private:
     QPointF m_dragStartPos;
     QRectF m_tagRect;
     int m_snapStep = 5;
+    int m_groupGridStep = 20;
     bool m_ghost = false;
     bool m_syncingFromAnchor = false;
 };

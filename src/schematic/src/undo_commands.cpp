@@ -89,14 +89,34 @@ void MoveItemsCommand::undo() {
     QSet<QString> ids;
     for (const auto &e : m_entries) {
         ids.insert(e.id);
-        if (e.isLabel) {
-            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
-                lbl->position = e.oldPos;
-            }
-        } else {
+        switch (e.kind) {
+        case TargetKind::Component:
             if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
                 comp->position = e.oldPos;
             }
+            break;
+        case TargetKind::Label:
+            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
+                lbl->position = e.oldPos;
+            }
+            break;
+        case TargetKind::Wire:
+            if (auto *wire = m_canvas->mutableDocument().findWire(e.id)) {
+                const QPointF delta = e.oldPos - e.newPos;
+                wire->start += delta;
+                wire->end += delta;
+            }
+            break;
+        case TargetKind::ComponentText:
+            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
+                comp->textOffset = e.oldPos;
+            }
+            break;
+        case TargetKind::LabelTag:
+            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
+                lbl->textOffset = e.oldPos;
+            }
+            break;
         }
     }
     m_canvas->notifyDocumentMutated(ids);
@@ -106,14 +126,34 @@ void MoveItemsCommand::redo() {
     QSet<QString> ids;
     for (const auto &e : m_entries) {
         ids.insert(e.id);
-        if (e.isLabel) {
-            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
-                lbl->position = e.newPos;
-            }
-        } else {
+        switch (e.kind) {
+        case TargetKind::Component:
             if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
                 comp->position = e.newPos;
             }
+            break;
+        case TargetKind::Label:
+            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
+                lbl->position = e.newPos;
+            }
+            break;
+        case TargetKind::Wire:
+            if (auto *wire = m_canvas->mutableDocument().findWire(e.id)) {
+                const QPointF delta = e.newPos - e.oldPos;
+                wire->start += delta;
+                wire->end += delta;
+            }
+            break;
+        case TargetKind::ComponentText:
+            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
+                comp->textOffset = e.newPos;
+            }
+            break;
+        case TargetKind::LabelTag:
+            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
+                lbl->textOffset = e.newPos;
+            }
+            break;
         }
     }
     m_canvas->notifyDocumentMutated(ids);

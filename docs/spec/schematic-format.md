@@ -51,6 +51,9 @@
   - `rotation` (integer): Clockwise rotation in degrees (`0`, `90`, `180`, `270`).
   - `mirrorX` (boolean): Horizontal reflection applied before rotation.
   - `textOffset` (object `{ "x", "y" }`, optional): Custom offset applied to the component's designator/value text block relative to its default position.
+  - `showDesignator`, `showValue`, `showAnnotation` (boolean, optional, default `true`): Control visibility of each text line on the schematic.
+  - `annotation` (string, optional): Free-form schematic reference comment (supports multiple lines) not emitted as SPICE parameters.
+  - `waveformBadge` (string, optional, default `"auto"`): Source waveform indicator badge (`"auto"`, `"none"`, `"dc"`, `"sine"`, `"pulse"`, `"pwl"`).
   - `parameters` (object of string → string): Editable SPICE parameters (`value`, `model`, etc.).
 - `wires` (array): Orthogonal or straight electrical segments (`x1`, `y1`, `x2`, `y2`).
 - `labels` (array): Explicit net names (`name`, `x`, `y`, optional `textOffset: { "x", "y" }` for movable label tag connected by a leader line). Names `"0"` and `"GND"` (case-insensitive) map to SPICE reference node `0`.

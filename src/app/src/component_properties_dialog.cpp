@@ -10,6 +10,7 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -22,7 +23,7 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     : QDialog(parent), m_original(instance), m_symbol(symbol) {
     const QString symName = symbol ? symbol->name : instance.symbolId;
     setWindowTitle(tr("Component Properties — %1 (%2)").arg(instance.designator, symName));
-    setMinimumWidth(460);
+    setMinimumWidth(500);
 
     auto *rootLayout = new QVBoxLayout(this);
     rootLayout->setSpacing(10);
@@ -71,8 +72,53 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
 
     rootLayout->addWidget(generalGroup);
 
+    // Schematic Display & Reference Note
+    auto *displayGroup = new QGroupBox(tr("Display && Reference Note"), this);
+    auto *dispLayout = new QVBoxLayout(displayGroup);
+
+    auto *visRow = new QHBoxLayout();
+    m_showDesignatorCheck = new QCheckBox(tr("Show Name (Designator)"), this);
+    m_showDesignatorCheck->setChecked(instance.showDesignator);
+    m_showValueCheck = new QCheckBox(tr("Show Value"), this);
+    m_showValueCheck->setChecked(instance.showValue);
+    m_showAnnotationCheck = new QCheckBox(tr("Show Reference Note"), this);
+    m_showAnnotationCheck->setChecked(instance.showAnnotation);
+    visRow->addWidget(m_showDesignatorCheck);
+    visRow->addWidget(m_showValueCheck);
+    visRow->addWidget(m_showAnnotationCheck);
+    dispLayout->addLayout(visRow);
+
+    auto *noteForm = new QFormLayout();
+    m_annotationEdit = new QPlainTextEdit(this);
+    m_annotationEdit->setPlaceholderText(
+        tr("Optional reference note shown on schematic (e.g. 5 Vpp 1 kHz pulse, AC 1 V)"));
+    m_annotationEdit->setPlainText(instance.annotation);
+    m_annotationEdit->setMaximumHeight(64);
+    noteForm->addRow(tr("Reference Note:"), m_annotationEdit);
+
+    const bool isSource = symbol && (symbol->spice.prefix == QStringLiteral("V") ||
+                                     symbol->spice.prefix == QStringLiteral("I"));
+    if (isSource) {
+        m_waveformBadgeCombo = new QComboBox(this);
+        m_waveformBadgeCombo->addItem(tr("Auto-detect from SPICE value"), QStringLiteral("auto"));
+        m_waveformBadgeCombo->addItem(tr("None"), QStringLiteral("none"));
+        m_waveformBadgeCombo->addItem(tr("DC (=)"), QStringLiteral("dc"));
+        m_waveformBadgeCombo->addItem(tr("AC / Sine (~)"), QStringLiteral("sine"));
+        m_waveformBadgeCombo->addItem(tr("Pulse / Square"), QStringLiteral("pulse"));
+        m_waveformBadgeCombo->addItem(tr("PWL / Ramp"), QStringLiteral("pwl"));
+        const int badgeIdx =
+            m_waveformBadgeCombo->findData(instance.waveformBadge.trimmed().toLower());
+        if (badgeIdx >= 0) {
+            m_waveformBadgeCombo->setCurrentIndex(badgeIdx);
+        }
+        noteForm->addRow(tr("Source Behavior Symbol:"), m_waveformBadgeCombo);
+    }
+
+    dispLayout->addLayout(noteForm);
+    rootLayout->addWidget(displayGroup);
+
     // Parameters table (Qucs-S style)
-    auto *paramsGroup = new QGroupBox(tr("Parameters"), this);
+    auto *paramsGroup = new QGroupBox(tr("SPICE Parameters"), this);
     auto *paramsLayout = new QVBoxLayout(paramsGroup);
 
     m_paramsTable = new QTableWidget(0, 2, this);
@@ -81,9 +127,8 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     m_paramsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_paramsTable->verticalHeader()->setVisible(false);
     m_paramsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_paramsTable->setMinimumHeight(140);
+    m_paramsTable->setMinimumHeight(120);
 
-    // Populate existing parameters (ensure 'value' appears first if present or default)
     QMap<QString, QString> mergedParams = instance.parameters;
     if (symbol) {
         for (auto it = symbol->spice.defaultParams.cbegin();
@@ -139,7 +184,6 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     rootLayout->addWidget(buttons);
 
-    // Focus the value cell directly if present for super fast editing
     if (m_paramsTable->rowCount() > 0) {
         m_paramsTable->setCurrentCell(0, 1);
     }
@@ -175,6 +219,14 @@ core::ComponentInstance ComponentPropertiesDialog::resultInstance() const {
     out.mirrorX = m_mirrorCheck->isChecked();
     if (m_resetTextOffset) {
         out.textOffset = QPointF(0.0, 0.0);
+    }
+
+    out.showDesignator = m_showDesignatorCheck->isChecked();
+    out.showValue = m_showValueCheck->isChecked();
+    out.showAnnotation = m_showAnnotationCheck->isChecked();
+    out.annotation = m_annotationEdit->toPlainText().trimmed();
+    if (m_waveformBadgeCombo) {
+        out.waveformBadge = m_waveformBadgeCombo->currentData().toString();
     }
 
     out.parameters.clear();

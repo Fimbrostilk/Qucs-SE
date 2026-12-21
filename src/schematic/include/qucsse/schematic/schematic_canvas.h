@@ -116,6 +116,7 @@ private:
     void updateWirePreview(const QPointF &scenePos);
     ComponentTextGraphicsItem *findTextItemByComponentId(const QString &compId) const;
     NetLabelTagGraphicsItem *findTagItemByLabelId(const QString &labelId) const;
+    void normalizeMultiSelection();
 
     core::SchematicDocument m_document;
     const core::SymbolLibrary *m_symbolLibrary = nullptr;

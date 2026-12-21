@@ -28,6 +28,21 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
             to.insert(QStringLiteral("y"), comp.textOffset.y());
             co.insert(QStringLiteral("textOffset"), to);
         }
+        if (!comp.showDesignator) {
+            co.insert(QStringLiteral("showDesignator"), false);
+        }
+        if (!comp.showValue) {
+            co.insert(QStringLiteral("showValue"), false);
+        }
+        if (!comp.showAnnotation) {
+            co.insert(QStringLiteral("showAnnotation"), false);
+        }
+        if (!comp.annotation.isEmpty()) {
+            co.insert(QStringLiteral("annotation"), comp.annotation);
+        }
+        if (comp.waveformBadge != QStringLiteral("auto") && !comp.waveformBadge.isEmpty()) {
+            co.insert(QStringLiteral("waveformBadge"), comp.waveformBadge);
+        }
 
         QJsonObject paramsObj;
         for (auto it = comp.parameters.cbegin(); it != comp.parameters.cend(); ++it) {
@@ -106,6 +121,12 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
             comp.textOffset = QPointF(to.value(QStringLiteral("x")).toDouble(),
                                       to.value(QStringLiteral("y")).toDouble());
         }
+        comp.showDesignator = co.value(QStringLiteral("showDesignator")).toBool(true);
+        comp.showValue = co.value(QStringLiteral("showValue")).toBool(true);
+        comp.showAnnotation = co.value(QStringLiteral("showAnnotation")).toBool(true);
+        comp.annotation = co.value(QStringLiteral("annotation")).toString();
+        comp.waveformBadge =
+            co.value(QStringLiteral("waveformBadge")).toString(QStringLiteral("auto"));
 
         const QJsonObject paramsObj = co.value(QStringLiteral("parameters")).toObject();
         for (auto it = paramsObj.begin(); it != paramsObj.end(); ++it) {

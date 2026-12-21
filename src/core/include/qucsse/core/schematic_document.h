@@ -18,6 +18,12 @@ struct ComponentInstance {
     QPointF textOffset;
     QMap<QString, QString> parameters;
 
+    bool showDesignator = true;
+    bool showValue = true;
+    bool showAnnotation = true;
+    QString annotation;
+    QString waveformBadge = QStringLiteral("auto"); // auto, none, dc, sine, pulse, pwl
+
     QString value() const;
     void setValue(const QString &val);
 };
@@ -56,6 +62,8 @@ public:
     void clearComponents();
 
     const QList<WireSegment> &wires() const;
+    WireSegment *findWire(const QString &id);
+    const WireSegment *findWire(const QString &id) const;
     void addWire(WireSegment wire);
     bool removeWire(const QString &id);
     void clearWires();

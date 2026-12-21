@@ -47,6 +47,12 @@ private slots:
         QCOMPARE(restored->components().size(), original.components().size());
         QCOMPARE(restored->components().first().textOffset,
                  original.components().first().textOffset);
+        QCOMPARE(restored->components().first().showValue,
+                 original.components().first().showValue);
+        QCOMPARE(restored->components().first().annotation,
+                 original.components().first().annotation);
+        QCOMPARE(restored->components().first().waveformBadge,
+                 original.components().first().waveformBadge);
         QCOMPARE(restored->wires().size(), original.wires().size());
         QCOMPARE(restored->labels().size(), original.labels().size());
         QCOMPARE(restored->labels().first().textOffset, original.labels().first().textOffset);
@@ -76,14 +82,13 @@ private slots:
 
         qucsse::core::SchematicDocument doc(QStringLiteral("Voltage Divider T-Junction"));
         // R1 horizontal from (-40, 0) to (40, 0)
-        doc.addComponent({QStringLiteral("c1"),
-                          QStringLiteral("R1"),
-                          QStringLiteral("circuitikz:R"),
-                          QPointF(0.0, 0.0),
-                          0,
-                          false,
-                          QPointF(0.0, 0.0),
-                          {{QStringLiteral("value"), QStringLiteral("10k")}}});
+        qucsse::core::ComponentInstance r1;
+        r1.id = QStringLiteral("c1");
+        r1.designator = QStringLiteral("R1");
+        r1.symbolId = QStringLiteral("circuitikz:R");
+        r1.position = QPointF(0.0, 0.0);
+        r1.parameters = {{QStringLiteral("value"), QStringLiteral("10k")}};
+        doc.addComponent(std::move(r1));
         // Wire spanning (40, 0) -> (120, 0)
         doc.addWire({QStringLiteral("w1"), QPointF(40.0, 0.0), QPointF(120.0, 0.0)});
         // Label sitting mid-wire at (80, 0) -> must connect via T-junction
