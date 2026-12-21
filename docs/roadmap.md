@@ -19,11 +19,19 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [x] Live SPICE netlist generation synchronized with the embedded Kate editor (with custom netlist unlock mode)
 - [x] Execute NGSpice asynchronously with live log output and binary/ASCII `.raw` parser
 
-## Phase 2 — Customizable Engineering Plotting *(Next)*
-- [ ] Select/integrate MIT-compatible plotting backend (e.g., Qwt LGPL or custom Qt6 engine; see ADR-0002)
-- [ ] Transient, AC (Bode mag/phase), DC sweep, and parametric sweep views
-- [ ] Differential cursors, zoom/pan, mathematical trace expressions, and style presets
-- [ ] Vector export (SVG/PDF) and theme-aware defaults
+## Phase 2 — Customizable Engineering Plotting *(In Progress)*
+### Phase 2A — Core MIT Engine, Bode/Multi-Pane, Cursors & Export *(Complete)*
+- [x] Custom MIT Qt 6 `QPainter` plotting engine (`ADR-0005`, `docs/spec/plotting.md`)
+- [x] Transient, AC (coupled Bode mag dB + phase ° with log decades), DC/XY, and synchronized multi-pane stacked views
+- [x] Math expression engine (`dB`, `phase`, `mag`, `re`, `im`, `deriv`, `integ`, differential `v(a,b)`) & SI tick formatting
+- [x] Interactive box zoom, wheel/pinch zoom, pan, fit, draggable dual cursors (`C1`/`C2`, `ΔX`, `1/ΔX`, `ΔY`), and automatic measurements (min, max, Vpp, mean, RMS, `-3 dB` cutoff)
+- [x] Per-trace & axis customization, style presets (*System Theme*, *Publication LaTeX*, *Dark Oscilloscope*), and export to SVG, PDF, PNG, and CSV
+
+### Phase 2B — Advanced Analysis & Schematic-Embedded Plots *(Next)*
+- [ ] Polar and Smith Chart plot views
+- [ ] FFT / frequency spectrum calculation over transient waveforms
+- [ ] Direct schematic probing (click node/wire to add `v(node)` to active plot)
+- [ ] Embedded schematic plots (Qucs-S style) and full plot persistence in `.qse.json`
 
 ## Phase 3 — CircuiTikZ Symbol Ecosystem & Multi-SPICE
 - [ ] Automated generator script extracting geometry from CircuiTikZ definitions

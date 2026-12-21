@@ -1,0 +1,48 @@
+#pragma once
+
+#include "qucsse/plotting/plot_model.h"
+
+#include <QList>
+#include <QPair>
+#include <QPalette>
+#include <QRectF>
+
+class QPainter;
+
+namespace qucsse::plotting {
+
+struct CursorOverlayState {
+    bool enabled = false;
+    double x1 = 0.0;
+    double x2 = 0.0;
+    int activePaneIndex = 0;
+    int activeTraceIndex = 0;
+};
+
+struct PlotRenderLayout {
+    QList<QRectF> paneRects;
+    double xMin = 0.0;
+    double xMax = 1.0;
+    bool xLog = false;
+    QList<QPair<double, double>> yRanges;
+    QList<bool> yLogs;
+
+    double dataToScreenX(double x, const QRectF &paneRect) const;
+    double screenToDataX(double sx, const QRectF &paneRect) const;
+    double dataToScreenY(double y, int paneIndex) const;
+    double screenToDataY(double sy, int paneIndex) const;
+    int paneAtY(double sy) const;
+};
+
+class PlotRenderer {
+public:
+    static PlotRenderLayout render(QPainter *painter,
+                                   const QRectF &targetRect,
+                                   const PlotFigureConfig &config,
+                                   const EvaluatedFigure &evaluated,
+                                   const QPalette &systemPalette,
+                                   const CursorOverlayState &cursors = {},
+                                   const QRectF &zoomSelectionRect = {});
+};
+
+} // namespace qucsse::plotting

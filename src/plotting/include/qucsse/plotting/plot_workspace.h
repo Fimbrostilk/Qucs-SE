@@ -1,6 +1,19 @@
 #pragma once
 
+#include "qucsse/plotting/plot_canvas_widget.h"
+#include "qucsse/simulation/simulation_dataset.h"
+
 #include <QWidget>
+
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPushButton;
+class QTabWidget;
+class QToolButton;
 
 namespace qucsse::plotting {
 
@@ -9,6 +22,74 @@ class PlotWorkspace : public QWidget {
 
 public:
     explicit PlotWorkspace(QWidget *parent = nullptr);
+
+    void setDataset(const simulation::SimulationDataset &dataset);
+    const simulation::SimulationDataset &dataset() const { return m_dataset; }
+
+    void setScrollBarsVisible(bool visible);
+
+private slots:
+    void onAnalysisSelectionChanged(int index);
+    void onNewPlotTab();
+    void onNewBodeTab();
+    void onAddStackedPane();
+    void onRemoveActivePane();
+    void onFitView();
+    void onCursorsToggled(bool checked);
+    void onPresetChanged(int index);
+    void onExportClicked();
+    void onAddExpressionTrace();
+    void onVectorDoubleClicked();
+    void onTabChanged(int index);
+    void onTabCloseRequested(int index);
+    void onTraceSelectionChanged();
+    void onTraceColorClicked();
+    void onTraceStyleEdited();
+    void onRemoveSelectedTrace();
+    void onAxisSettingsEdited();
+
+private:
+    PlotCanvasWidget *activeCanvas() const;
+    const simulation::SimulationPlot *findPlotByName(const QString &plotName) const;
+    const simulation::SimulationPlot *selectedAnalysisPlot() const;
+    void addFigureTab(PlotFigureConfig config, const simulation::SimulationPlot *sourcePlot);
+    void refreshVectorsList();
+    void syncSidebarFromActiveCanvas();
+    void updateReadoutLabels(const CursorReadout &cr,
+                             const TraceStats &stats,
+                             const QString &xUnit,
+                             const QString &yUnit,
+                             const QString &traceLabel);
+
+    simulation::SimulationDataset m_dataset;
+    bool m_syncingUi = false;
+
+    // Toolbar controls
+    QComboBox *m_analysisCombo = nullptr;
+    QToolButton *m_cursorsBtn = nullptr;
+    QComboBox *m_presetCombo = nullptr;
+
+    // Sidebar controls
+    QListWidget *m_vectorsList = nullptr;
+    QLineEdit *m_expressionEdit = nullptr;
+    QComboBox *m_paneSelectorCombo = nullptr;
+    QListWidget *m_tracesList = nullptr;
+
+    QPushButton *m_traceColorBtn = nullptr;
+    QDoubleSpinBox *m_traceWidthSpin = nullptr;
+    QComboBox *m_traceLineStyleCombo = nullptr;
+    QComboBox *m_traceMarkerCombo = nullptr;
+
+    QCheckBox *m_logXCheck = nullptr;
+    QCheckBox *m_logYCheck = nullptr;
+    QCheckBox *m_majorGridCheck = nullptr;
+    QCheckBox *m_minorGridCheck = nullptr;
+    QCheckBox *m_legendCheck = nullptr;
+
+    // Main tab area + bottom metrics strip
+    QTabWidget *m_tabs = nullptr;
+    QLabel *m_cursorReadoutLabel = nullptr;
+    QLabel *m_statsReadoutLabel = nullptr;
 };
 
 } // namespace qucsse::plotting

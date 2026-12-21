@@ -1,0 +1,197 @@
+#include "qucsse/plotting/expression_engine.h"
+#include "qucsse/plotting/plot_exporter.h"
+#include "qucsse/plotting/plot_model.h"
+#include "qucsse/plotting/plot_renderer.h"
+#include "qucsse/plotting/si_formatter.h"
+#include "qucsse/plotting/trace_measurements.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QPainter>
+#include <QPalette>
+#include <QTemporaryDir>
+#include <QtTest/QtTest>
+
+#include <cmath>
+#include <complex>
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+qucsse::simulation::SimulationPlot makeSyntheticRcAcPlot() {
+    qucsse::simulation::SimulationPlot plot;
+    plot.title = QStringLiteral("Synthetic RC AC");
+    plot.plotName = QStringLiteral("AC Analysis");
+    plot.isComplex = true;
+
+    qucsse::simulation::SimulationVector freqVec;
+    freqVec.name = QStringLiteral("frequency");
+    freqVec.type = QStringLiteral("frequency");
+    freqVec.isComplex = true;
+
+    qucsse::simulation::SimulationVector vinVec;
+    vinVec.name = QStringLiteral("v(in)");
+    vinVec.type = QStringLiteral("voltage");
+    vinVec.isComplex = true;
+
+    qucsse::simulation::SimulationVector voutVec;
+    voutVec.name = QStringLiteral("v(out)");
+    voutVec.type = QStringLiteral("voltage");
+    voutVec.isComplex = true;
+
+    const double R = 1000.0;
+    const double C = 100e-9; // fc = 1 / (2*pi*R*C) ~= 1591.55 Hz
+
+    for (int i = 0; i <= 200; ++i) {
+        const double f = std::pow(10.0, 1.0 + 5.0 * (static_cast<double>(i) / 200.0));
+        const double w = 2.0 * kPi * f;
+        const std::complex<double> H = 1.0 / std::complex<double>(1.0, w * R * C);
+
+        freqVec.complexValues.push_back({f, 0.0});
+        vinVec.complexValues.push_back({1.0, 0.0});
+        voutVec.complexValues.push_back(H);
+    }
+
+    plot.vectors = {freqVec, vinVec, voutVec};
+    return plot;
+}
+
+qucsse::simulation::SimulationPlot makeSyntheticTransientPlot() {
+    qucsse::simulation::SimulationPlot plot;
+    plot.title = QStringLiteral("Synthetic Sine Transient");
+    plot.plotName = QStringLiteral("Transient Analysis");
+    plot.isComplex = false;
+
+    qucsse::simulation::SimulationVector tVec;
+    tVec.name = QStringLiteral("time");
+    tVec.type = QStringLiteral("time");
+
+    qucsse::simulation::SimulationVector vVec;
+    vVec.name = QStringLiteral("v(out)");
+    vVec.type = QStringLiteral("voltage");
+
+    qucsse::simulation::SimulationVector vinVec;
+    vinVec.name = QStringLiteral("v(in)");
+    vinVec.type = QStringLiteral("voltage");
+
+    // 1 full cycle of 1 kHz sine wave with amplitude 2.0 V (RMS = sqrt(2) ~= 1.4142 V)
+    const int N = 400;
+    for (int i = 0; i <= N; ++i) {
+        const double t = 1e-3 * (static_cast<double>(i) / N);
+        tVec.realValues.push_back(t);
+        vVec.realValues.push_back(2.0 * std::sin(2.0 * kPi * 1000.0 * t));
+        vinVec.realValues.push_back(5.0);
+    }
+
+    plot.vectors = {tVec, vinVec, vVec};
+    return plot;
+}
+
+} // namespace
+
+class PlottingTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void siFormattingHandlesEngineeringPrefixes() {
+        QCOMPARE(qucsse::plotting::SiFormatter::format(1500.0, QStringLiteral("Hz")),
+                 QStringLiteral("1.5 kHz"));
+        QCOMPARE(qucsse::plotting::SiFormatter::format(100e-9, QStringLiteral("F")),
+                 QStringLiteral("100 nF"));
+        QCOMPARE(qucsse::plotting::SiFormatter::format(-3.01, QStringLiteral("dB"), 3),
+                 QStringLiteral("-3.01 dB"));
+        QCOMPARE(qucsse::plotting::SiFormatter::format(0.0, QStringLiteral("V")),
+                 QStringLiteral("0 V"));
+    }
+
+    void expressionEngineEvaluatesBodeAndCutoff() {
+        const auto ac = makeSyntheticRcAcPlot();
+
+        const auto dbTrace =
+            qucsse::plotting::ExpressionEngine::evaluate(ac, QStringLiteral("dB(v(out)/v(in))"));
+        QVERIFY2(dbTrace.valid, qPrintable(dbTrace.error));
+        QVERIFY(dbTrace.isDecibel);
+        QCOMPARE(dbTrace.yUnit, QStringLiteral("dB"));
+
+        const auto stats = qucsse::plotting::TraceMeasurements::compute(dbTrace);
+        QVERIFY(stats.valid);
+        QVERIFY(stats.hasCutoff3dB);
+        // Expected fc = 1 / (2*pi*1k*100n) ~= 1591.55 Hz
+        QVERIFY2(std::abs(stats.cutoff3dBFreq - 1591.55) < 25.0,
+                 qPrintable(QStringLiteral("Unexpected cutoff: %1").arg(stats.cutoff3dBFreq)));
+
+        const auto phTrace =
+            qucsse::plotting::ExpressionEngine::evaluate(ac, QStringLiteral("phase(v(out))"));
+        QVERIFY2(phTrace.valid, qPrintable(phTrace.error));
+        QVERIFY(phTrace.isPhase);
+        // Phase goes from ~0 deg at low freq to ~-90 deg at high freq
+        QVERIFY(phTrace.y.first() > -2.0);
+        QVERIFY(phTrace.y.last() < -88.0);
+    }
+
+    void expressionEngineEvaluatesDifferentialAndTransientStats() {
+        const auto tran = makeSyntheticTransientPlot();
+
+        const auto diff =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("v(in,out)"));
+        QVERIFY2(diff.valid, qPrintable(diff.error));
+        QCOMPARE(diff.y.first(), 5.0);
+
+        const auto sine =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("v(out)"));
+        QVERIFY(sine.valid);
+        const auto stats = qucsse::plotting::TraceMeasurements::compute(sine);
+        QVERIFY(stats.valid);
+        QVERIFY(std::abs(stats.peakToPeak - 4.0) < 0.02);
+        QVERIFY(std::abs(stats.rms - std::sqrt(2.0)) < 0.02);
+        QVERIFY(std::abs(stats.mean) < 0.02);
+
+        const auto bad =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("unknown_fn(v(out))"));
+        QVERIFY(!bad.valid);
+        QVERIFY(!bad.error.isEmpty());
+    }
+
+    void rendersBodeAndExportsAllFormats() {
+        const auto ac = makeSyntheticRcAcPlot();
+        const QPalette pal;
+        const auto fig =
+            qucsse::plotting::PlotFigureConfig::createBodeFigure(ac, QStringLiteral("v(out)"), pal);
+        const auto eval = qucsse::plotting::EvaluatedFigure::evaluate(fig, &ac);
+        QCOMPARE(eval.panes.size(), 2);
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString pngPath = tmp.filePath(QStringLiteral("bode.png"));
+        const QString pdfPath = tmp.filePath(QStringLiteral("bode.pdf"));
+        const QString csvPath = tmp.filePath(QStringLiteral("bode.csv"));
+
+        QString err;
+        QVERIFY2(qucsse::plotting::PlotExporter::exportPng(pngPath, fig, eval, pal, QSize(800, 600),
+                                                           true, &err),
+                 qPrintable(err));
+        QVERIFY(QFileInfo(pngPath).size() > 1000);
+
+        QVERIFY2(qucsse::plotting::PlotExporter::exportPdf(pdfPath, fig, eval, pal, true, &err),
+                 qPrintable(err));
+        QVERIFY(QFileInfo(pdfPath).size() > 1000);
+
+        QVERIFY2(qucsse::plotting::PlotExporter::exportCsv(csvPath, fig, eval, &err),
+                 qPrintable(err));
+        QVERIFY(QFileInfo(csvPath).size() > 500);
+
+#ifdef QUCSSE_HAVE_QT_SVG
+        const QString svgPath = tmp.filePath(QStringLiteral("bode.svg"));
+        QVERIFY2(qucsse::plotting::PlotExporter::exportSvg(svgPath, fig, eval, pal, QSize(800, 600),
+                                                           true, &err),
+                 qPrintable(err));
+        QVERIFY(QFileInfo(svgPath).size() > 500);
+#endif
+    }
+};
+
+QTEST_MAIN(PlottingTest)
+#include "test_plotting.moc"

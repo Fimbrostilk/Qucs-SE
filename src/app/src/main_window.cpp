@@ -135,6 +135,11 @@ MainWindow::MainWindow(QWidget *parent)
                 m_runSimAction->setEnabled(true);
                 m_stopSimAction->setEnabled(false);
                 m_simulationPanel->showResult(result);
+                if (result.success && !result.dataset.isEmpty()) {
+                    m_plotWorkspace->setDataset(result.dataset);
+                    m_plotDock->show();
+                    m_plotDock->raise();
+                }
                 statusBar()->showMessage(
                     result.success ? tr("NGSpice simulation finished.")
                                    : tr("NGSpice failed: %1").arg(result.errorMessage),
@@ -646,6 +651,7 @@ void MainWindow::openPreferences() {
     const AppPreferences updated = dialog.preferences();
     m_canvas->setWheelBehavior(updated.wheelBehavior);
     m_canvas->setScrollBarsVisible(updated.showScrollBars);
+    m_plotWorkspace->setScrollBarsVisible(updated.showScrollBars);
     m_canvas->setGridStep(updated.gridStep);
     m_textEditor->setViModeEnabled(updated.kateViMode);
 
@@ -703,6 +709,7 @@ void MainWindow::loadPreferences() {
     const bool showScrollBars =
         settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
     m_canvas->setScrollBarsVisible(showScrollBars);
+    m_plotWorkspace->setScrollBarsVisible(showScrollBars);
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
@@ -757,6 +764,7 @@ void MainWindow::applyStartupDocks() {
     const bool showScrollBars =
         settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
     m_canvas->setScrollBarsVisible(showScrollBars);
+    m_plotWorkspace->setScrollBarsVisible(showScrollBars);
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);

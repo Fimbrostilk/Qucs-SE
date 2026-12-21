@@ -19,6 +19,12 @@ option(QUCSSE_REQUIRE_KF6 "Fail configuration if QUCSSE_ENABLE_KF6 is ON and KF6
 option(QUCSSE_BUILD_TESTS "Build automated unit tests" ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
+find_package(Qt6 6.5 QUIET COMPONENTS Svg)
+if(Qt6Svg_FOUND)
+    message(STATUS "Qucs-SE: Qt6::Svg found — vector SVG plot export ENABLED")
+else()
+    message(STATUS "Qucs-SE: Qt6::Svg not found — using built-in SVG fallback")
+endif()
 
 set(QUCSSE_HAVE_KF6 OFF)
 if(QUCSSE_ENABLE_KF6)

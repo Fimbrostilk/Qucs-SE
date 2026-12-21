@@ -1,5 +1,19 @@
 add_library(qucsse_plotting STATIC
+    include/qucsse/plotting/si_formatter.h
+    include/qucsse/plotting/expression_engine.h
+    include/qucsse/plotting/trace_measurements.h
+    include/qucsse/plotting/plot_model.h
+    include/qucsse/plotting/plot_renderer.h
+    include/qucsse/plotting/plot_exporter.h
+    include/qucsse/plotting/plot_canvas_widget.h
     include/qucsse/plotting/plot_workspace.h
+    src/si_formatter.cpp
+    src/expression_engine.cpp
+    src/trace_measurements.cpp
+    src/plot_model.cpp
+    src/plot_renderer.cpp
+    src/plot_exporter.cpp
+    src/plot_canvas_widget.cpp
     src/plot_workspace.cpp
 )
 
@@ -18,3 +32,8 @@ target_link_libraries(qucsse_plotting
     PRIVATE
         qucsse_warnings
 )
+
+if(Qt6Svg_FOUND)
+    target_compile_definitions(qucsse_plotting PUBLIC QUCSSE_HAVE_QT_SVG=1)
+    target_link_libraries(qucsse_plotting PRIVATE Qt6::Svg)
+endif()

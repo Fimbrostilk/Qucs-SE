@@ -16,7 +16,7 @@ jobs:
       - name: Install Qt 6 dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake build-essential qt6-base-dev
+          sudo apt-get install -y cmake build-essential qt6-base-dev libqt6svg6-dev
 
       - name: Configure
         run: cmake --preset portable-qt6
@@ -37,7 +37,7 @@ jobs:
 
       - name: Install Qt 6 and KF6 dependencies
         run: |
-          pacman -Syu --noconfirm cmake qt6-base ktexteditor kio
+          pacman -Syu --noconfirm cmake qt6-base qt6-svg ktexteditor kio
 
       - name: Configure
         run: cmake --preset linux-kf6
