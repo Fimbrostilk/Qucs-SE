@@ -1,0 +1,42 @@
+# Build directories
+/build/
+/out/
+cmake-build-*/
+CMakeUserPresets.json
+
+# Compiled artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# IDE & Editor files
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+*.user
+*.autosave
+*~
+*.swp
+
+# Python & Jupyter
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Simulation temporary outputs
+*.raw
+*.log
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db

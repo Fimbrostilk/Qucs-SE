@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-portable-qt6:
+    name: Linux (Portable Qt 6)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential qt6-base-dev
+
+      - name: Configure
+        run: cmake --preset portable-qt6
+
+      - name: Build
+        run: cmake --build --preset portable-qt6 -j
+
+      - name: Test
+        run: QT_QPA_PLATFORM=offscreen ctest --preset portable-qt6 --output-on-failure
+
+  build-linux-kf6:
+    name: Linux (Arch + KF6)
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 and KF6 dependencies
+        run: |
+          pacman -Syu --noconfirm cmake qt6-base ktexteditor kio
+
+      - name: Configure
+        run: cmake --preset linux-kf6
+
+      - name: Build
+        run: cmake --build --preset linux-kf6 -j
+
+      - name: Test
+        run: QT_QPA_PLATFORM=offscreen ctest --preset linux-kf6 --output-on-failure

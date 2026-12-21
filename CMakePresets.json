@@ -1,0 +1,62 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 24,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "linux-kf6",
+            "displayName": "Linux (Qt 6 + KDE Frameworks 6)",
+            "description": "Full KDE integration with embedded Kate (KTextEditor) and Dolphin/KIO",
+            "binaryDir": "${sourceDir}/build/linux-kf6",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "QUCSSE_ENABLE_KF6": "ON",
+                "QUCSSE_REQUIRE_KF6": "ON",
+                "QUCSSE_BUILD_TESTS": "ON"
+            }
+        },
+        {
+            "name": "portable-qt6",
+            "displayName": "Portable (Qt 6 only)",
+            "description": "Cross-platform build using pure Qt 6 fallbacks without KF6 dependencies",
+            "binaryDir": "${sourceDir}/build/portable-qt6",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "QUCSSE_ENABLE_KF6": "OFF",
+                "QUCSSE_REQUIRE_KF6": "OFF",
+                "QUCSSE_BUILD_TESTS": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "linux-kf6",
+            "configurePreset": "linux-kf6"
+        },
+        {
+            "name": "portable-qt6",
+            "configurePreset": "portable-qt6"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "linux-kf6",
+            "configurePreset": "linux-kf6",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "portable-qt6",
+            "configurePreset": "portable-qt6",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}

@@ -1,0 +1,46 @@
+set(INTEGRATIONS_SOURCES
+    include/qucsse/integrations/text_editor_host.h
+    include/qucsse/integrations/file_browser_host.h
+    src/fallback_text_editor_host.h
+    src/fallback_text_editor_host.cpp
+    src/fallback_file_browser_host.h
+    src/fallback_file_browser_host.cpp
+    src/integrations_factory.cpp
+)
+
+if(QUCSSE_HAVE_KF6)
+    list(APPEND INTEGRATIONS_SOURCES
+        src/ktexteditor_host.h
+        src/ktexteditor_host.cpp
+        src/kio_file_browser_host.h
+        src/kio_file_browser_host.cpp
+    )
+endif()
+
+add_library(qucsse_integrations STATIC ${INTEGRATIONS_SOURCES})
+add_library(qucsse::integrations ALIAS qucsse_integrations)
+
+target_include_directories(qucsse_integrations
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(qucsse_integrations
+    PUBLIC
+        qucsse::core
+        Qt6::Widgets
+    PRIVATE
+        qucsse_warnings
+)
+
+if(QUCSSE_HAVE_KF6)
+    target_compile_definitions(qucsse_integrations PUBLIC QUCSSE_HAVE_KF6=1)
+    target_link_libraries(qucsse_integrations
+        PRIVATE
+            KF6::TextEditor
+            KF6::KIOFileWidgets
+            KF6::KIOGui
+    )
+endif()
