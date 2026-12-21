@@ -2,6 +2,7 @@
 
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/symbol_library.h"
+#include "qucsse/simulation/simulation_dataset.h"
 
 #include <QGraphicsView>
 #include <QMap>
@@ -26,6 +27,7 @@ enum class EditorMode {
     DrawWire,
     PlaceLabel,
     MoveText,
+    Probe,
 };
 
 enum class WheelBehavior {
@@ -68,6 +70,8 @@ public:
     void updateComponentInstance(const core::ComponentInstance &updated);
     void updateLabelName(const QString &labelId, const QString &name);
     void updateDocumentMetadata(const QString &title, const QStringList &directives);
+    void setSimulationDataset(const simulation::SimulationDataset &dataset);
+    void addEmbeddedPlot(const QJsonObject &figureJson);
 
     // Called by QUndoCommand subclasses after mutating m_document.
     void notifyDocumentMutated(const QSet<QString> &preserveSelectionIds = {});
@@ -82,6 +86,7 @@ public slots:
     void startDrawWire();
     void startPlaceLabel();
     void startMoveTextMode();
+    void startProbeMode();
 
     void rotateSelected();
     void mirrorSelected();
@@ -95,6 +100,9 @@ signals:
     void editorModeChanged(qucsse::schematic::EditorMode mode, const QString &hint);
     void componentDoubleClicked(const QString &componentId);
     void labelDoubleClicked(const QString &labelId);
+    void embeddedPlotDoubleClicked(const QString &embeddedPlotId);
+    void netProbed(const QString &netName);
+    void componentCurrentProbed(const QString &designator);
 
 protected:
     bool viewportEvent(QEvent *event) override;
@@ -123,6 +131,7 @@ private:
 
     core::SchematicDocument m_document;
     const core::SymbolLibrary *m_symbolLibrary = nullptr;
+    simulation::SimulationDataset m_simulationDataset;
     QUndoStack *m_undoStack = nullptr;
 
     EditorMode m_mode = EditorMode::Select;

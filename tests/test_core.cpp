@@ -97,6 +97,34 @@ private slots:
         const auto result = qucsse::core::NetlistGenerator::generate(doc, lib);
         QVERIFY(result.netlist.contains(QStringLiteral("R1 N001 mid 10k")));
         QVERIFY(!result.warnings.isEmpty()); // missing ground warning expected
+
+        // Verify resolveNetAtPoint for direct schematic probing (wire & label)
+        QCOMPARE(qucsse::core::NetlistGenerator::resolveNetAtPoint(doc, lib, QPointF(60.0, 0.0)),
+                 QStringLiteral("mid"));
+        QCOMPARE(qucsse::core::NetlistGenerator::resolveNetAtPoint(doc, lib, QPointF(-40.0, 0.0)),
+                 QStringLiteral("N001"));
+    }
+
+    void embeddedAndWorkspacePlotsSurviveJsonRoundTrip() {
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        qucsse::core::EmbeddedPlotInstance ep;
+        ep.id = QStringLiteral("eplot-1");
+        ep.position = QPointF(200.0, -80.0);
+        ep.size = QSizeF(400.0, 280.0);
+        ep.figureJson.insert(QStringLiteral("title"), QStringLiteral("Bode — v(out)"));
+        doc.addEmbeddedPlot(ep);
+
+        QJsonObject ws;
+        ws.insert(QStringLiteral("title"), QStringLiteral("Transient"));
+        doc.setWorkspacePlots({ws});
+
+        const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
+        const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes);
+        QVERIFY(restored.has_value());
+        QCOMPARE(restored->embeddedPlots().size(), 1);
+        QCOMPARE(restored->embeddedPlots().first().position, QPointF(200.0, -80.0));
+        QCOMPARE(restored->embeddedPlots().first().size, QSizeF(400.0, 280.0));
+        QCOMPARE(restored->workspacePlots().size(), 1);
     }
 };
 

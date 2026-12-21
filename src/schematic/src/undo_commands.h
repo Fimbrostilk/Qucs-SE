@@ -43,12 +43,24 @@ private:
     core::NetLabel m_label;
 };
 
+class AddEmbeddedPlotCommand final : public QUndoCommand {
+public:
+    AddEmbeddedPlotCommand(SchematicCanvas *canvas, core::EmbeddedPlotInstance plot);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    core::EmbeddedPlotInstance m_plot;
+};
+
 class DeleteItemsCommand final : public QUndoCommand {
 public:
     DeleteItemsCommand(SchematicCanvas *canvas,
                        QList<core::ComponentInstance> components,
                        QList<core::WireSegment> wires,
-                       QList<core::NetLabel> labels);
+                       QList<core::NetLabel> labels,
+                       QList<core::EmbeddedPlotInstance> embeddedPlots = {});
     void undo() override;
     void redo() override;
 
@@ -57,11 +69,12 @@ private:
     QList<core::ComponentInstance> m_components;
     QList<core::WireSegment> m_wires;
     QList<core::NetLabel> m_labels;
+    QList<core::EmbeddedPlotInstance> m_embeddedPlots;
 };
 
 class MoveItemsCommand final : public QUndoCommand {
 public:
-    enum class TargetKind { Component, Label, Wire, ComponentText, LabelTag };
+    enum class TargetKind { Component, Label, Wire, ComponentText, LabelTag, EmbeddedPlot };
 
     struct Entry {
         QString id;

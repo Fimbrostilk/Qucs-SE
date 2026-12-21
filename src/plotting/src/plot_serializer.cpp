@@ -1,0 +1,178 @@
+#include "qucsse/plotting/plot_serializer.h"
+
+#include <QJsonArray>
+
+namespace qucsse::plotting {
+
+namespace {
+
+QString plotTypeToString(PlotType t) {
+    switch (t) {
+    case PlotType::Cartesian:
+        return QStringLiteral("cartesian");
+    case PlotType::Polar:
+        return QStringLiteral("polar");
+    case PlotType::Smith:
+        return QStringLiteral("smith");
+    case PlotType::Fft:
+        return QStringLiteral("fft");
+    }
+    return QStringLiteral("cartesian");
+}
+
+PlotType stringToPlotType(const QString &s) {
+    const QString l = s.trimmed().toLower();
+    if (l == QStringLiteral("polar")) {
+        return PlotType::Polar;
+    }
+    if (l == QStringLiteral("smith")) {
+        return PlotType::Smith;
+    }
+    if (l == QStringLiteral("fft")) {
+        return PlotType::Fft;
+    }
+    return PlotType::Cartesian;
+}
+
+QString themePresetToString(ThemePreset p) {
+    switch (p) {
+    case ThemePreset::SystemTheme:
+        return QStringLiteral("system");
+    case ThemePreset::PublicationLight:
+        return QStringLiteral("publication");
+    case ThemePreset::DarkOscilloscope:
+        return QStringLiteral("oscilloscope");
+    }
+    return QStringLiteral("system");
+}
+
+ThemePreset stringToThemePreset(const QString &s) {
+    const QString l = s.trimmed().toLower();
+    if (l == QStringLiteral("publication")) {
+        return ThemePreset::PublicationLight;
+    }
+    if (l == QStringLiteral("oscilloscope")) {
+        return ThemePreset::DarkOscilloscope;
+    }
+    return ThemePreset::SystemTheme;
+}
+
+QJsonObject axisToJson(const AxisConfig &a) {
+    QJsonObject o;
+    o.insert(QStringLiteral("label"), a.label);
+    o.insert(QStringLiteral("unit"), a.unit);
+    o.insert(QStringLiteral("logScale"), a.logScale);
+    o.insert(QStringLiteral("autoRange"), a.autoRange);
+    o.insert(QStringLiteral("minVal"), a.minVal);
+    o.insert(QStringLiteral("maxVal"), a.maxVal);
+    o.insert(QStringLiteral("showMajorGrid"), a.showMajorGrid);
+    o.insert(QStringLiteral("showMinorGrid"), a.showMinorGrid);
+    return o;
+}
+
+AxisConfig axisFromJson(const QJsonObject &o) {
+    AxisConfig a;
+    a.label = o.value(QStringLiteral("label")).toString();
+    a.unit = o.value(QStringLiteral("unit")).toString();
+    a.logScale = o.value(QStringLiteral("logScale")).toBool(false);
+    a.autoRange = o.value(QStringLiteral("autoRange")).toBool(true);
+    a.minVal = o.value(QStringLiteral("minVal")).toDouble(0.0);
+    a.maxVal = o.value(QStringLiteral("maxVal")).toDouble(1.0);
+    a.showMajorGrid = o.value(QStringLiteral("showMajorGrid")).toBool(true);
+    a.showMinorGrid = o.value(QStringLiteral("showMinorGrid")).toBool(true);
+    return a;
+}
+
+} // namespace
+
+QJsonObject PlotSerializer::toJson(const PlotFigureConfig &config) {
+    QJsonObject root;
+    root.insert(QStringLiteral("id"), config.id);
+    root.insert(QStringLiteral("title"), config.title);
+    root.insert(QStringLiteral("sourcePlotName"), config.sourcePlotName);
+    root.insert(QStringLiteral("plotType"), plotTypeToString(config.plotType));
+    root.insert(QStringLiteral("xExpression"), config.xExpression);
+    root.insert(QStringLiteral("xAxis"), axisToJson(config.xAxis));
+    root.insert(QStringLiteral("themePreset"), themePresetToString(config.themePreset));
+    root.insert(QStringLiteral("isBodeCoupled"), config.isBodeCoupled);
+    root.insert(QStringLiteral("smithZ0"), config.smithZ0);
+    root.insert(QStringLiteral("smithInputIsImpedance"), config.smithInputIsImpedance);
+
+    QJsonArray panesArr;
+    for (const auto &pane : config.panes) {
+        QJsonObject po;
+        po.insert(QStringLiteral("title"), pane.title);
+        po.insert(QStringLiteral("yAxis"), axisToJson(pane.yAxis));
+        po.insert(QStringLiteral("showLegend"), pane.showLegend);
+
+        QJsonArray trArr;
+        for (const auto &tr : pane.traces) {
+            QJsonObject to;
+            to.insert(QStringLiteral("id"), tr.id);
+            to.insert(QStringLiteral("expression"), tr.expression);
+            to.insert(QStringLiteral("label"), tr.label);
+            to.insert(QStringLiteral("color"), tr.color.name(QColor::HexArgb));
+            to.insert(QStringLiteral("lineWidth"), tr.lineWidth);
+            to.insert(QStringLiteral("lineStyle"), static_cast<int>(tr.lineStyle));
+            to.insert(QStringLiteral("markerStyle"), static_cast<int>(tr.markerStyle));
+            to.insert(QStringLiteral("visible"), tr.visible);
+            trArr.append(to);
+        }
+        po.insert(QStringLiteral("traces"), trArr);
+        panesArr.append(po);
+    }
+    root.insert(QStringLiteral("panes"), panesArr);
+    return root;
+}
+
+std::optional<PlotFigureConfig> PlotSerializer::fromJson(const QJsonObject &obj) {
+    if (obj.isEmpty()) {
+        return std::nullopt;
+    }
+
+    PlotFigureConfig cfg;
+    cfg.id = obj.value(QStringLiteral("id")).toString();
+    if (cfg.id.isEmpty()) {
+        cfg.id = PlotFigureConfig::generateId(QStringLiteral("fig"));
+    }
+    cfg.title = obj.value(QStringLiteral("title")).toString(QStringLiteral("Plot"));
+    cfg.sourcePlotName = obj.value(QStringLiteral("sourcePlotName")).toString();
+    cfg.plotType = stringToPlotType(obj.value(QStringLiteral("plotType")).toString());
+    cfg.xExpression = obj.value(QStringLiteral("xExpression")).toString();
+    cfg.xAxis = axisFromJson(obj.value(QStringLiteral("xAxis")).toObject());
+    cfg.themePreset = stringToThemePreset(obj.value(QStringLiteral("themePreset")).toString());
+    cfg.isBodeCoupled = obj.value(QStringLiteral("isBodeCoupled")).toBool(false);
+    cfg.smithZ0 = obj.value(QStringLiteral("smithZ0")).toDouble(50.0);
+    cfg.smithInputIsImpedance = obj.value(QStringLiteral("smithInputIsImpedance")).toBool(false);
+
+    for (const QJsonValue &pv : obj.value(QStringLiteral("panes")).toArray()) {
+        const QJsonObject po = pv.toObject();
+        PlotPaneConfig pane;
+        pane.title = po.value(QStringLiteral("title")).toString();
+        pane.yAxis = axisFromJson(po.value(QStringLiteral("yAxis")).toObject());
+        pane.showLegend = po.value(QStringLiteral("showLegend")).toBool(true);
+
+        for (const QJsonValue &tv : po.value(QStringLiteral("traces")).toArray()) {
+            const QJsonObject to = tv.toObject();
+            TraceConfig tr;
+            tr.id = to.value(QStringLiteral("id")).toString();
+            if (tr.id.isEmpty()) {
+                tr.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
+            }
+            tr.expression = to.value(QStringLiteral("expression")).toString();
+            tr.label = to.value(QStringLiteral("label")).toString();
+            tr.color = QColor(to.value(QStringLiteral("color")).toString(QStringLiteral("#005AB5")));
+            tr.lineWidth = to.value(QStringLiteral("lineWidth")).toDouble(2.0);
+            tr.lineStyle = static_cast<LineStyle>(to.value(QStringLiteral("lineStyle")).toInt(0));
+            tr.markerStyle =
+                static_cast<MarkerStyle>(to.value(QStringLiteral("markerStyle")).toInt(0));
+            tr.visible = to.value(QStringLiteral("visible")).toBool(true);
+            pane.traces.push_back(std::move(tr));
+        }
+        cfg.panes.push_back(std::move(pane));
+    }
+
+    return cfg;
+}
+
+} // namespace qucsse::plotting

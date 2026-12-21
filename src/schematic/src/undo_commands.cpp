@@ -49,12 +49,29 @@ void AddNetLabelCommand::redo() {
     m_canvas->notifyDocumentMutated({m_label.id});
 }
 
+AddEmbeddedPlotCommand::AddEmbeddedPlotCommand(SchematicCanvas *canvas,
+                                               core::EmbeddedPlotInstance plot)
+    : QUndoCommand(QObject::tr("Embed Plot on Schematic")), m_canvas(canvas),
+      m_plot(std::move(plot)) {}
+
+void AddEmbeddedPlotCommand::undo() {
+    m_canvas->mutableDocument().removeEmbeddedPlot(m_plot.id);
+    m_canvas->notifyDocumentMutated();
+}
+
+void AddEmbeddedPlotCommand::redo() {
+    m_canvas->mutableDocument().addEmbeddedPlot(m_plot);
+    m_canvas->notifyDocumentMutated({m_plot.id});
+}
+
 DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,
                                        QList<core::ComponentInstance> components,
                                        QList<core::WireSegment> wires,
-                                       QList<core::NetLabel> labels)
+                                       QList<core::NetLabel> labels,
+                                       QList<core::EmbeddedPlotInstance> embeddedPlots)
     : QUndoCommand(QObject::tr("Delete Selection")), m_canvas(canvas),
-      m_components(std::move(components)), m_wires(std::move(wires)), m_labels(std::move(labels)) {}
+      m_components(std::move(components)), m_wires(std::move(wires)), m_labels(std::move(labels)),
+      m_embeddedPlots(std::move(embeddedPlots)) {}
 
 void DeleteItemsCommand::undo() {
     for (const auto &c : m_components) {
@@ -65,6 +82,9 @@ void DeleteItemsCommand::undo() {
     }
     for (const auto &l : m_labels) {
         m_canvas->mutableDocument().addLabel(l);
+    }
+    for (const auto &ep : m_embeddedPlots) {
+        m_canvas->mutableDocument().addEmbeddedPlot(ep);
     }
     m_canvas->notifyDocumentMutated();
 }
@@ -78,6 +98,9 @@ void DeleteItemsCommand::redo() {
     }
     for (const auto &l : m_labels) {
         m_canvas->mutableDocument().removeLabel(l.id);
+    }
+    for (const auto &ep : m_embeddedPlots) {
+        m_canvas->mutableDocument().removeEmbeddedPlot(ep.id);
     }
     m_canvas->notifyDocumentMutated();
 }
@@ -117,6 +140,11 @@ void MoveItemsCommand::undo() {
                 lbl->textOffset = e.oldPos;
             }
             break;
+        case TargetKind::EmbeddedPlot:
+            if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(e.id)) {
+                ep->position = e.oldPos;
+            }
+            break;
         }
     }
     m_canvas->notifyDocumentMutated(ids);
@@ -152,6 +180,11 @@ void MoveItemsCommand::redo() {
         case TargetKind::LabelTag:
             if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
                 lbl->textOffset = e.newPos;
+            }
+            break;
+        case TargetKind::EmbeddedPlot:
+            if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(e.id)) {
+                ep->position = e.newPos;
             }
             break;
         }

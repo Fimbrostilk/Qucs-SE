@@ -86,6 +86,29 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
     }
     root.insert(QStringLiteral("directives"), dirArr);
 
+    if (!doc.embeddedPlots().isEmpty()) {
+        QJsonArray epArr;
+        for (const auto &ep : doc.embeddedPlots()) {
+            QJsonObject eo;
+            eo.insert(QStringLiteral("id"), ep.id);
+            eo.insert(QStringLiteral("x"), ep.position.x());
+            eo.insert(QStringLiteral("y"), ep.position.y());
+            eo.insert(QStringLiteral("width"), ep.size.width());
+            eo.insert(QStringLiteral("height"), ep.size.height());
+            eo.insert(QStringLiteral("figure"), ep.figureJson);
+            epArr.append(eo);
+        }
+        root.insert(QStringLiteral("embeddedPlots"), epArr);
+    }
+
+    if (!doc.workspacePlots().isEmpty()) {
+        QJsonArray wpArr;
+        for (const auto &wp : doc.workspacePlots()) {
+            wpArr.append(wp);
+        }
+        root.insert(QStringLiteral("workspacePlots"), wpArr);
+    }
+
     return root;
 }
 
@@ -166,6 +189,28 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         if (!d.isEmpty()) {
             doc.addSpiceDirective(d);
         }
+    }
+
+    for (const QJsonValue &val : obj.value(QStringLiteral("embeddedPlots")).toArray()) {
+        const QJsonObject eo = val.toObject();
+        EmbeddedPlotInstance ep;
+        ep.id = eo.value(QStringLiteral("id")).toString();
+        ep.position = QPointF(eo.value(QStringLiteral("x")).toDouble(),
+                              eo.value(QStringLiteral("y")).toDouble());
+        ep.size = QSizeF(eo.value(QStringLiteral("width")).toDouble(380.0),
+                         eo.value(QStringLiteral("height")).toDouble(260.0));
+        ep.figureJson = eo.value(QStringLiteral("figure")).toObject();
+        doc.addEmbeddedPlot(std::move(ep));
+    }
+
+    QList<QJsonObject> wsPlots;
+    for (const QJsonValue &val : obj.value(QStringLiteral("workspacePlots")).toArray()) {
+        if (val.isObject()) {
+            wsPlots.push_back(val.toObject());
+        }
+    }
+    if (!wsPlots.isEmpty()) {
+        doc.setWorkspacePlots(std::move(wsPlots));
     }
 
     return doc;

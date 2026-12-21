@@ -14,6 +14,8 @@ struct EvaluatedTrace {
     QString error;
     QVector<double> x;
     QVector<double> y;
+    bool isComplex = false;
+    QVector<std::complex<double>> complexY;
     QString xUnit;
     QString yUnit;
     bool isDecibel = false;

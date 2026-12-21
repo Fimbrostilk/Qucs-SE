@@ -1,5 +1,6 @@
 #include "qucsse/schematic/schematic_canvas.h"
 
+#include "qucsse/core/netlist_generator.h"
 #include "schematic_items.h"
 #include "undo_commands.h"
 
@@ -281,6 +282,37 @@ void SchematicCanvas::startMoveTextMode() {
     emit editorModeChanged(m_mode, tr("Mode: Move Label"));
 }
 
+void SchematicCanvas::startProbeMode() {
+    clearInteractivePreviews();
+    m_mode = EditorMode::Probe;
+    setDragMode(QGraphicsView::NoDrag);
+    setCursor(Qt::CrossCursor);
+    setFocus();
+    emit editorModeChanged(m_mode, tr("Mode: Probe"));
+}
+
+void SchematicCanvas::setSimulationDataset(const simulation::SimulationDataset &dataset) {
+    m_simulationDataset = dataset;
+    for (QGraphicsItem *item : scene()->items()) {
+        if (item->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
+            static_cast<EmbeddedPlotGraphicsItem *>(item)->refreshDataset(&m_simulationDataset);
+        }
+    }
+}
+
+void SchematicCanvas::addEmbeddedPlot(const QJsonObject &figureJson) {
+    core::EmbeddedPlotInstance ep;
+    ep.id = core::SchematicDocument::generateId(QStringLiteral("eplot"));
+    // Place cleanly to the right of existing circuit content (snapped to grid)
+    const QRectF used = scene()->itemsBoundingRect();
+    const QPointF placePt = used.isEmpty() ? QPointF(160.0, -120.0)
+                                           : snapToGrid(QPointF(used.right() + 60.0, used.top()));
+    ep.position = placePt;
+    ep.size = QSizeF(380.0, 260.0);
+    ep.figureJson = figureJson;
+    m_undoStack->push(new AddEmbeddedPlotCommand(this, std::move(ep)));
+}
+
 QString SchematicCanvas::selectedComponentId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::Component)) {
@@ -352,6 +384,7 @@ void SchematicCanvas::deleteSelected() {
     QList<core::ComponentInstance> comps;
     QList<core::WireSegment> wires;
     QList<core::NetLabel> labels;
+    QList<core::EmbeddedPlotInstance> embeddedPlots;
     QSet<QString> seenLabelIds;
 
     for (QGraphicsItem *item : scene()->selectedItems()) {
@@ -380,15 +413,18 @@ void SchematicCanvas::deleteSelected() {
             }
             break;
         }
+        case ItemKind::EmbeddedPlot:
+            embeddedPlots.push_back(static_cast<EmbeddedPlotGraphicsItem *>(item)->instance());
+            break;
         case ItemKind::Junction:
         case ItemKind::ComponentText:
             break;
         }
     }
 
-    if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty()) {
-        m_undoStack->push(
-            new DeleteItemsCommand(this, std::move(comps), std::move(wires), std::move(labels)));
+    if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty() || !embeddedPlots.isEmpty()) {
+        m_undoStack->push(new DeleteItemsCommand(this, std::move(comps), std::move(wires),
+                                                 std::move(labels), std::move(embeddedPlots)));
     }
 }
 
@@ -491,6 +527,14 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
         scene()->addItem(lTag);
         if (preserveSelectionIds.contains(lbl.id)) {
             lAnchor->setSelected(true);
+        }
+    }
+
+    for (const auto &ep : m_document.embeddedPlots()) {
+        auto *epItem = new EmbeddedPlotGraphicsItem(ep, &m_simulationDataset, m_gridStep);
+        scene()->addItem(epItem);
+        if (preserveSelectionIds.contains(ep.id)) {
+            epItem->setSelected(true);
         }
     }
 
@@ -792,6 +836,12 @@ void SchematicCanvas::mouseDoubleClickEvent(QMouseEvent *event) {
                 event->accept();
                 return;
             }
+            if (hit->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
+                emit embeddedPlotDoubleClicked(
+                    static_cast<EmbeddedPlotGraphicsItem *>(hit)->plotId());
+                event->accept();
+                return;
+            }
         }
     }
     QGraphicsView::mouseDoubleClickEvent(event);
@@ -888,6 +938,26 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             return;
         }
 
+        if (m_mode == EditorMode::Probe) {
+            if (m_symbolLibrary) {
+                const QString netName = core::NetlistGenerator::resolveNetAtPoint(
+                    m_document, *m_symbolLibrary, scenePos, 14.0);
+                if (!netName.isEmpty() && netName != QStringLiteral("0") &&
+                    netName != QStringLiteral("NC")) {
+                    emit netProbed(netName);
+                    event->accept();
+                    return;
+                }
+            }
+            if (QGraphicsItem *hit = itemAt(event->pos());
+                hit && hit->type() == static_cast<int>(ItemKind::Component)) {
+                emit componentCurrentProbed(
+                    static_cast<ComponentGraphicsItem *>(hit)->instance().designator);
+            }
+            event->accept();
+            return;
+        }
+
         if (m_mode == EditorMode::MoveText) {
             if (!m_movingCompTextItem && !m_movingLabelTagItem) {
                 QGraphicsItem *hit = itemAt(event->pos());
@@ -972,6 +1042,9 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                 m_trackingMove = true;
             } else if (item->type() == static_cast<int>(ItemKind::NetLabelTag)) {
                 static_cast<NetLabelTagGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
+            } else if (item->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
+                static_cast<EmbeddedPlotGraphicsItem *>(item)->rememberDragStart();
                 m_trackingMove = true;
             }
         }
@@ -1068,6 +1141,12 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
                     moved.push_back({ti->labelId(), MoveItemsCommand::TargetKind::LabelTag,
                                      oldOffset, newOffset});
                 }
+            } else if (item->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
+                auto *ep = static_cast<EmbeddedPlotGraphicsItem *>(item);
+                if (ep->pos() != ep->dragStartPos()) {
+                    moved.push_back({ep->plotId(), MoveItemsCommand::TargetKind::EmbeddedPlot,
+                                     ep->dragStartPos(), ep->pos()});
+                }
             }
         }
 
@@ -1098,6 +1177,10 @@ void SchematicCanvas::keyPressEvent(QKeyEvent *event) {
             return;
         case Qt::Key_K:
             startMoveTextMode();
+            event->accept();
+            return;
+        case Qt::Key_P:
+            startProbeMode();
             event->accept();
             return;
         case Qt::Key_R:

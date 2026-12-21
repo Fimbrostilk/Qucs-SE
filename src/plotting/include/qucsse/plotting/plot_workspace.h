@@ -3,6 +3,8 @@
 #include "qucsse/plotting/plot_canvas_widget.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
+#include <QJsonObject>
+#include <QList>
 #include <QWidget>
 
 class QCheckBox;
@@ -28,10 +30,24 @@ public:
 
     void setScrollBarsVisible(bool visible);
 
+    bool probeNet(const QString &netName);
+    bool probeCurrent(const QString &designator);
+
+    QList<QJsonObject> exportWorkspaceFigures() const;
+    void restoreWorkspaceFigures(const QList<QJsonObject> &figures);
+    void openOrFocusFigure(const QJsonObject &figureJson);
+
+signals:
+    void embedFigureRequested(const QJsonObject &figureJson);
+
 private slots:
     void onAnalysisSelectionChanged(int index);
     void onNewPlotTab();
     void onNewBodeTab();
+    void onNewPolarTab();
+    void onNewSmithTab();
+    void onNewFftTab();
+    void onEmbedActivePlot();
     void onAddStackedPane();
     void onRemoveActivePane();
     void onFitView();

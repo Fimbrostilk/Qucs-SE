@@ -2,6 +2,8 @@
 
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/symbol_definition.h"
+#include "qucsse/plotting/plot_model.h"
+#include "qucsse/simulation/simulation_dataset.h"
 
 #include <QGraphicsItem>
 #include <QPalette>
@@ -19,6 +21,7 @@ enum class ItemKind {
     Junction = QGraphicsItem::UserType + 4,
     ComponentText = QGraphicsItem::UserType + 5,
     NetLabelTag = QGraphicsItem::UserType + 6,
+    EmbeddedPlot = QGraphicsItem::UserType + 7,
 };
 
 class ComponentTextGraphicsItem;
@@ -210,6 +213,36 @@ public:
     void paint(QPainter *painter,
                const QStyleOptionGraphicsItem *option,
                QWidget *widget) override;
+};
+
+class EmbeddedPlotGraphicsItem final : public QGraphicsItem {
+public:
+    EmbeddedPlotGraphicsItem(core::EmbeddedPlotInstance instance,
+                             const simulation::SimulationDataset *dataset,
+                             int gridStep);
+
+    int type() const override { return static_cast<int>(ItemKind::EmbeddedPlot); }
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter,
+               const QStyleOptionGraphicsItem *option,
+               QWidget *widget) override;
+
+    const QString &plotId() const { return m_instance.id; }
+    const core::EmbeddedPlotInstance &instance() const { return m_instance; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+
+    void refreshDataset(const simulation::SimulationDataset *dataset);
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    core::EmbeddedPlotInstance m_instance;
+    plotting::PlotFigureConfig m_figureConfig;
+    plotting::EvaluatedFigure m_evaluated;
+    int m_gridStep = 20;
+    QPointF m_dragStartPos;
 };
 
 } // namespace qucsse::schematic

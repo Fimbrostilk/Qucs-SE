@@ -96,6 +96,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     };
 
     struct WireIndices {
+        QString id;
         int a = -1;
         int b = -1;
         GridPoint pa;
@@ -107,7 +108,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         const GridPoint pb = toGridPoint(wire.end);
         const int ia = internPoint(pa);
         const int ib = internPoint(pb);
-        wireList.push_back({ia, ib, pa, pb});
+        wireList.push_back({wire.id, ia, ib, pa, pb});
     }
 
     struct PinRef {
@@ -137,6 +138,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     }
 
     struct LabelRef {
+        QString id;
         QString name;
         int pointIdx = -1;
     };
@@ -147,7 +149,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
             continue;
         }
         const int pidx = internPoint(toGridPoint(lbl.position));
-        labelRefs.push_back({trimmed, pidx});
+        labelRefs.push_back({lbl.id, trimmed, pidx});
         if (isGroundLabel(trimmed)) {
             groundPoints.insert(pidx);
         }
@@ -244,10 +246,18 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
                              QStringLiteral("N%1").arg(autoIdx++, 3, 10, QLatin1Char('0')));
     }
 
-    // Map component pins to net names.
+    // Map component pins, wires, and labels to net names.
     for (const auto &pr : pinRefs) {
         const QString net = rootToNetName.value(uf.find(pr.pointIdx), QStringLiteral("NC"));
         result.componentPinNets[pr.compId].insert(pr.pinName, net);
+    }
+    for (const auto &w : wireList) {
+        const QString net = rootToNetName.value(uf.find(w.a), QStringLiteral("NC"));
+        result.wireNets.insert(w.id, net);
+    }
+    for (const auto &lr : labelRefs) {
+        const QString net = rootToNetName.value(uf.find(lr.pointIdx), QStringLiteral("NC"));
+        result.labelNets.insert(lr.id, net);
     }
 
     // 5. Emit SPICE netlist lines.
@@ -315,6 +325,66 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
 
     result.netlist = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
     return result;
+}
+
+QString NetlistGenerator::resolveNetAtPoint(const SchematicDocument &doc,
+                                            const SymbolLibrary &library,
+                                            const QPointF &scenePos,
+                                            double tolerance) {
+    const NetlistResult net = generate(doc, library);
+    const double tolSq = tolerance * tolerance;
+
+    auto distSq = [](const QPointF &a, const QPointF &b) {
+        const double dx = a.x() - b.x();
+        const double dy = a.y() - b.y();
+        return dx * dx + dy * dy;
+    };
+
+    // 1. Check net labels first
+    for (const auto &lbl : doc.labels()) {
+        if (distSq(scenePos, lbl.position) <= tolSq) {
+            return net.labelNets.value(lbl.id);
+        }
+    }
+
+    // 2. Check component pins
+    for (const auto &comp : doc.components()) {
+        const auto *sym = library.find(comp.symbolId);
+        if (!sym) {
+            continue;
+        }
+        const auto pinMap = net.componentPinNets.value(comp.id);
+        for (const auto &pin : sym->pins) {
+            const QPointF sp =
+                transformSymbolPoint(pin.position, comp.position, comp.rotationDeg, comp.mirrorX);
+            if (distSq(scenePos, sp) <= tolSq) {
+                return pinMap.value(pin.name);
+            }
+        }
+    }
+
+    // 3. Check distance to wire segments
+    double bestDistSq = tolSq;
+    QString bestNet;
+    for (const auto &w : doc.wires()) {
+        const double dx = w.end.x() - w.start.x();
+        const double dy = w.end.y() - w.start.y();
+        const double lenSq = dx * dx + dy * dy;
+        double t = 0.0;
+        if (lenSq > 1e-9) {
+            t = std::clamp(((scenePos.x() - w.start.x()) * dx + (scenePos.y() - w.start.y()) * dy) /
+                               lenSq,
+                           0.0, 1.0);
+        }
+        const QPointF proj(w.start.x() + t * dx, w.start.y() + t * dy);
+        const double dSq = distSq(scenePos, proj);
+        if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            bestNet = net.wireNets.value(w.id);
+        }
+    }
+
+    return bestNet;
 }
 
 } // namespace qucsse::core

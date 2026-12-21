@@ -186,6 +186,57 @@ void SchematicDocument::clearSpiceDirectives() {
     m_spiceDirectives.clear();
 }
 
+const QList<EmbeddedPlotInstance> &SchematicDocument::embeddedPlots() const {
+    return m_embeddedPlots;
+}
+
+EmbeddedPlotInstance *SchematicDocument::findEmbeddedPlot(const QString &id) {
+    for (auto &ep : m_embeddedPlots) {
+        if (ep.id == id) {
+            return &ep;
+        }
+    }
+    return nullptr;
+}
+
+const EmbeddedPlotInstance *SchematicDocument::findEmbeddedPlot(const QString &id) const {
+    for (const auto &ep : m_embeddedPlots) {
+        if (ep.id == id) {
+            return &ep;
+        }
+    }
+    return nullptr;
+}
+
+void SchematicDocument::addEmbeddedPlot(EmbeddedPlotInstance plot) {
+    if (plot.id.isEmpty()) {
+        plot.id = generateId(QStringLiteral("eplot"));
+    }
+    m_embeddedPlots.push_back(std::move(plot));
+}
+
+bool SchematicDocument::removeEmbeddedPlot(const QString &id) {
+    for (int i = 0; i < m_embeddedPlots.size(); ++i) {
+        if (m_embeddedPlots.at(i).id == id) {
+            m_embeddedPlots.removeAt(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void SchematicDocument::clearEmbeddedPlots() {
+    m_embeddedPlots.clear();
+}
+
+const QList<QJsonObject> &SchematicDocument::workspacePlots() const {
+    return m_workspacePlots;
+}
+
+void SchematicDocument::setWorkspacePlots(QList<QJsonObject> plots) {
+    m_workspacePlots = std::move(plots);
+}
+
 QString SchematicDocument::nextDesignator(const QString &prefix) const {
     const QString effectivePrefix = prefix.isEmpty() ? QStringLiteral("X") : prefix;
     QSet<QString> existing;

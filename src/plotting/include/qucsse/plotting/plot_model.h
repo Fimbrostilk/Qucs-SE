@@ -30,6 +30,13 @@ enum class ThemePreset {
     DarkOscilloscope,
 };
 
+enum class PlotType {
+    Cartesian,
+    Polar,
+    Smith,
+    Fft,
+};
+
 struct PlotPaletteColors {
     QColor background;
     QColor plotBackground;
@@ -78,11 +85,14 @@ struct PlotFigureConfig {
     QString id;
     QString title;
     QString sourcePlotName;
+    PlotType plotType = PlotType::Cartesian;
     QString xExpression; // Empty = default sweep variable (time/frequency/etc.)
     AxisConfig xAxis;
     QList<PlotPaneConfig> panes;
     ThemePreset themePreset = ThemePreset::SystemTheme;
     bool isBodeCoupled = false;
+    double smithZ0 = 50.0;
+    bool smithInputIsImpedance = false;
 
     static QString generateId(const QString &prefix = QStringLiteral("plot"));
     static PlotPaletteColors resolveColors(ThemePreset preset, const QPalette &systemPalette);
@@ -93,6 +103,16 @@ struct PlotFigureConfig {
     static PlotFigureConfig createBodeFigure(const simulation::SimulationPlot &plot,
                                              const QString &baseExpression,
                                              const QPalette &systemPalette);
+    static PlotFigureConfig createPolarFigure(const simulation::SimulationPlot &plot,
+                                              const QString &expression,
+                                              const QPalette &systemPalette);
+    static PlotFigureConfig createSmithFigure(const simulation::SimulationPlot &plot,
+                                              const QString &expression,
+                                              const QPalette &systemPalette,
+                                              double z0 = 50.0);
+    static PlotFigureConfig createFftFigure(const simulation::SimulationPlot &plot,
+                                            const QString &expression,
+                                            const QPalette &systemPalette);
 };
 
 struct EvaluatedPane {

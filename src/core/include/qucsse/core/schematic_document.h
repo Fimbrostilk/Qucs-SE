@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QPointF>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 
@@ -39,6 +41,13 @@ struct NetLabel {
     QString name;
     QPointF position;
     QPointF textOffset{14.0, -14.0};
+};
+
+struct EmbeddedPlotInstance {
+    QString id;
+    QPointF position;
+    QSizeF size{380.0, 260.0};
+    QJsonObject figureJson;
 };
 
 class SchematicDocument {
@@ -80,6 +89,16 @@ public:
     void addSpiceDirective(const QString &directive);
     void clearSpiceDirectives();
 
+    const QList<EmbeddedPlotInstance> &embeddedPlots() const;
+    EmbeddedPlotInstance *findEmbeddedPlot(const QString &id);
+    const EmbeddedPlotInstance *findEmbeddedPlot(const QString &id) const;
+    void addEmbeddedPlot(EmbeddedPlotInstance plot);
+    bool removeEmbeddedPlot(const QString &id);
+    void clearEmbeddedPlots();
+
+    const QList<QJsonObject> &workspacePlots() const;
+    void setWorkspacePlots(QList<QJsonObject> plots);
+
     QString nextDesignator(const QString &prefix) const;
     static QString generateId(const QString &prefix = QStringLiteral("item"));
 
@@ -93,6 +112,8 @@ private:
     QList<WireSegment> m_wires;
     QList<NetLabel> m_labels;
     QStringList m_spiceDirectives;
+    QList<EmbeddedPlotInstance> m_embeddedPlots;
+    QList<QJsonObject> m_workspacePlots;
 };
 
 } // namespace qucsse::core

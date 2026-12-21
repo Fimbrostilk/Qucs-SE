@@ -19,7 +19,7 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [x] Live SPICE netlist generation synchronized with the embedded Kate editor (with custom netlist unlock mode)
 - [x] Execute NGSpice asynchronously with live log output and binary/ASCII `.raw` parser
 
-## Phase 2 — Customizable Engineering Plotting *(In Progress)*
+## Phase 2 — Customizable Engineering Plotting *(Complete)*
 ### Phase 2A — Core MIT Engine, Bode/Multi-Pane, Cursors & Export *(Complete)*
 - [x] Custom MIT Qt 6 `QPainter` plotting engine (`ADR-0005`, `docs/spec/plotting.md`)
 - [x] Transient, AC (coupled Bode mag dB + phase ° with log decades), DC/XY, and synchronized multi-pane stacked views
@@ -27,13 +27,13 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [x] Interactive box zoom, wheel/pinch zoom, pan, fit, draggable dual cursors (`C1`/`C2`, `ΔX`, `1/ΔX`, `ΔY`), and automatic measurements (min, max, Vpp, mean, RMS, `-3 dB` cutoff)
 - [x] Per-trace & axis customization, style presets (*System Theme*, *Publication LaTeX*, *Dark Oscilloscope*), and export to SVG, PDF, PNG, and CSV
 
-### Phase 2B — Advanced Analysis & Schematic-Embedded Plots *(Next)*
-- [ ] Polar and Smith Chart plot views
-- [ ] FFT / frequency spectrum calculation over transient waveforms
-- [ ] Direct schematic probing (click node/wire to add `v(node)` to active plot)
-- [ ] Embedded schematic plots (Qucs-S style) and full plot persistence in `.qse.json`
+### Phase 2B — Advanced Analysis & Schematic-Embedded Plots *(Complete)*
+- [x] Polar and Smith Chart plot views
+- [x] FFT / frequency spectrum calculation over transient waveforms (uniform resampling + Hann/Blackman/Rectangular window + radix-2 FFT)
+- [x] Direct schematic probing (`P` mode: click wire/node/pin to plot `v(net)` or component for `i(comp)`)
+- [x] Embedded schematic plots (Qucs-S style via shared `PlotRenderer`) and full workspace/embedded plot persistence in `.qse.json`
 
-## Phase 3 — CircuiTikZ Symbol Ecosystem & Multi-SPICE
+## Phase 3 — CircuiTikZ Symbol Ecosystem & Multi-SPICE *(Next)*
 - [ ] Automated generator script extracting geometry from CircuiTikZ definitions
 - [ ] Expanded standard component library (diodes, BJTs, MOSFETs, op-amps, controlled sources)
 - [ ] Built-in custom symbol editor and user symbol library paths

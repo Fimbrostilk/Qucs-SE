@@ -1,7 +1,9 @@
 #include "qucsse/plotting/expression_engine.h"
+#include "qucsse/plotting/fft_engine.h"
 #include "qucsse/plotting/plot_exporter.h"
 #include "qucsse/plotting/plot_model.h"
 #include "qucsse/plotting/plot_renderer.h"
+#include "qucsse/plotting/plot_serializer.h"
 #include "qucsse/plotting/si_formatter.h"
 #include "qucsse/plotting/trace_measurements.h"
 
@@ -190,6 +192,81 @@ private slots:
                  qPrintable(err));
         QVERIFY(QFileInfo(svgPath).size() > 500);
 #endif
+    }
+
+    void fftFindsFundamentalFrequencyPeak() {
+        const auto tran = makeSyntheticTransientPlot(); // 1 kHz sine wave over 1 ms? Wait: 1 cycle!
+        // Build a 10-cycle 2 kHz sine wave for sharp FFT peak resolution
+        qucsse::simulation::SimulationPlot multiCycle;
+        multiCycle.plotName = QStringLiteral("Transient Analysis");
+        qucsse::simulation::SimulationVector tVec;
+        tVec.name = QStringLiteral("time");
+        tVec.type = QStringLiteral("time");
+        qucsse::simulation::SimulationVector vVec;
+        vVec.name = QStringLiteral("v(out)");
+        vVec.type = QStringLiteral("voltage");
+        const int N = 1024;
+        for (int i = 0; i <= N; ++i) {
+            const double t = 5e-3 * (static_cast<double>(i) / N); // 5 ms -> df = 200 Hz
+            tVec.realValues.push_back(t);
+            vVec.realValues.push_back(3.0 * std::sin(2.0 * kPi * 2000.0 * t));
+        }
+        multiCycle.vectors = {tVec, vVec};
+
+        const auto timeTrace =
+            qucsse::plotting::ExpressionEngine::evaluate(multiCycle, QStringLiteral("v(out)"));
+        QVERIFY(timeTrace.valid);
+
+        const auto fft = qucsse::plotting::FftEngine::computeSpectrum(
+            timeTrace, qucsse::plotting::FftWindow::Hann, false, 1024);
+        QVERIFY2(fft.valid, qPrintable(fft.error));
+        QCOMPARE(fft.xUnit, QStringLiteral("Hz"));
+
+        qsizetype peakIdx = 0;
+        double peakVal = -1.0;
+        for (qsizetype i = 1; i < fft.y.size(); ++i) {
+            if (fft.y.at(i) > peakVal) {
+                peakVal = fft.y.at(i);
+                peakIdx = i;
+            }
+        }
+        const double peakFreq = fft.x.at(peakIdx);
+        QVERIFY2(std::abs(peakFreq - 2000.0) <= 220.0,
+                 qPrintable(QStringLiteral("Unexpected FFT peak at %1 Hz").arg(peakFreq)));
+        QVERIFY(peakVal > 2.5);
+        Q_UNUSED(tran)
+    }
+
+    void rendersPolarAndSmithAndSerializesFigure() {
+        const auto ac = makeSyntheticRcAcPlot();
+        const QPalette pal;
+
+        const auto polarFig = qucsse::plotting::PlotFigureConfig::createPolarFigure(
+            ac, QStringLiteral("v(out)"), pal);
+        const auto polarEval = qucsse::plotting::EvaluatedFigure::evaluate(polarFig, &ac);
+        QImage polarImg(400, 400, QImage::Format_ARGB32);
+        QPainter p1(&polarImg);
+        const auto l1 = qucsse::plotting::PlotRenderer::render(&p1, QRectF(0, 0, 400, 400),
+                                                               polarFig, polarEval, pal);
+        QCOMPARE(l1.paneRects.size(), 1);
+
+        const auto smithFig = qucsse::plotting::PlotFigureConfig::createSmithFigure(
+            ac, QStringLiteral("v(out)"), pal, 50.0);
+        const auto smithEval = qucsse::plotting::EvaluatedFigure::evaluate(smithFig, &ac);
+        QImage smithImg(400, 400, QImage::Format_ARGB32);
+        QPainter p2(&smithImg);
+        const auto l2 = qucsse::plotting::PlotRenderer::render(&p2, QRectF(0, 0, 400, 400),
+                                                               smithFig, smithEval, pal);
+        QCOMPARE(l2.paneRects.size(), 1);
+
+        // PlotSerializer round-trip
+        const QJsonObject json = qucsse::plotting::PlotSerializer::toJson(smithFig);
+        const auto restored = qucsse::plotting::PlotSerializer::fromJson(json);
+        QVERIFY(restored.has_value());
+        QCOMPARE(restored->plotType, qucsse::plotting::PlotType::Smith);
+        QCOMPARE(restored->smithZ0, 50.0);
+        QCOMPARE(restored->panes.size(), 1);
+        QCOMPARE(restored->panes.first().traces.first().expression, QStringLiteral("v(out)"));
     }
 };
 

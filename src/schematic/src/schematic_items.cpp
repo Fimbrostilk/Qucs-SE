@@ -1,5 +1,7 @@
 #include "schematic_items.h"
 
+#include "qucsse/plotting/plot_renderer.h"
+#include "qucsse/plotting/plot_serializer.h"
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QApplication>
@@ -614,6 +616,69 @@ void JunctionGraphicsItem::paint(QPainter *painter,
     painter->setPen(Qt::NoPen);
     painter->setBrush(pal.color(QPalette::Link));
     painter->drawEllipse(QPointF(0.0, 0.0), 3.6, 3.6);
+}
+
+EmbeddedPlotGraphicsItem::EmbeddedPlotGraphicsItem(core::EmbeddedPlotInstance instance,
+                                                   const simulation::SimulationDataset *dataset,
+                                                   int gridStep)
+    : m_instance(std::move(instance)), m_gridStep(gridStep) {
+    if (auto parsed = plotting::PlotSerializer::fromJson(m_instance.figureJson)) {
+        m_figureConfig = std::move(*parsed);
+    }
+    refreshDataset(dataset);
+
+    setPos(m_instance.position);
+    m_dragStartPos = pos();
+    setFlag(QGraphicsItem::ItemIsSelectable, true);
+    setFlag(QGraphicsItem::ItemIsMovable, true);
+    setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
+    setZValue(0.5);
+}
+
+void EmbeddedPlotGraphicsItem::refreshDataset(const simulation::SimulationDataset *dataset) {
+    const simulation::SimulationPlot *srcPlot = nullptr;
+    if (dataset) {
+        for (const auto &p : dataset->plots) {
+            if (p.plotName.compare(m_figureConfig.sourcePlotName, Qt::CaseInsensitive) == 0) {
+                srcPlot = &p;
+                break;
+            }
+        }
+        if (!srcPlot && !dataset->plots.isEmpty()) {
+            srcPlot = &dataset->plots.first();
+        }
+    }
+    m_evaluated = plotting::EvaluatedFigure::evaluate(m_figureConfig, srcPlot);
+    update();
+}
+
+QRectF EmbeddedPlotGraphicsItem::boundingRect() const {
+    return QRectF(0.0, 0.0, m_instance.size.width(), m_instance.size.height())
+        .adjusted(-2.0, -2.0, 2.0, 2.0);
+}
+
+void EmbeddedPlotGraphicsItem::paint(QPainter *painter,
+                                     const QStyleOptionGraphicsItem *option,
+                                     QWidget *widget) {
+    const QPalette pal = activePalette(widget);
+    const QRectF rect(0.0, 0.0, m_instance.size.width(), m_instance.size.height());
+    const bool selected = (option->state & QStyle::State_Selected);
+
+    plotting::PlotRenderer::render(painter, rect, m_figureConfig, m_evaluated, pal);
+
+    painter->save();
+    painter->setPen(QPen(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::Mid),
+                         selected ? 2.0 : 1.0, selected ? Qt::DashLine : Qt::SolidLine));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRect(rect);
+    painter->restore();
+}
+
+QVariant EmbeddedPlotGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange) {
+        return snapToStep(value.toPointF(), m_gridStep);
+    }
+    return QGraphicsItem::itemChange(change, value);
 }
 
 } // namespace qucsse::schematic

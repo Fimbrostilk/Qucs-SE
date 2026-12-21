@@ -1,5 +1,6 @@
 #include "qucsse/plotting/plot_model.h"
 
+#include "qucsse/plotting/fft_engine.h"
 #include "qucsse/plotting/si_formatter.h"
 
 #include <QUuid>
@@ -138,6 +139,77 @@ PlotFigureConfig PlotFigureConfig::createBodeFigure(const simulation::Simulation
     return fig;
 }
 
+PlotFigureConfig PlotFigureConfig::createPolarFigure(const simulation::SimulationPlot &plot,
+                                                     const QString &expression,
+                                                     const QPalette &systemPalette) {
+    PlotFigureConfig fig;
+    fig.id = generateId(QStringLiteral("polar"));
+    fig.title = QStringLiteral("Polar — %1").arg(expression);
+    fig.sourcePlotName = plot.plotName;
+    fig.plotType = PlotType::Polar;
+    fig.xAxis.label = QStringLiteral("Frequency");
+    fig.xAxis.unit = QStringLiteral("Hz");
+
+    PlotPaneConfig pane;
+    pane.title = fig.title;
+    TraceConfig tr;
+    tr.id = generateId(QStringLiteral("tr"));
+    tr.expression = expression;
+    tr.color = defaultTraceColor(0, fig.themePreset, systemPalette);
+    pane.traces.push_back(std::move(tr));
+    fig.panes.push_back(std::move(pane));
+    return fig;
+}
+
+PlotFigureConfig PlotFigureConfig::createSmithFigure(const simulation::SimulationPlot &plot,
+                                                     const QString &expression,
+                                                     const QPalette &systemPalette,
+                                                     double z0) {
+    PlotFigureConfig fig;
+    fig.id = generateId(QStringLiteral("smith"));
+    fig.title = QStringLiteral("Smith Chart — %1").arg(expression);
+    fig.sourcePlotName = plot.plotName;
+    fig.plotType = PlotType::Smith;
+    fig.smithZ0 = z0;
+    fig.xAxis.label = QStringLiteral("Frequency");
+    fig.xAxis.unit = QStringLiteral("Hz");
+
+    PlotPaneConfig pane;
+    pane.title = fig.title;
+    TraceConfig tr;
+    tr.id = generateId(QStringLiteral("tr"));
+    tr.expression = expression;
+    tr.color = defaultTraceColor(0, fig.themePreset, systemPalette);
+    pane.traces.push_back(std::move(tr));
+    fig.panes.push_back(std::move(pane));
+    return fig;
+}
+
+PlotFigureConfig PlotFigureConfig::createFftFigure(const simulation::SimulationPlot &plot,
+                                                   const QString &expression,
+                                                   const QPalette &systemPalette) {
+    PlotFigureConfig fig;
+    fig.id = generateId(QStringLiteral("fft"));
+    fig.title = QStringLiteral("FFT — %1").arg(expression);
+    fig.sourcePlotName = plot.plotName;
+    fig.plotType = PlotType::Fft;
+    fig.xAxis.label = QStringLiteral("Frequency");
+    fig.xAxis.unit = QStringLiteral("Hz");
+    fig.xAxis.logScale = true;
+
+    PlotPaneConfig pane;
+    pane.title = QStringLiteral("FFT Spectrum (Hann)");
+    pane.yAxis.label = QStringLiteral("Magnitude");
+    pane.yAxis.unit = QStringLiteral("dB");
+    TraceConfig tr;
+    tr.id = generateId(QStringLiteral("tr"));
+    tr.expression = expression;
+    tr.color = defaultTraceColor(0, fig.themePreset, systemPalette);
+    pane.traces.push_back(std::move(tr));
+    fig.panes.push_back(std::move(pane));
+    return fig;
+}
+
 PlotFigureConfig PlotFigureConfig::createDefaultForPlot(const simulation::SimulationPlot &plot,
                                                         const QPalette &systemPalette,
                                                         const QStringList &initialExpressions) {
@@ -216,8 +288,12 @@ EvaluatedFigure EvaluatedFigure::evaluate(const PlotFigureConfig &config,
         const auto &paneCfg = config.panes.at(p);
         out.panes[p].traces.reserve(paneCfg.traces.size());
         for (const auto &tr : paneCfg.traces) {
-            out.panes[p].traces.push_back(
-                ExpressionEngine::evaluate(*plot, tr.expression, config.xExpression));
+            EvaluatedTrace eval =
+                ExpressionEngine::evaluate(*plot, tr.expression, config.xExpression);
+            if (config.plotType == PlotType::Fft && eval.valid) {
+                eval = FftEngine::computeSpectrum(eval, FftWindow::Hann, true);
+            }
+            out.panes[p].traces.push_back(std::move(eval));
         }
     }
     return out;

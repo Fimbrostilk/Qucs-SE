@@ -623,6 +623,10 @@ EvaluatedTrace ExpressionEngine::evaluate(const simulation::SimulationPlot &plot
     }
 
     res.y.resize(n);
+    res.isComplex = yVal.isComplex;
+    if (yVal.isComplex) {
+        res.complexY = yVal.complexVals;
+    }
     for (qsizetype i = 0; i < n; ++i) {
         res.y[i] = yVal.atReal(i);
     }

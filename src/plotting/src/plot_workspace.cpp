@@ -1,6 +1,7 @@
 #include "qucsse/plotting/plot_workspace.h"
 
 #include "qucsse/plotting/plot_exporter.h"
+#include "qucsse/plotting/plot_serializer.h"
 #include "qucsse/plotting/si_formatter.h"
 
 #include <QCheckBox>
@@ -49,8 +50,13 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
                        &PlotWorkspace::onNewPlotTab);
     toolbar->addAction(QIcon::fromTheme(QStringLiteral("office-chart-line")), tr("+ Bode"), this,
                        &PlotWorkspace::onNewBodeTab);
+    toolbar->addAction(tr("+ Polar"), this, &PlotWorkspace::onNewPolarTab);
+    toolbar->addAction(tr("+ Smith"), this, &PlotWorkspace::onNewSmithTab);
+    toolbar->addAction(tr("+ FFT"), this, &PlotWorkspace::onNewFftTab);
     toolbar->addAction(QIcon::fromTheme(QStringLiteral("view-split-top-bottom")), tr("+ Pane"),
                        this, &PlotWorkspace::onAddStackedPane);
+    toolbar->addAction(QIcon::fromTheme(QStringLiteral("insert-image")), tr("Embed"), this,
+                       &PlotWorkspace::onEmbedActivePlot);
     toolbar->addAction(QIcon::fromTheme(QStringLiteral("zoom-fit-best")), tr("Fit"), this,
                        &PlotWorkspace::onFitView);
 
@@ -446,6 +452,259 @@ void PlotWorkspace::onNewBodeTab() {
 
     auto fig = PlotFigureConfig::createBodeFigure(*acPlot, target, palette());
     addFigureTab(std::move(fig), acPlot);
+    syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::onNewPolarTab() {
+    const simulation::SimulationPlot *acPlot = nullptr;
+    if (const auto *sel = selectedAnalysisPlot(); sel && sel->isComplex) {
+        acPlot = sel;
+    } else {
+        for (const auto &p : m_dataset.plots) {
+            if (p.isComplex) {
+                acPlot = &p;
+                break;
+            }
+        }
+    }
+    if (!acPlot) {
+        QMessageBox::information(this, tr("No AC Analysis"),
+                                 tr("Run a simulation with an .ac directive to create a Polar plot."));
+        return;
+    }
+
+    QString target = m_expressionEdit->text().trimmed();
+    if (target.isEmpty()) {
+        if (auto *item = m_vectorsList->currentItem()) {
+            target = item->data(Qt::UserRole).toString();
+        }
+    }
+    if (target.isEmpty()) {
+        target = acPlot->findVector(QStringLiteral("v(out)")) ? QStringLiteral("v(out)")
+                                                              : acPlot->vectors.last().name;
+    }
+
+    auto fig = PlotFigureConfig::createPolarFigure(*acPlot, target, palette());
+    addFigureTab(std::move(fig), acPlot);
+    syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::onNewSmithTab() {
+    const simulation::SimulationPlot *acPlot = nullptr;
+    if (const auto *sel = selectedAnalysisPlot(); sel && sel->isComplex) {
+        acPlot = sel;
+    } else {
+        for (const auto &p : m_dataset.plots) {
+            if (p.isComplex) {
+                acPlot = &p;
+                break;
+            }
+        }
+    }
+    if (!acPlot) {
+        QMessageBox::information(
+            this, tr("No AC Analysis"),
+            tr("Run a simulation with an .ac directive to create a Smith Chart."));
+        return;
+    }
+
+    QString target = m_expressionEdit->text().trimmed();
+    if (target.isEmpty()) {
+        if (auto *item = m_vectorsList->currentItem()) {
+            target = item->data(Qt::UserRole).toString();
+        }
+    }
+    if (target.isEmpty()) {
+        target = acPlot->findVector(QStringLiteral("v(out)")) ? QStringLiteral("v(out)")
+                                                              : acPlot->vectors.last().name;
+    }
+
+    auto fig = PlotFigureConfig::createSmithFigure(*acPlot, target, palette(), 50.0);
+    addFigureTab(std::move(fig), acPlot);
+    syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::onNewFftTab() {
+    const simulation::SimulationPlot *tranPlot = nullptr;
+    if (const auto *sel = selectedAnalysisPlot(); sel && !sel->isComplex) {
+        tranPlot = sel;
+    } else {
+        for (const auto &p : m_dataset.plots) {
+            if (!p.isComplex) {
+                tranPlot = &p;
+                break;
+            }
+        }
+    }
+    if (!tranPlot) {
+        QMessageBox::information(
+            this, tr("No Transient Analysis"),
+            tr("Run a simulation with a .tran directive first to compute an FFT spectrum."));
+        return;
+    }
+
+    QString target = m_expressionEdit->text().trimmed();
+    if (target.isEmpty()) {
+        if (auto *item = m_vectorsList->currentItem()) {
+            target = item->data(Qt::UserRole).toString();
+        }
+    }
+    if (target.isEmpty()) {
+        target = tranPlot->findVector(QStringLiteral("v(out)")) ? QStringLiteral("v(out)")
+                                                                : tranPlot->vectors.last().name;
+    }
+
+    auto fig = PlotFigureConfig::createFftFigure(*tranPlot, target, palette());
+    addFigureTab(std::move(fig), tranPlot);
+    syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::onEmbedActivePlot() {
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        QMessageBox::information(this, tr("No Active Plot"),
+                                 tr("Open or generate a plot tab first to embed it on the schematic."));
+        return;
+    }
+    emit embedFigureRequested(PlotSerializer::toJson(canvas->figureConfig()));
+}
+
+bool PlotWorkspace::probeNet(const QString &netName) {
+    if (m_dataset.plots.isEmpty() || netName.trimmed().isEmpty()) {
+        return false;
+    }
+    const QString vecExpr = QStringLiteral("v(%1)").arg(netName.trimmed());
+
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        const auto *plot = selectedAnalysisPlot();
+        if (!plot) {
+            plot = &m_dataset.plots.first();
+        }
+        auto fig = PlotFigureConfig::createDefaultForPlot(*plot, palette(), {vecExpr});
+        addFigureTab(std::move(fig), plot);
+        syncSidebarFromActiveCanvas();
+        return true;
+    }
+
+    auto &cfg = canvas->mutableFigureConfig();
+    const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    if (!srcPlot) {
+        srcPlot = &m_dataset.plots.first();
+    }
+    if (!srcPlot->findVector(vecExpr)) {
+        return false;
+    }
+
+    if (cfg.isBodeCoupled && cfg.panes.size() >= 2) {
+        const QString dbExpr = QStringLiteral("dB(%1)").arg(vecExpr);
+        const QString phExpr = QStringLiteral("phase(%1)").arg(vecExpr);
+        const int idx0 = static_cast<int>(cfg.panes[0].traces.size());
+        const int idx1 = static_cast<int>(cfg.panes[1].traces.size());
+
+        TraceConfig tMag;
+        tMag.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
+        tMag.expression = dbExpr;
+        tMag.color = PlotFigureConfig::defaultTraceColor(idx0, cfg.themePreset, palette());
+        cfg.panes[0].traces.push_back(std::move(tMag));
+
+        TraceConfig tPh;
+        tPh.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
+        tPh.expression = phExpr;
+        tPh.color = PlotFigureConfig::defaultTraceColor(idx1, cfg.themePreset, palette());
+        cfg.panes[1].traces.push_back(std::move(tPh));
+
+        canvas->reevaluate();
+        syncSidebarFromActiveCanvas();
+        return true;
+    }
+
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+    if (cfg.panes.isEmpty()) {
+        cfg.panes.push_back(PlotPaneConfig{});
+    }
+    TraceConfig tr;
+    tr.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
+    tr.expression =
+        (srcPlot->isComplex && cfg.plotType == PlotType::Cartesian)
+            ? QStringLiteral("dB(%1)").arg(vecExpr)
+            : vecExpr;
+    tr.color = PlotFigureConfig::defaultTraceColor(static_cast<int>(cfg.panes[p].traces.size()),
+                                                   cfg.themePreset, palette());
+    cfg.panes[p].traces.push_back(std::move(tr));
+    canvas->reevaluate();
+    canvas->setActiveTrace(p, static_cast<int>(cfg.panes[p].traces.size()) - 1);
+    syncSidebarFromActiveCanvas();
+    return true;
+}
+
+bool PlotWorkspace::probeCurrent(const QString &designator) {
+    if (m_dataset.plots.isEmpty() || designator.trimmed().isEmpty()) {
+        return false;
+    }
+    const QString curExpr = QStringLiteral("i(%1)").arg(designator.trimmed().toLower());
+    auto *canvas = activeCanvas();
+    const auto *srcPlot = canvas ? findPlotByName(canvas->figureConfig().sourcePlotName)
+                                 : selectedAnalysisPlot();
+    if (!srcPlot && !m_dataset.plots.isEmpty()) {
+        srcPlot = &m_dataset.plots.first();
+    }
+    if (!srcPlot || !srcPlot->findVector(curExpr)) {
+        return false;
+    }
+
+    m_expressionEdit->setText(curExpr);
+    onAddExpressionTrace();
+    return true;
+}
+
+QList<QJsonObject> PlotWorkspace::exportWorkspaceFigures() const {
+    QList<QJsonObject> list;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
+            list.push_back(PlotSerializer::toJson(c->figureConfig()));
+        }
+    }
+    return list;
+}
+
+void PlotWorkspace::restoreWorkspaceFigures(const QList<QJsonObject> &figures) {
+    while (m_tabs->count() > 0) {
+        QWidget *w = m_tabs->widget(0);
+        m_tabs->removeTab(0);
+        delete w;
+    }
+    for (const QJsonObject &obj : figures) {
+        if (auto cfg = PlotSerializer::fromJson(obj)) {
+            const auto *src = findPlotByName(cfg->sourcePlotName);
+            if (!src && !m_dataset.plots.isEmpty()) {
+                src = &m_dataset.plots.first();
+            }
+            addFigureTab(std::move(*cfg), src);
+        }
+    }
+    syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::openOrFocusFigure(const QJsonObject &figureJson) {
+    auto cfg = PlotSerializer::fromJson(figureJson);
+    if (!cfg.has_value()) {
+        return;
+    }
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
+            if (c->figureConfig().id == cfg->id) {
+                m_tabs->setCurrentIndex(i);
+                return;
+            }
+        }
+    }
+    const auto *src = findPlotByName(cfg->sourcePlotName);
+    if (!src && !m_dataset.plots.isEmpty()) {
+        src = &m_dataset.plots.first();
+    }
+    addFigureTab(std::move(*cfg), src);
     syncSidebarFromActiveCanvas();
 }
 

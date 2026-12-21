@@ -21,6 +21,7 @@ target_include_directories(qucsse_schematic
 target_link_libraries(qucsse_schematic
     PUBLIC
         qucsse::core
+        qucsse::plotting
         Qt6::Widgets
     PRIVATE
         qucsse_warnings

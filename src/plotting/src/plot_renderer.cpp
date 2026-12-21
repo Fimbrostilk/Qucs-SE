@@ -18,6 +18,8 @@ namespace qucsse::plotting {
 
 namespace {
 
+constexpr double kPi = 3.14159265358979323846;
+
 double safeLog10(double v) {
     return std::log10(std::max(v, 1e-30));
 }
@@ -234,6 +236,288 @@ void resolveRanges(const PlotFigureConfig &config,
     }
 }
 
+PlotRenderLayout renderPolarOrSmith(QPainter *painter,
+                                    const QRectF &targetRect,
+                                    const PlotFigureConfig &config,
+                                    const EvaluatedFigure &evaluated,
+                                    const PlotPaletteColors &colors) {
+    PlotRenderLayout layout;
+    const bool isSmith = (config.plotType == PlotType::Smith);
+    const qreal topMargin = 28.0;
+    const qreal pad = 26.0;
+    const QRectF area = targetRect.adjusted(12.0, topMargin, -12.0, -12.0);
+    layout.paneRects.push_back(area);
+    layout.yRanges.push_back({-1.0, 1.0});
+    layout.yLogs.push_back(false);
+
+    const qreal R = std::max<qreal>(30.0, std::min(area.width(), area.height()) * 0.5 - pad);
+    const QPointF center = area.center();
+
+    QFont tickFont = painter->font();
+    tickFont.setPointSizeF(8.0);
+    QFont labelFont = painter->font();
+    labelFont.setPointSizeF(9.5);
+    labelFont.setBold(true);
+
+    // Title
+    if (!config.title.isEmpty()) {
+        painter->setFont(labelFont);
+        painter->setPen(colors.text);
+        painter->drawText(QRectF(targetRect.left(), targetRect.top() + 4.0, targetRect.width(), 20.0),
+                          Qt::AlignCenter, config.title);
+    }
+
+    // Background disk
+    painter->setPen(QPen(colors.border, 1.4));
+    painter->setBrush(colors.plotBackground);
+    painter->drawEllipse(center, R, R);
+
+    // Clip interior grid to the disk
+    QPainterPath diskClip;
+    diskClip.addEllipse(center, R, R);
+
+    double polarMaxMag = 1.0;
+    if (!isSmith) {
+        double maxFound = 0.0;
+        if (!config.panes.isEmpty() && !evaluated.panes.isEmpty()) {
+            const auto &pCfg = config.panes.first();
+            const auto &pEval = evaluated.panes.first();
+            for (int t = 0; t < pCfg.traces.size() && t < pEval.traces.size(); ++t) {
+                if (!pCfg.traces.at(t).visible || !pEval.traces.at(t).valid) {
+                    continue;
+                }
+                const auto &tr = pEval.traces.at(t);
+                if (tr.isComplex) {
+                    for (const auto &c : tr.complexY) {
+                        maxFound = std::max(maxFound, std::abs(c));
+                    }
+                } else {
+                    for (double v : tr.y) {
+                        maxFound = std::max(maxFound, std::abs(v));
+                    }
+                }
+            }
+        }
+        if (maxFound > 1e-18) {
+            const double exp10 = std::pow(10.0, std::floor(std::log10(maxFound)));
+            const double frac = maxFound / exp10;
+            double nice = 1.0;
+            if (frac <= 1.0) {
+                nice = 1.0;
+            } else if (frac <= 2.0) {
+                nice = 2.0;
+            } else if (frac <= 5.0) {
+                nice = 5.0;
+            } else {
+                nice = 10.0;
+            }
+            polarMaxMag = nice * exp10;
+        }
+    }
+
+    painter->save();
+    painter->setClipPath(diskClip);
+
+    if (isSmith) {
+        // Constant resistance circles: center (r/(r+1), 0), radius 1/(r+1)
+        const double rValues[] = {0.2, 0.5, 1.0, 2.0, 5.0};
+        painter->setBrush(Qt::NoBrush);
+        for (double r : rValues) {
+            const qreal rad = R / (r + 1.0);
+            const qreal cx = center.x() + R * (r / (r + 1.0));
+            painter->setPen(QPen(r == 1.0 ? colors.border : colors.majorGrid,
+                                 r == 1.0 ? 1.1 : 0.9));
+            painter->drawEllipse(QPointF(cx, center.y()), rad, rad);
+        }
+
+        // Constant reactance arcs: center (1, 1/x), radius 1/|x|
+        const double xValues[] = {0.2, 0.5, 1.0, 2.0, 5.0};
+        for (double x : xValues) {
+            const qreal rad = R / x;
+            painter->setPen(QPen(x == 1.0 ? colors.border : colors.minorGrid,
+                                 x == 1.0 ? 1.0 : 0.9));
+            painter->drawEllipse(QPointF(center.x() + R, center.y() - rad), rad, rad);
+            painter->drawEllipse(QPointF(center.x() + R, center.y() + rad), rad, rad);
+        }
+
+        // Real axis
+        painter->setPen(QPen(colors.border, 1.0));
+        painter->drawLine(QPointF(center.x() - R, center.y()), QPointF(center.x() + R, center.y()));
+
+        // Resistance labels along real axis
+        painter->setFont(tickFont);
+        painter->setPen(colors.text);
+        for (double r : rValues) {
+            const qreal gx = center.x() + R * ((r - 1.0) / (r + 1.0));
+            painter->drawText(QRectF(gx - 14.0, center.y() + 2.0, 28.0, 14.0), Qt::AlignCenter,
+                              QString::number(r, 'g', 2));
+        }
+    } else {
+        // Polar concentric magnitude circles & 30-degree radial spokes
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(colors.majorGrid, 0.9, Qt::DotLine));
+        for (int k = 1; k <= 3; ++k) {
+            const qreal rr = R * (static_cast<qreal>(k) / 4.0);
+            painter->drawEllipse(center, rr, rr);
+        }
+        for (int deg = 0; deg < 360; deg += 30) {
+            const double rad = static_cast<double>(deg) * kPi / 180.0;
+            painter->drawLine(center, QPointF(center.x() + R * std::cos(rad),
+                                              center.y() - R * std::sin(rad)));
+        }
+        painter->setFont(tickFont);
+        painter->setPen(colors.text);
+        for (int k = 1; k <= 4; ++k) {
+            const qreal rr = R * (static_cast<qreal>(k) / 4.0);
+            const double val = polarMaxMag * (static_cast<double>(k) / 4.0);
+            painter->drawText(QRectF(center.x() + rr - 22.0, center.y() + 2.0, 44.0, 14.0),
+                              Qt::AlignCenter, SiFormatter::formatTick(val));
+        }
+    }
+
+    // Plot complex curves inside disk (Smith clipped, Polar clipped to Rmax)
+    if (!config.panes.isEmpty() && !evaluated.panes.isEmpty()) {
+        const auto &pCfg = config.panes.first();
+        const auto &pEval = evaluated.panes.first();
+        for (int t = 0; t < pCfg.traces.size() && t < pEval.traces.size(); ++t) {
+            const auto &trCfg = pCfg.traces.at(t);
+            const auto &trEval = pEval.traces.at(t);
+            if (!trCfg.visible || !trEval.valid) {
+                continue;
+            }
+
+            QPainterPath path;
+            bool penDown = false;
+            QPointF firstPt;
+            QPointF lastPt;
+            bool hasPts = false;
+
+            const qsizetype count =
+                trEval.isComplex ? trEval.complexY.size() : trEval.y.size();
+            for (qsizetype i = 0; i < count; ++i) {
+                std::complex<double> val =
+                    trEval.isComplex ? trEval.complexY.at(i)
+                                     : std::complex<double>(trEval.y.at(i), 0.0);
+                if (!std::isfinite(val.real()) || !std::isfinite(val.imag())) {
+                    penDown = false;
+                    continue;
+                }
+
+                if (isSmith && config.smithInputIsImpedance) {
+                    const std::complex<double> z0(std::max(1e-6, config.smithZ0), 0.0);
+                    val = (val - z0) / (val + z0);
+                }
+
+                const double scale = isSmith ? 1.0 : polarMaxMag;
+                const QPointF pt(center.x() + R * (val.real() / scale),
+                                 center.y() - R * (val.imag() / scale));
+                if (!penDown) {
+                    path.moveTo(pt);
+                    penDown = true;
+                } else {
+                    path.lineTo(pt);
+                }
+                if (!hasPts) {
+                    firstPt = pt;
+                    hasPts = true;
+                }
+                lastPt = pt;
+            }
+
+            painter->setPen(QPen(trCfg.color, trCfg.lineWidth, toQtPenStyle(trCfg.lineStyle),
+                                 Qt::RoundCap, Qt::RoundJoin));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(path);
+
+            if (hasPts) {
+                painter->setBrush(colors.plotBackground);
+                painter->drawEllipse(firstPt, 3.5, 3.5);
+                painter->setBrush(trCfg.color);
+                painter->drawEllipse(lastPt, 3.5, 3.5);
+            }
+        }
+    }
+    painter->restore();
+
+    // Outer rim labels (outside clip)
+    painter->setFont(tickFont);
+    painter->setPen(colors.text);
+    if (isSmith) {
+        const double xLabels[] = {0.5, 1.0, 2.0};
+        for (double x : xLabels) {
+            // Point on unit circle where constant-x arc intersects |Gamma|=1:
+            // Gamma = (j*x - 1)/(j*x + 1) = (x^2 - 1)/(x^2 + 1) + j * 2x/(x^2 + 1)
+            const double re = (x * x - 1.0) / (x * x + 1.0);
+            const double im = (2.0 * x) / (x * x + 1.0);
+            const qreal rOut = R + 14.0;
+            painter->drawText(
+                QRectF(center.x() + rOut * re - 18.0, center.y() - rOut * im - 7.0, 36.0, 14.0),
+                Qt::AlignCenter, QStringLiteral("+j%1").arg(x, 0, 'g', 2));
+            painter->drawText(
+                QRectF(center.x() + rOut * re - 18.0, center.y() + rOut * im - 7.0, 36.0, 14.0),
+                Qt::AlignCenter, QStringLiteral("-j%1").arg(x, 0, 'g', 2));
+        }
+        painter->drawText(QRectF(center.x() - R - 24.0, center.y() - 7.0, 20.0, 14.0),
+                          Qt::AlignCenter, QStringLiteral("0"));
+        painter->drawText(QRectF(center.x() + R + 4.0, center.y() - 7.0, 20.0, 14.0),
+                          Qt::AlignCenter, QStringLiteral("∞"));
+    } else {
+        for (int deg = 0; deg < 360; deg += 30) {
+            const double rad = static_cast<double>(deg) * kPi / 180.0;
+            const qreal rOut = R + 14.0;
+            const qreal lx = center.x() + rOut * std::cos(rad);
+            const qreal ly = center.y() - rOut * std::sin(rad);
+            painter->drawText(QRectF(lx - 18.0, ly - 7.0, 36.0, 14.0), Qt::AlignCenter,
+                              QStringLiteral("%1°").arg(deg));
+        }
+    }
+
+    // Outer border re-stroke for crispness
+    painter->setPen(QPen(colors.border, 1.4));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawEllipse(center, R, R);
+
+    // Legend box
+    if (!config.panes.isEmpty() && config.panes.first().showLegend) {
+        QList<const TraceConfig *> visibleTraces;
+        for (const auto &tr : config.panes.first().traces) {
+            if (tr.visible) {
+                visibleTraces.push_back(&tr);
+            }
+        }
+        if (!visibleTraces.isEmpty()) {
+            const QFontMetricsF fm(tickFont);
+            qreal maxW = 0.0;
+            for (const auto *tr : visibleTraces) {
+                maxW = std::max(maxW, fm.horizontalAdvance(tr->displayLabel()));
+            }
+            const qreal rowH = fm.height() + 2.0;
+            const qreal legW = 24.0 + maxW + 14.0;
+            const qreal legH = visibleTraces.size() * rowH + 8.0;
+            const QRectF legRect(area.right() - legW - 4.0, area.top() + 4.0, legW, legH);
+
+            painter->setPen(QPen(colors.border, 0.8));
+            painter->setBrush(colors.legendBg);
+            painter->drawRoundedRect(legRect, 3.0, 3.0);
+
+            qreal ly = legRect.top() + 4.0;
+            for (const auto *tr : visibleTraces) {
+                const qreal midY = ly + rowH / 2.0;
+                painter->setPen(QPen(tr->color, std::max(2.0, tr->lineWidth),
+                                     toQtPenStyle(tr->lineStyle)));
+                painter->drawLine(QPointF(legRect.left() + 6.0, midY),
+                                  QPointF(legRect.left() + 22.0, midY));
+                painter->setPen(colors.text);
+                painter->drawText(QRectF(legRect.left() + 27.0, ly, maxW + 6.0, rowH),
+                                  Qt::AlignLeft | Qt::AlignVCenter, tr->displayLabel());
+                ly += rowH;
+            }
+        }
+    }
+
+    return layout;
+}
+
 } // namespace
 
 double PlotRenderLayout::dataToScreenX(double x, const QRectF &paneRect) const {
@@ -313,6 +597,12 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         painter->setPen(colors.text);
         painter->drawText(targetRect, Qt::AlignCenter,
                           QObject::tr("Run NGSpice (F5) or add traces to display waveforms."));
+        painter->restore();
+        return layout;
+    }
+
+    if (config.plotType == PlotType::Polar || config.plotType == PlotType::Smith) {
+        layout = renderPolarOrSmith(painter, targetRect, config, evaluated, colors);
         painter->restore();
         return layout;
     }

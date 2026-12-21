@@ -22,6 +22,7 @@ flowchart TD
     app --> simulation
     app --> core
 
+    schematic --> plotting
     schematic --> core
     schematic --> qtwidgets
 

@@ -78,6 +78,40 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::openComponentPropertiesDialog);
     connect(m_canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
             &MainWindow::openLabelRenameDialog);
+    connect(m_canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
+            [this](const QString &plotId) {
+                if (const auto *ep = m_canvas->document().findEmbeddedPlot(plotId)) {
+                    m_plotWorkspace->openOrFocusFigure(ep->figureJson);
+                    m_plotDock->show();
+                    m_plotDock->raise();
+                }
+            });
+    connect(m_canvas, &schematic::SchematicCanvas::netProbed, this, [this](const QString &netName) {
+        if (m_plotWorkspace->probeNet(netName)) {
+            m_plotDock->show();
+            m_plotDock->raise();
+            statusBar()->showMessage(tr("Probed v(%1)").arg(netName), 2500);
+        } else {
+            statusBar()->showMessage(
+                tr("Run NGSpice (F5) first to probe v(%1)").arg(netName), 3500);
+        }
+    });
+    connect(m_canvas, &schematic::SchematicCanvas::componentCurrentProbed, this,
+            [this](const QString &designator) {
+                if (m_plotWorkspace->probeCurrent(designator)) {
+                    m_plotDock->show();
+                    m_plotDock->raise();
+                    statusBar()->showMessage(tr("Probed i(%1)").arg(designator), 2500);
+                } else {
+                    statusBar()->showMessage(
+                        tr("No current vector i(%1) in active simulation").arg(designator), 3000);
+                }
+            });
+    connect(m_plotWorkspace, &plotting::PlotWorkspace::embedFigureRequested, this,
+            [this](const QJsonObject &figureJson) {
+                m_canvas->addEmbeddedPlot(figureJson);
+                statusBar()->showMessage(tr("Embedded plot placed on schematic."), 3000);
+            });
 
     // Palette signals
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, m_canvas,
@@ -137,6 +171,7 @@ MainWindow::MainWindow(QWidget *parent)
                 m_simulationPanel->showResult(result);
                 if (result.success && !result.dataset.isEmpty()) {
                     m_plotWorkspace->setDataset(result.dataset);
+                    m_canvas->setSimulationDataset(result.dataset);
                     m_plotDock->show();
                     m_plotDock->raise();
                 }
@@ -321,6 +356,9 @@ void MainWindow::setupMenusAndToolbars() {
     auto *labelAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("tag")),
                                         tr("Place Net &Label (L)"), m_canvas,
                                         &schematic::SchematicCanvas::startPlaceLabel);
+    auto *probeAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("crosshairs")),
+                                        tr("&Probe Net / Current (P)"), m_canvas,
+                                        &schematic::SchematicCanvas::startProbeMode);
     schMenu->addSeparator();
     schMenu->addAction(tr("Load Starter RC Low-Pass Filter"), this,
                        &MainWindow::loadStarterRcFilter);
@@ -388,6 +426,7 @@ void MainWindow::setupMenusAndToolbars() {
     mainToolbar->addAction(selectAct);
     mainToolbar->addAction(wireAct);
     mainToolbar->addAction(labelAct);
+    mainToolbar->addAction(probeAct);
     mainToolbar->addAction(moveTextAct);
     mainToolbar->addAction(rotateAct);
     mainToolbar->addAction(mirrorAct);
@@ -452,7 +491,11 @@ void MainWindow::openSchematicPath(const QString &filePath) {
         return;
     }
     m_liveSyncCheck->setChecked(true);
+    const QList<QJsonObject> savedPlots = doc->workspacePlots();
     m_canvas->setDocument(std::move(*doc));
+    if (!savedPlots.isEmpty()) {
+        m_plotWorkspace->restoreWorkspaceFigures(savedPlots);
+    }
     statusBar()->showMessage(tr("Loaded schematic %1").arg(filePath), 3000);
 }
 
@@ -462,6 +505,7 @@ void MainWindow::saveSchematicFile() {
         saveSchematicFileAs();
         return;
     }
+    m_canvas->mutableDocument().setWorkspacePlots(m_plotWorkspace->exportWorkspaceFigures());
     QString err;
     if (core::SchematicSerializer::saveToFile(m_canvas->document(), path, &err)) {
         statusBar()->showMessage(tr("Saved schematic to %1").arg(path), 3000);
@@ -482,6 +526,7 @@ void MainWindow::saveSchematicFileAs() {
     if (!filePath.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
         filePath += QStringLiteral(".qse.json");
     }
+    m_canvas->mutableDocument().setWorkspacePlots(m_plotWorkspace->exportWorkspaceFigures());
     QString err;
     if (core::SchematicSerializer::saveToFile(m_canvas->document(), filePath, &err)) {
         m_canvas->mutableDocument().setFilePath(filePath);
