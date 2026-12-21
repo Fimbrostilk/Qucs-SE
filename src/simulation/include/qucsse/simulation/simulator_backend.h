@@ -8,6 +8,7 @@ struct SimulatorInfo {
     QString id;
     QString displayName;
     QString executablePath;
+    QString version;
     bool available = false;
 };
 

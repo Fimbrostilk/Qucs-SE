@@ -67,6 +67,7 @@ private:
     void loadPreferences();
     void savePreferences();
     void applyStartupDocks();
+    void applyStatusBarVisibility();
     void updateWindowTitle();
 
     core::SymbolLibrary m_symbolLibrary;
@@ -93,6 +94,9 @@ private:
     QAction *m_stopSimAction = nullptr;
 
     QLabel *m_modeLabel = nullptr;
+    QLabel *m_ngspiceVersionLabel = nullptr;
+    QLabel *m_coordsLabel = nullptr;
+    QLabel *m_zoomLabel = nullptr;
 
     bool m_showPaletteOnStart = true;
     bool m_showFilesOnStart = true;
@@ -101,6 +105,10 @@ private:
     bool m_showSimOutputOnStart = true;
     bool m_showPlotOnStart = false;
     bool m_autoShowSimOutputOnRun = true;
+
+    bool m_statusShowZoom = true;
+    bool m_statusShowCoords = true;
+    bool m_statusShowNgspiceVersion = true;
 };
 
 } // namespace qucsse::app

@@ -8,6 +8,7 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QSpinBox>
@@ -87,6 +88,21 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
 
     rootLayout->addWidget(startupGroup);
 
+    // Status Bar group
+    auto *statusGroup = new QGroupBox(tr("Status Bar"), this);
+    auto *statusRow = new QHBoxLayout(statusGroup);
+    m_statusShowNgspiceCheck = new QCheckBox(tr("NGSpice Version"), this);
+    m_statusShowNgspiceCheck->setChecked(current.statusShowNgspiceVersion);
+    m_statusShowCoordsCheck = new QCheckBox(tr("Coordinates (X, Y)"), this);
+    m_statusShowCoordsCheck->setChecked(current.statusShowCoords);
+    m_statusShowZoomCheck = new QCheckBox(tr("Zoom (%)"), this);
+    m_statusShowZoomCheck->setChecked(current.statusShowZoom);
+    statusRow->addWidget(m_statusShowNgspiceCheck);
+    statusRow->addWidget(m_statusShowCoordsCheck);
+    statusRow->addWidget(m_statusShowZoomCheck);
+    statusRow->addStretch(1);
+    rootLayout->addWidget(statusGroup);
+
     // Text Editor / Kate group
     auto *editorGroup = new QGroupBox(tr("Text Editor (%1)")
                                           .arg(textEditor ? textEditor->backendName()
@@ -140,6 +156,9 @@ AppPreferences PreferencesDialog::preferences() const {
     prefs.showSimOutputOnStart = m_showSimOutputCheck->isChecked();
     prefs.showPlotOnStart = m_showPlotCheck->isChecked();
     prefs.autoShowSimOutputOnRun = m_autoShowSimCheck->isChecked();
+    prefs.statusShowZoom = m_statusShowZoomCheck->isChecked();
+    prefs.statusShowCoords = m_statusShowCoordsCheck->isChecked();
+    prefs.statusShowNgspiceVersion = m_statusShowNgspiceCheck->isChecked();
     return prefs;
 }
 

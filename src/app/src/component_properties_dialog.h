@@ -20,6 +20,7 @@ class ComponentPropertiesDialog : public QDialog {
 public:
     ComponentPropertiesDialog(const core::ComponentInstance &instance,
                               const core::SymbolDefinition *symbol,
+                              bool showScrollBars = true,
                               QWidget *parent = nullptr);
 
     core::ComponentInstance resultInstance() const;

@@ -114,9 +114,11 @@ private slots:
 
     void endToEndNgspiceStarterRcFilter() {
         qucsse::simulation::NgspiceRunner runner;
-        if (!runner.detectBackend().available) {
+        const auto info = runner.detectBackend();
+        if (!info.available) {
             QSKIP("ngspice binary not available in this environment");
         }
+        QVERIFY(!info.version.isEmpty());
 
         qucsse::core::SymbolLibrary lib;
         QVERIFY(lib.loadDefaultSearchPaths() >= 7);

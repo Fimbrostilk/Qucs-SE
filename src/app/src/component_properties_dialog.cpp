@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -12,6 +13,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -19,32 +21,56 @@ namespace qucsse::app {
 
 ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstance &instance,
                                                      const core::SymbolDefinition *symbol,
+                                                     bool showScrollBars,
                                                      QWidget *parent)
     : QDialog(parent), m_original(instance), m_symbol(symbol) {
     const QString symName = symbol ? symbol->name : instance.symbolId;
     setWindowTitle(tr("Component Properties — %1 (%2)").arg(instance.designator, symName));
-    setMinimumWidth(500);
+    setMinimumWidth(460);
+    resize(520, 560);
 
-    auto *rootLayout = new QVBoxLayout(this);
+    const Qt::ScrollBarPolicy sbPolicy =
+        showScrollBars ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+
+    auto *outerLayout = new QVBoxLayout(this);
+    outerLayout->setContentsMargins(8, 8, 8, 8);
+    outerLayout->setSpacing(8);
+
+    auto *scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setVerticalScrollBarPolicy(sbPolicy);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    auto *contentWidget = new QWidget(scrollArea);
+    auto *rootLayout = new QVBoxLayout(contentWidget);
+    rootLayout->setContentsMargins(2, 2, 2, 2);
     rootLayout->setSpacing(10);
 
     // Header & General properties
-    auto *generalGroup = new QGroupBox(tr("General"), this);
+    auto *generalGroup = new QGroupBox(tr("General"), contentWidget);
     auto *genForm = new QFormLayout(generalGroup);
 
-    auto *symInfoLabel = new QLabel(
-        symbol ? tr("%1  [%2 | CircuiTikZ: %3]")
-                     .arg(symbol->name, symbol->id, symbol->circuitikz.element)
-               : instance.symbolId,
-        this);
-    symInfoLabel->setWordWrap(true);
-    genForm->addRow(tr("Symbol:"), symInfoLabel);
+    auto *symNameLabel = new QLabel(symName, generalGroup);
+    QFont boldFont = symNameLabel->font();
+    boldFont.setBold(true);
+    symNameLabel->setFont(boldFont);
+    symNameLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    genForm->addRow(tr("Symbol:"), symNameLabel);
 
-    m_designatorEdit = new QLineEdit(instance.designator, this);
+    const QString metaText = symbol && !symbol->circuitikz.element.isEmpty()
+                                 ? tr("%1  •  CircuiTikZ: %2")
+                                       .arg(symbol->id, symbol->circuitikz.element)
+                                 : instance.symbolId;
+    auto *symMetaLabel = new QLabel(metaText, generalGroup);
+    symMetaLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    genForm->addRow(tr("Reference ID:"), symMetaLabel);
+
+    m_designatorEdit = new QLineEdit(instance.designator, generalGroup);
     genForm->addRow(tr("Designator:"), m_designatorEdit);
 
     auto *orientRow = new QHBoxLayout();
-    m_rotationCombo = new QComboBox(this);
+    m_rotationCombo = new QComboBox(generalGroup);
     m_rotationCombo->addItem(QStringLiteral("0°"), 0);
     m_rotationCombo->addItem(QStringLiteral("90°"), 90);
     m_rotationCombo->addItem(QStringLiteral("180°"), 180);
@@ -54,10 +80,10 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
         m_rotationCombo->setCurrentIndex(rotIdx);
     }
 
-    m_mirrorCheck = new QCheckBox(tr("Mirror X"), this);
+    m_mirrorCheck = new QCheckBox(tr("Mirror X"), generalGroup);
     m_mirrorCheck->setChecked(instance.mirrorX);
 
-    auto *resetLabelBtn = new QPushButton(tr("Reset Label Pos"), this);
+    auto *resetLabelBtn = new QPushButton(tr("Reset Label Pos"), generalGroup);
     resetLabelBtn->setEnabled(!instance.textOffset.isNull());
     connect(resetLabelBtn, &QPushButton::clicked, this, [this, resetLabelBtn]() {
         resetLabelOffset();
@@ -73,15 +99,15 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     rootLayout->addWidget(generalGroup);
 
     // Schematic Display & Reference Note
-    auto *displayGroup = new QGroupBox(tr("Display && Reference Note"), this);
+    auto *displayGroup = new QGroupBox(tr("Display && Reference Note"), contentWidget);
     auto *dispLayout = new QVBoxLayout(displayGroup);
 
     auto *visRow = new QHBoxLayout();
-    m_showDesignatorCheck = new QCheckBox(tr("Show Name (Designator)"), this);
+    m_showDesignatorCheck = new QCheckBox(tr("Show Name (Designator)"), displayGroup);
     m_showDesignatorCheck->setChecked(instance.showDesignator);
-    m_showValueCheck = new QCheckBox(tr("Show Value"), this);
+    m_showValueCheck = new QCheckBox(tr("Show Value"), displayGroup);
     m_showValueCheck->setChecked(instance.showValue);
-    m_showAnnotationCheck = new QCheckBox(tr("Show Reference Note"), this);
+    m_showAnnotationCheck = new QCheckBox(tr("Show Reference Note"), displayGroup);
     m_showAnnotationCheck->setChecked(instance.showAnnotation);
     visRow->addWidget(m_showDesignatorCheck);
     visRow->addWidget(m_showValueCheck);
@@ -89,17 +115,19 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     dispLayout->addLayout(visRow);
 
     auto *noteForm = new QFormLayout();
-    m_annotationEdit = new QPlainTextEdit(this);
+    m_annotationEdit = new QPlainTextEdit(displayGroup);
     m_annotationEdit->setPlaceholderText(
         tr("Optional reference note shown on schematic (e.g. 5 Vpp 1 kHz pulse, AC 1 V)"));
     m_annotationEdit->setPlainText(instance.annotation);
     m_annotationEdit->setMaximumHeight(64);
+    m_annotationEdit->setVerticalScrollBarPolicy(sbPolicy);
+    m_annotationEdit->setHorizontalScrollBarPolicy(sbPolicy);
     noteForm->addRow(tr("Reference Note:"), m_annotationEdit);
 
     const bool isSource = symbol && (symbol->spice.prefix == QStringLiteral("V") ||
                                      symbol->spice.prefix == QStringLiteral("I"));
     if (isSource) {
-        m_waveformBadgeCombo = new QComboBox(this);
+        m_waveformBadgeCombo = new QComboBox(displayGroup);
         m_waveformBadgeCombo->addItem(tr("Auto-detect from SPICE value"), QStringLiteral("auto"));
         m_waveformBadgeCombo->addItem(tr("None"), QStringLiteral("none"));
         m_waveformBadgeCombo->addItem(tr("DC (=)"), QStringLiteral("dc"));
@@ -118,16 +146,18 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     rootLayout->addWidget(displayGroup);
 
     // Parameters table (Qucs-S style)
-    auto *paramsGroup = new QGroupBox(tr("SPICE Parameters"), this);
+    auto *paramsGroup = new QGroupBox(tr("SPICE Parameters"), contentWidget);
     auto *paramsLayout = new QVBoxLayout(paramsGroup);
 
-    m_paramsTable = new QTableWidget(0, 2, this);
+    m_paramsTable = new QTableWidget(0, 2, paramsGroup);
     m_paramsTable->setHorizontalHeaderLabels({tr("Parameter"), tr("Value")});
     m_paramsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_paramsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_paramsTable->verticalHeader()->setVisible(false);
     m_paramsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_paramsTable->setMinimumHeight(120);
+    m_paramsTable->setVerticalScrollBarPolicy(sbPolicy);
+    m_paramsTable->setHorizontalScrollBarPolicy(sbPolicy);
 
     QMap<QString, QString> mergedParams = instance.parameters;
     if (symbol) {
@@ -158,8 +188,8 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     paramsLayout->addWidget(m_paramsTable);
 
     auto *paramBtnRow = new QHBoxLayout();
-    auto *addBtn = new QPushButton(tr("Add Parameter"), this);
-    auto *removeBtn = new QPushButton(tr("Remove Selected"), this);
+    auto *addBtn = new QPushButton(tr("Add Parameter"), paramsGroup);
+    auto *removeBtn = new QPushButton(tr("Remove Selected"), paramsGroup);
     connect(addBtn, &QPushButton::clicked, this, &ComponentPropertiesDialog::addParameterRow);
     connect(removeBtn, &QPushButton::clicked, this,
             &ComponentPropertiesDialog::removeSelectedParameterRow);
@@ -172,17 +202,22 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
 
     if (symbol && !symbol->spice.lineTemplate.isEmpty()) {
         m_spiceTemplateLabel =
-            new QLabel(tr("SPICE Template: %1").arg(symbol->spice.lineTemplate), this);
+            new QLabel(tr("SPICE Template: %1").arg(symbol->spice.lineTemplate), contentWidget);
         m_spiceTemplateLabel->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        m_spiceTemplateLabel->setWordWrap(true);
+        m_spiceTemplateLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
         rootLayout->addWidget(m_spiceTemplateLabel);
     }
+
+    rootLayout->addStretch(1);
+
+    scrollArea->setWidget(contentWidget);
+    outerLayout->addWidget(scrollArea, 1);
 
     auto *buttons =
         new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    rootLayout->addWidget(buttons);
+    outerLayout->addWidget(buttons);
 
     if (m_paramsTable->rowCount() > 0) {
         m_paramsTable->setCurrentCell(0, 1);

@@ -52,6 +52,16 @@ MainWindow::MainWindow(QWidget *parent)
     setupStatusBar();
 
     // Canvas signals
+    connect(m_canvas, &schematic::SchematicCanvas::cursorPositionChanged, this,
+            [this](const QPointF &pos) {
+                m_coordsLabel->setText(
+                    tr("X: %1  Y: %2").arg(pos.x(), 0, 'f', 0).arg(pos.y(), 0, 'f', 0));
+            });
+
+    connect(m_canvas, &schematic::SchematicCanvas::zoomChanged, this, [this](double factor) {
+        m_zoomLabel->setText(tr("%1%").arg(qRound(factor * 100.0)));
+    });
+
     connect(m_canvas, &schematic::SchematicCanvas::editorModeChanged, this,
             [this](schematic::EditorMode, const QString &hint) { m_modeLabel->setText(hint); });
 
@@ -133,6 +143,7 @@ MainWindow::MainWindow(QWidget *parent)
     loadPreferences();
     loadStarterRcFilter();
     applyStartupDocks();
+    applyStatusBarVisibility();
     m_canvas->setSelectMode();
 }
 
@@ -388,6 +399,22 @@ void MainWindow::setupMenusAndToolbars() {
 void MainWindow::setupStatusBar() {
     m_modeLabel = new QLabel(tr("Mode: Select"), this);
     statusBar()->addWidget(m_modeLabel);
+
+    const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
+    const QString ngText = ngspice.available
+                               ? (ngspice.version.isEmpty() ? ngspice.displayName : ngspice.version)
+                               : tr("NGSpice: not found");
+    m_ngspiceVersionLabel = new QLabel(ngText, this);
+    m_coordsLabel = new QLabel(tr("X: 0  Y: 0"), this);
+    m_zoomLabel = new QLabel(tr("100%"), this);
+
+    m_ngspiceVersionLabel->setContentsMargins(8, 0, 8, 0);
+    m_coordsLabel->setContentsMargins(8, 0, 8, 0);
+    m_zoomLabel->setContentsMargins(8, 0, 4, 0);
+
+    statusBar()->addPermanentWidget(m_ngspiceVersionLabel);
+    statusBar()->addPermanentWidget(m_coordsLabel);
+    statusBar()->addPermanentWidget(m_zoomLabel);
 }
 
 void MainWindow::updateWindowTitle() {
@@ -582,6 +609,9 @@ void MainWindow::openPreferences() {
     current.showSimOutputOnStart = m_showSimOutputOnStart;
     current.showPlotOnStart = m_showPlotOnStart;
     current.autoShowSimOutputOnRun = m_autoShowSimOutputOnRun;
+    current.statusShowZoom = m_statusShowZoom;
+    current.statusShowCoords = m_statusShowCoords;
+    current.statusShowNgspiceVersion = m_statusShowNgspiceVersion;
 
     PreferencesDialog dialog(current, m_textEditor, this);
     if (dialog.exec() != QDialog::Accepted) {
@@ -601,9 +631,13 @@ void MainWindow::openPreferences() {
     m_showSimOutputOnStart = updated.showSimOutputOnStart;
     m_showPlotOnStart = updated.showPlotOnStart;
     m_autoShowSimOutputOnRun = updated.autoShowSimOutputOnRun;
+    m_statusShowZoom = updated.statusShowZoom;
+    m_statusShowCoords = updated.statusShowCoords;
+    m_statusShowNgspiceVersion = updated.statusShowNgspiceVersion;
 
     savePreferences();
     applyStartupDocks();
+    applyStatusBarVisibility();
 
     statusBar()->showMessage(tr("Preferences updated."), 3000);
 }
@@ -614,7 +648,7 @@ void MainWindow::openComponentPropertiesDialog(const QString &compId) {
         return;
     }
     const auto *sym = m_symbolLibrary.find(comp->symbolId);
-    ComponentPropertiesDialog dialog(*comp, sym, this);
+    ComponentPropertiesDialog dialog(*comp, sym, m_canvas->scrollBarsVisible(), this);
     if (dialog.exec() == QDialog::Accepted) {
         m_canvas->updateComponentInstance(dialog.resultInstance());
     }
@@ -659,6 +693,11 @@ void MainWindow::loadPreferences() {
     m_showPlotOnStart = settings.value(QStringLiteral("startup/showPlot"), false).toBool();
     m_autoShowSimOutputOnRun =
         settings.value(QStringLiteral("simulation/autoShowOutput"), true).toBool();
+
+    m_statusShowZoom = settings.value(QStringLiteral("statusbar/showZoom"), true).toBool();
+    m_statusShowCoords = settings.value(QStringLiteral("statusbar/showCoords"), true).toBool();
+    m_statusShowNgspiceVersion =
+        settings.value(QStringLiteral("statusbar/showNgspiceVersion"), true).toBool();
 }
 
 void MainWindow::savePreferences() {
@@ -676,6 +715,16 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("startup/showSimOutput"), m_showSimOutputOnStart);
     settings.setValue(QStringLiteral("startup/showPlot"), m_showPlotOnStart);
     settings.setValue(QStringLiteral("simulation/autoShowOutput"), m_autoShowSimOutputOnRun);
+
+    settings.setValue(QStringLiteral("statusbar/showZoom"), m_statusShowZoom);
+    settings.setValue(QStringLiteral("statusbar/showCoords"), m_statusShowCoords);
+    settings.setValue(QStringLiteral("statusbar/showNgspiceVersion"), m_statusShowNgspiceVersion);
+}
+
+void MainWindow::applyStatusBarVisibility() {
+    m_ngspiceVersionLabel->setVisible(m_statusShowNgspiceVersion);
+    m_coordsLabel->setVisible(m_statusShowCoords);
+    m_zoomLabel->setVisible(m_statusShowZoom);
 }
 
 void MainWindow::applyStartupDocks() {

@@ -27,6 +27,10 @@ struct AppPreferences {
     bool showSimOutputOnStart = true;
     bool showPlotOnStart = false;
     bool autoShowSimOutputOnRun = true;
+
+    bool statusShowZoom = true;
+    bool statusShowCoords = true;
+    bool statusShowNgspiceVersion = true;
 };
 
 class PreferencesDialog : public QDialog {
@@ -52,6 +56,10 @@ private:
     QCheckBox *m_showSimOutputCheck = nullptr;
     QCheckBox *m_showPlotCheck = nullptr;
     QCheckBox *m_autoShowSimCheck = nullptr;
+
+    QCheckBox *m_statusShowZoomCheck = nullptr;
+    QCheckBox *m_statusShowCoordsCheck = nullptr;
+    QCheckBox *m_statusShowNgspiceCheck = nullptr;
 };
 
 } // namespace qucsse::app
