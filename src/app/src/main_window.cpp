@@ -5,6 +5,7 @@
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "simulation_panel_widget.h"
+#include "tool_dock_widget.h"
 
 #include "qucsse/core/netlist_generator.h"
 #include "qucsse/core/schematic_serializer.h"
@@ -16,9 +17,9 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDir>
-#include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -32,6 +33,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
 
@@ -82,14 +84,12 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QString &plotId) {
                 if (const auto *ep = m_canvas->document().findEmbeddedPlot(plotId)) {
                     m_plotWorkspace->openOrFocusFigure(ep->figureJson);
-                    m_plotDock->show();
-                    m_plotDock->raise();
+                    m_plotDock->showPanel();
                 }
             });
     connect(m_canvas, &schematic::SchematicCanvas::netProbed, this, [this](const QString &netName) {
         if (m_plotWorkspace->probeNet(netName)) {
-            m_plotDock->show();
-            m_plotDock->raise();
+            m_plotDock->showPanel();
             statusBar()->showMessage(tr("Probed v(%1)").arg(netName), 2500);
         } else {
             statusBar()->showMessage(
@@ -99,8 +99,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_canvas, &schematic::SchematicCanvas::componentCurrentProbed, this,
             [this](const QString &designator) {
                 if (m_plotWorkspace->probeCurrent(designator)) {
-                    m_plotDock->show();
-                    m_plotDock->raise();
+                    m_plotDock->showPanel();
                     statusBar()->showMessage(tr("Probed i(%1)").arg(designator), 2500);
                 } else {
                     statusBar()->showMessage(
@@ -140,8 +139,7 @@ MainWindow::MainWindow(QWidget *parent)
                 }
                 if (m_textEditor->openFile(filePath)) {
                     m_liveSyncCheck->setChecked(false);
-                    m_editorDock->show();
-                    m_editorDock->raise();
+                    m_editorDock->showPanel();
                     statusBar()->showMessage(
                         tr("Opened %1 in editor (Live Netlist Sync paused)").arg(filePath), 4000);
                 } else {
@@ -155,8 +153,7 @@ MainWindow::MainWindow(QWidget *parent)
         m_stopSimAction->setEnabled(true);
         m_simulationPanel->resetForNewRun();
         if (m_autoShowSimOutputOnRun) {
-            m_simDock->show();
-            m_simDock->raise();
+            m_simDock->showPanel();
         }
         statusBar()->showMessage(tr("Running NGSpice simulation..."));
     });
@@ -172,8 +169,7 @@ MainWindow::MainWindow(QWidget *parent)
                 if (result.success && !result.dataset.isEmpty()) {
                     m_plotWorkspace->setDataset(result.dataset);
                     m_canvas->setSimulationDataset(result.dataset);
-                    m_plotDock->show();
-                    m_plotDock->raise();
+                    m_plotDock->showPanel();
                 }
                 statusBar()->showMessage(
                     result.success ? tr("NGSpice simulation finished.")
@@ -188,27 +184,38 @@ MainWindow::MainWindow(QWidget *parent)
     m_canvas->setSelectMode();
 }
 
+void MainWindow::closeEvent(QCloseEvent *event) {
+    for (ToolDockWidget *dock :
+         {m_filesDock, m_paletteDock, m_editorDock, m_inspectorDock, m_simDock, m_plotDock}) {
+        if (dock) {
+            dock->closePoppedOutWindow();
+        }
+    }
+    QMainWindow::closeEvent(event);
+}
+
 void MainWindow::setupDocks() {
+    // Note: Per Qt documentation, never call setMinimumWidth/Height directly on QDockWidget
+    // wrappers, as that breaks Wayland resize/maximize negotiation. Use resizeDocks() instead.
+
     // Left: Project Files + Component Palette (tabbed)
-    m_filesDock = new QDockWidget(tr("Project Files"), this);
+    m_filesDock = new ToolDockWidget(tr("Project Files"), this);
     m_filesDock->setObjectName(QStringLiteral("ProjectFilesDock"));
     m_fileBrowser = integrations::createFileBrowserHost(m_filesDock, this);
-    m_filesDock->setWidget(m_fileBrowser->widget());
-    m_filesDock->setMinimumWidth(240);
+    m_filesDock->setPanelWidget(m_fileBrowser->widget());
     addDockWidget(Qt::LeftDockWidgetArea, m_filesDock);
 
-    m_paletteDock = new QDockWidget(tr("Components (CircuiTikZ)"), this);
+    m_paletteDock = new ToolDockWidget(tr("Components (CircuiTikZ)"), this);
     m_paletteDock->setObjectName(QStringLiteral("ComponentPaletteDock"));
     m_paletteWidget = new ComponentPaletteWidget(m_paletteDock);
     m_paletteWidget->setSymbolLibrary(&m_symbolLibrary);
-    m_paletteDock->setWidget(m_paletteWidget);
-    m_paletteDock->setMinimumWidth(240);
+    m_paletteDock->setPanelWidget(m_paletteWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_paletteDock);
     tabifyDockWidget(m_filesDock, m_paletteDock);
     m_paletteDock->raise();
 
     // Right top: Embedded Kate / Text Editor with Live Sync header
-    m_editorDock = new QDockWidget(tr("SPICE Netlist & Editor"), this);
+    m_editorDock = new ToolDockWidget(tr("SPICE Netlist & Editor"), this);
     m_editorDock->setObjectName(QStringLiteral("TextEditorDock"));
     auto *editorContainer = new QWidget(m_editorDock);
     auto *editorLayout = new QVBoxLayout(editorContainer);
@@ -238,33 +245,46 @@ void MainWindow::setupDocks() {
 
     m_textEditor = integrations::createTextEditorHost(editorContainer, this);
     editorLayout->addWidget(m_textEditor->widget(), 1);
-    m_editorDock->setWidget(editorContainer);
-    m_editorDock->setMinimumWidth(360);
+    m_editorDock->setPanelWidget(editorContainer);
     addDockWidget(Qt::RightDockWidgetArea, m_editorDock);
 
     // Right bottom: Property & Directive Inspector
-    m_inspectorDock = new QDockWidget(tr("Properties & Directives"), this);
+    m_inspectorDock = new ToolDockWidget(tr("Properties & Directives"), this);
     m_inspectorDock->setObjectName(QStringLiteral("PropertyInspectorDock"));
     m_inspectorWidget = new PropertyInspectorWidget(m_inspectorDock);
-    m_inspectorDock->setWidget(m_inspectorWidget);
+    m_inspectorDock->setPanelWidget(m_inspectorWidget);
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
     splitDockWidget(m_editorDock, m_inspectorDock, Qt::Vertical);
 
     // Bottom: Simulation Log & Parsed Vectors + Plot Workspace
-    m_simDock = new QDockWidget(tr("Simulation Output (NGSpice)"), this);
+    m_simDock = new ToolDockWidget(tr("Simulation Output (NGSpice)"), this);
     m_simDock->setObjectName(QStringLiteral("SimulationOutputDock"));
     m_simulationPanel = new SimulationPanelWidget(m_simDock);
-    m_simDock->setWidget(m_simulationPanel);
-    m_simDock->setMinimumHeight(170);
+    m_simDock->setPanelWidget(m_simulationPanel);
     addDockWidget(Qt::BottomDockWidgetArea, m_simDock);
 
-    m_plotDock = new QDockWidget(tr("Plot Workspace"), this);
+    m_plotDock = new ToolDockWidget(tr("Plot Workspace"), this);
     m_plotDock->setObjectName(QStringLiteral("PlotWorkspaceDock"));
     m_plotWorkspace = new plotting::PlotWorkspace(m_plotDock);
-    m_plotDock->setWidget(m_plotWorkspace);
+    m_plotDock->setPanelWidget(m_plotWorkspace);
     addDockWidget(Qt::BottomDockWidgetArea, m_plotDock);
     tabifyDockWidget(m_simDock, m_plotDock);
     m_simDock->raise();
+
+    // Ensure status bar stays visible and properly laid out whenever bottom docks toggle/close
+    for (ToolDockWidget *dock : {m_simDock, m_plotDock}) {
+        connect(dock, &QDockWidget::visibilityChanged, this, [this](bool) {
+            QTimer::singleShot(0, this, [this]() {
+                if (auto *sb = statusBar()) {
+                    sb->show();
+                    sb->updateGeometry();
+                }
+            });
+        });
+    }
+
+    resizeDocks({m_paletteDock, m_editorDock}, {250, 360}, Qt::Horizontal);
+    resizeDocks({m_simDock, m_plotDock}, {240, 240}, Qt::Vertical);
 }
 
 void MainWindow::setupMenusAndToolbars() {
@@ -441,24 +461,28 @@ void MainWindow::setupMenusAndToolbars() {
 }
 
 void MainWindow::setupStatusBar() {
-    m_modeLabel = new QLabel(tr("Mode: Select"), this);
-    statusBar()->addWidget(m_modeLabel);
+    auto *sb = statusBar();
+    sb->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    sb->setMinimumHeight(24);
+
+    m_modeLabel = new QLabel(tr("Mode: Select"), sb);
+    sb->addWidget(m_modeLabel);
 
     const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
     const QString ngText = ngspice.available
                                ? (ngspice.version.isEmpty() ? ngspice.displayName : ngspice.version)
                                : tr("NGSpice: not found");
-    m_ngspiceVersionLabel = new QLabel(ngText, this);
-    m_coordsLabel = new QLabel(tr("X: 0  Y: 0"), this);
-    m_zoomLabel = new QLabel(tr("100%"), this);
+    m_ngspiceVersionLabel = new QLabel(ngText, sb);
+    m_coordsLabel = new QLabel(tr("X: 0  Y: 0"), sb);
+    m_zoomLabel = new QLabel(tr("100%"), sb);
 
     m_ngspiceVersionLabel->setContentsMargins(8, 0, 8, 0);
     m_coordsLabel->setContentsMargins(8, 0, 8, 0);
     m_zoomLabel->setContentsMargins(8, 0, 4, 0);
 
-    statusBar()->addPermanentWidget(m_ngspiceVersionLabel);
-    statusBar()->addPermanentWidget(m_coordsLabel);
-    statusBar()->addPermanentWidget(m_zoomLabel);
+    sb->addPermanentWidget(m_ngspiceVersionLabel);
+    sb->addPermanentWidget(m_coordsLabel);
+    sb->addPermanentWidget(m_zoomLabel);
 }
 
 void MainWindow::updateWindowTitle() {
@@ -582,8 +606,7 @@ void MainWindow::openEditorFile() {
         tr("SPICE & Text Files (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;All Files (*)"));
     if (!filePath.isEmpty() && m_textEditor->openFile(filePath)) {
         m_liveSyncCheck->setChecked(false);
-        m_editorDock->show();
-        m_editorDock->raise();
+        m_editorDock->showPanel();
     }
 }
 
@@ -814,17 +837,27 @@ void MainWindow::applyStartupDocks() {
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
 
-    m_paletteDock->setVisible(m_showPaletteOnStart);
-    m_filesDock->setVisible(m_showFilesOnStart);
-    m_editorDock->setVisible(m_showEditorOnStart);
-    m_inspectorDock->setVisible(m_showInspectorOnStart);
-    m_simDock->setVisible(m_showSimOutputOnStart);
-    m_plotDock->setVisible(m_showPlotOnStart);
+    auto applyDock = [](ToolDockWidget *dock, bool show) {
+        if (dock->isPoppedOut()) {
+            if (!show) {
+                dock->dockBack(false);
+            }
+        } else {
+            dock->setVisible(show);
+        }
+    };
 
-    if (m_showPaletteOnStart) {
+    applyDock(m_paletteDock, m_showPaletteOnStart);
+    applyDock(m_filesDock, m_showFilesOnStart);
+    applyDock(m_editorDock, m_showEditorOnStart);
+    applyDock(m_inspectorDock, m_showInspectorOnStart);
+    applyDock(m_simDock, m_showSimOutputOnStart);
+    applyDock(m_plotDock, m_showPlotOnStart);
+
+    if (m_showPaletteOnStart && !m_paletteDock->isPoppedOut()) {
         m_paletteDock->raise();
     }
-    if (m_showSimOutputOnStart) {
+    if (m_showSimOutputOnStart && !m_simDock->isPoppedOut()) {
         m_simDock->raise();
     }
 }

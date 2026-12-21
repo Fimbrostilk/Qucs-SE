@@ -13,6 +13,7 @@
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -21,6 +22,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QTabWidget>
 #include <QToolBar>
@@ -87,12 +89,17 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
 
     rootLayout->addWidget(toolbar);
 
-    // Main horizontal splitter: sidebar (left) + plot tabs (right)
+    // Main horizontal splitter: scrollable sidebar (left) + plot tabs (right)
     auto *splitter = new QSplitter(Qt::Horizontal, this);
 
-    auto *sidebar = new QWidget(splitter);
-    sidebar->setMinimumWidth(230);
-    sidebar->setMaximumWidth(330);
+    m_sidebarScroll = new QScrollArea(splitter);
+    m_sidebarScroll->setWidgetResizable(true);
+    m_sidebarScroll->setFrameShape(QFrame::NoFrame);
+    m_sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_sidebarScroll->setMinimumWidth(230);
+    m_sidebarScroll->setMaximumWidth(330);
+
+    auto *sidebar = new QWidget(m_sidebarScroll);
     auto *sideLayout = new QVBoxLayout(sidebar);
     sideLayout->setContentsMargins(2, 2, 2, 2);
     sideLayout->setSpacing(6);
@@ -268,18 +275,24 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     m_statsReadoutLabel->setFont(mono);
     rightLayout->addWidget(m_statsReadoutLabel);
 
-    splitter->addWidget(sidebar);
+    m_sidebarScroll->setWidget(sidebar);
+
+    splitter->addWidget(m_sidebarScroll);
     splitter->addWidget(rightContainer);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({260, 820});
 
     rootLayout->addWidget(splitter, 1);
+    setMinimumHeight(140);
 }
 
 void PlotWorkspace::setScrollBarsVisible(bool visible) {
     const Qt::ScrollBarPolicy policy =
         visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    if (m_sidebarScroll) {
+        m_sidebarScroll->setVerticalScrollBarPolicy(policy);
+    }
     m_vectorsList->setVerticalScrollBarPolicy(policy);
     m_vectorsList->setHorizontalScrollBarPolicy(policy);
     m_tracesList->setVerticalScrollBarPolicy(policy);

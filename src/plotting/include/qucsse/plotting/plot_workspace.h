@@ -14,6 +14,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QScrollArea;
 class QTabWidget;
 class QToolButton;
 
@@ -86,6 +87,7 @@ private:
     QComboBox *m_presetCombo = nullptr;
 
     // Sidebar controls
+    QScrollArea *m_sidebarScroll = nullptr;
     QListWidget *m_vectorsList = nullptr;
     QLineEdit *m_expressionEdit = nullptr;
     QComboBox *m_paneSelectorCombo = nullptr;

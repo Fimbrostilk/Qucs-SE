@@ -1,5 +1,7 @@
 add_executable(qucs-se
     src/main.cpp
+    src/tool_dock_widget.h
+    src/tool_dock_widget.cpp
     src/component_palette_widget.h
     src/component_palette_widget.cpp
     src/component_properties_dialog.h

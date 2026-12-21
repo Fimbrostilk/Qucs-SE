@@ -7,7 +7,7 @@
 
 class QAction;
 class QCheckBox;
-class QDockWidget;
+class QCloseEvent;
 class QLabel;
 
 namespace qucsse::integrations {
@@ -28,12 +28,16 @@ namespace qucsse::app {
 class ComponentPaletteWidget;
 class PropertyInspectorWidget;
 class SimulationPanelWidget;
+class ToolDockWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void newSchematic();
@@ -83,12 +87,12 @@ private:
     SimulationPanelWidget *m_simulationPanel = nullptr;
     QCheckBox *m_liveSyncCheck = nullptr;
 
-    QDockWidget *m_filesDock = nullptr;
-    QDockWidget *m_paletteDock = nullptr;
-    QDockWidget *m_editorDock = nullptr;
-    QDockWidget *m_inspectorDock = nullptr;
-    QDockWidget *m_simDock = nullptr;
-    QDockWidget *m_plotDock = nullptr;
+    ToolDockWidget *m_filesDock = nullptr;
+    ToolDockWidget *m_paletteDock = nullptr;
+    ToolDockWidget *m_editorDock = nullptr;
+    ToolDockWidget *m_inspectorDock = nullptr;
+    ToolDockWidget *m_simDock = nullptr;
+    ToolDockWidget *m_plotDock = nullptr;
 
     QAction *m_runSimAction = nullptr;
     QAction *m_stopSimAction = nullptr;
