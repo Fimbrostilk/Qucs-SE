@@ -16,6 +16,7 @@ namespace qucsse::app {
 
 struct AppPreferences {
     schematic::WheelBehavior wheelBehavior = schematic::WheelBehavior::PanWithCtrlZoom;
+    bool showScrollBars = true;
     int gridStep = 20;
     bool kateViMode = false;
 
@@ -40,6 +41,7 @@ public:
 
 private:
     QComboBox *m_wheelCombo = nullptr;
+    QCheckBox *m_showScrollBarsCheck = nullptr;
     QSpinBox *m_gridStepSpin = nullptr;
     QCheckBox *m_viModeCheck = nullptr;
 

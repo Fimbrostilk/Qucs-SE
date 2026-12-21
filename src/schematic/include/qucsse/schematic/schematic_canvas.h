@@ -56,6 +56,9 @@ public:
     WheelBehavior wheelBehavior() const { return m_wheelBehavior; }
     void setWheelBehavior(WheelBehavior behavior);
 
+    bool scrollBarsVisible() const { return m_scrollBarsVisible; }
+    void setScrollBarsVisible(bool visible);
+
     QString selectedComponentId() const;
     QString selectedLabelId() const;
 
@@ -124,6 +127,7 @@ private:
 
     EditorMode m_mode = EditorMode::Select;
     WheelBehavior m_wheelBehavior = WheelBehavior::PanWithCtrlZoom;
+    bool m_scrollBarsVisible = true;
     int m_gridStep = 20;
     double m_zoomFactor = 1.0;
 

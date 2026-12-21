@@ -93,9 +93,6 @@ private:
     QAction *m_stopSimAction = nullptr;
 
     QLabel *m_modeLabel = nullptr;
-    QLabel *m_coordsLabel = nullptr;
-    QLabel *m_zoomLabel = nullptr;
-    QLabel *m_backendLabel = nullptr;
 
     bool m_showPaletteOnStart = true;
     bool m_showFilesOnStart = true;

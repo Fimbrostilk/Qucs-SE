@@ -52,16 +52,6 @@ MainWindow::MainWindow(QWidget *parent)
     setupStatusBar();
 
     // Canvas signals
-    connect(m_canvas, &schematic::SchematicCanvas::cursorPositionChanged, this,
-            [this](const QPointF &pos) {
-                m_coordsLabel->setText(
-                    tr("X: %1  Y: %2").arg(pos.x(), 0, 'f', 0).arg(pos.y(), 0, 'f', 0));
-            });
-
-    connect(m_canvas, &schematic::SchematicCanvas::zoomChanged, this, [this](double factor) {
-        m_zoomLabel->setText(tr("Zoom: %1%").arg(qRound(factor * 100.0)));
-    });
-
     connect(m_canvas, &schematic::SchematicCanvas::editorModeChanged, this,
             [this](schematic::EditorMode, const QString &hint) { m_modeLabel->setText(hint); });
 
@@ -396,18 +386,8 @@ void MainWindow::setupMenusAndToolbars() {
 }
 
 void MainWindow::setupStatusBar() {
-    m_modeLabel = new QLabel(this);
-    m_coordsLabel = new QLabel(tr("X: 0  Y: 0"), this);
-    m_zoomLabel = new QLabel(tr("Zoom: 100%"), this);
-    m_backendLabel = new QLabel(
-        tr("Editor: %1 | Files: %2")
-            .arg(m_textEditor->backendName(), m_fileBrowser->backendName()),
-        this);
-
-    statusBar()->addWidget(m_modeLabel, 1);
-    statusBar()->addPermanentWidget(m_backendLabel);
-    statusBar()->addPermanentWidget(m_coordsLabel);
-    statusBar()->addPermanentWidget(m_zoomLabel);
+    m_modeLabel = new QLabel(tr("Mode: Select"), this);
+    statusBar()->addWidget(m_modeLabel);
 }
 
 void MainWindow::updateWindowTitle() {
@@ -592,6 +572,7 @@ void MainWindow::checkSimulators() {
 void MainWindow::openPreferences() {
     AppPreferences current;
     current.wheelBehavior = m_canvas->wheelBehavior();
+    current.showScrollBars = m_canvas->scrollBarsVisible();
     current.gridStep = m_canvas->gridStep();
     current.kateViMode = m_textEditor->viModeEnabled();
     current.showPaletteOnStart = m_showPaletteOnStart;
@@ -609,6 +590,7 @@ void MainWindow::openPreferences() {
 
     const AppPreferences updated = dialog.preferences();
     m_canvas->setWheelBehavior(updated.wheelBehavior);
+    m_canvas->setScrollBarsVisible(updated.showScrollBars);
     m_canvas->setGridStep(updated.gridStep);
     m_textEditor->setViModeEnabled(updated.kateViMode);
 
@@ -659,6 +641,10 @@ void MainWindow::loadPreferences() {
         static_cast<int>(schematic::WheelBehavior::PanWithCtrlZoom)).toInt();
     m_canvas->setWheelBehavior(static_cast<schematic::WheelBehavior>(wheelMode));
 
+    const bool showScrollBars =
+        settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
+    m_canvas->setScrollBarsVisible(showScrollBars);
+
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
 
@@ -679,6 +665,7 @@ void MainWindow::savePreferences() {
     QSettings settings;
     settings.setValue(QStringLiteral("schematic/wheelBehavior"),
                       static_cast<int>(m_canvas->wheelBehavior()));
+    settings.setValue(QStringLiteral("schematic/showScrollBars"), m_canvas->scrollBarsVisible());
     settings.setValue(QStringLiteral("schematic/gridStep"), m_canvas->gridStep());
     settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
 
@@ -693,6 +680,10 @@ void MainWindow::savePreferences() {
 
 void MainWindow::applyStartupDocks() {
     QSettings settings;
+    const bool showScrollBars =
+        settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
+    m_canvas->setScrollBarsVisible(showScrollBars);
+
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
 

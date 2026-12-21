@@ -47,6 +47,10 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     m_gridStepSpin->setValue(current.gridStep);
     schForm->addRow(tr("Grid Step:"), m_gridStepSpin);
 
+    m_showScrollBarsCheck = new QCheckBox(tr("Show canvas scrollbars"), this);
+    m_showScrollBarsCheck->setChecked(current.showScrollBars);
+    schForm->addRow(QString(), m_showScrollBarsCheck);
+
     rootLayout->addWidget(schematicGroup);
 
     // Startup Panels / Windows group
@@ -125,6 +129,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
 AppPreferences PreferencesDialog::preferences() const {
     AppPreferences prefs;
     prefs.wheelBehavior = static_cast<schematic::WheelBehavior>(m_wheelCombo->currentData().toInt());
+    prefs.showScrollBars = m_showScrollBarsCheck->isChecked();
     prefs.gridStep = m_gridStepSpin->value();
     prefs.kateViMode = m_viModeCheck->isChecked();
 

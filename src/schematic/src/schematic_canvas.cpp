@@ -112,6 +112,14 @@ void SchematicCanvas::setWheelBehavior(WheelBehavior behavior) {
     m_wheelBehavior = behavior;
 }
 
+void SchematicCanvas::setScrollBarsVisible(bool visible) {
+    m_scrollBarsVisible = visible;
+    const Qt::ScrollBarPolicy policy =
+        visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    setHorizontalScrollBarPolicy(policy);
+    setVerticalScrollBarPolicy(policy);
+}
+
 QPointF SchematicCanvas::snapToStep(const QPointF &pt, int step) const {
     const double s = static_cast<double>(step);
     return QPointF(std::round(pt.x() / s) * s, std::round(pt.y() / s) * s);
@@ -224,9 +232,7 @@ void SchematicCanvas::setSelectMode() {
     m_placeSymbolId.clear();
     setDragMode(QGraphicsView::RubberBandDrag);
     unsetCursor();
-    emit editorModeChanged(
-        m_mode,
-        tr("Select / Move (Double-click: Edit, W: Wire, L: Label, Ctrl+K: Move Label, R: Rotate, M: Mirror, Del: Delete)"));
+    emit editorModeChanged(m_mode, tr("Mode: Select"));
 }
 
 void SchematicCanvas::startPlaceComponent(const QString &symbolId) {
@@ -243,10 +249,7 @@ void SchematicCanvas::startPlaceComponent(const QString &symbolId) {
     setFocus();
 
     const auto *sym = m_symbolLibrary->find(symbolId);
-    emit editorModeChanged(
-        m_mode,
-        tr("Place %1 — Left-click: place | R: rotate | M: mirror | Esc/Right-click: cancel")
-            .arg(sym->name));
+    emit editorModeChanged(m_mode, tr("Mode: Place %1").arg(sym->name));
 }
 
 void SchematicCanvas::startDrawWire() {
@@ -257,8 +260,7 @@ void SchematicCanvas::startDrawWire() {
     setDragMode(QGraphicsView::NoDrag);
     setCursor(Qt::CrossCursor);
     setFocus();
-    emit editorModeChanged(
-        m_mode, tr("Draw Wire — Click start & end | Space: flip corner | Esc/Right-click: finish"));
+    emit editorModeChanged(m_mode, tr("Mode: Wire"));
 }
 
 void SchematicCanvas::startPlaceLabel() {
@@ -267,8 +269,7 @@ void SchematicCanvas::startPlaceLabel() {
     setDragMode(QGraphicsView::NoDrag);
     setCursor(Qt::CrossCursor);
     setFocus();
-    emit editorModeChanged(
-        m_mode, tr("Place Net Label — Click exact node point to name | Esc/Right-click: cancel"));
+    emit editorModeChanged(m_mode, tr("Mode: Label"));
 }
 
 void SchematicCanvas::startMoveTextMode() {
@@ -277,9 +278,7 @@ void SchematicCanvas::startMoveTextMode() {
     setDragMode(QGraphicsView::NoDrag);
     setCursor(Qt::PointingHandCursor);
     setFocus();
-    emit editorModeChanged(
-        m_mode,
-        tr("Move Label (Ctrl+K) — Click any component or node label to move, click again to drop | Esc: cancel"));
+    emit editorModeChanged(m_mode, tr("Mode: Move Label"));
 }
 
 QString SchematicCanvas::selectedComponentId() const {
@@ -882,7 +881,9 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                 lbl.textOffset = QPointF(14.0, -14.0);
                 m_undoStack->push(new AddNetLabelCommand(this, std::move(lbl)));
             }
-            setSelectMode();
+            // Stay in PlaceLabel mode until the user presses Esc or right-clicks
+            updateGhostLabel(snapped);
+            setFocus();
             event->accept();
             return;
         }
@@ -1080,7 +1081,11 @@ void SchematicCanvas::keyPressEvent(QKeyEvent *event) {
     if (event->modifiers() == Qt::NoModifier) {
         switch (event->key()) {
         case Qt::Key_Escape:
-            setSelectMode();
+            if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
+                clearInteractivePreviews();
+            } else {
+                setSelectMode();
+            }
             event->accept();
             return;
         case Qt::Key_W:
