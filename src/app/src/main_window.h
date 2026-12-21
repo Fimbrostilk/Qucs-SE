@@ -1,10 +1,12 @@
 #pragma once
 
-#include "qucsse/core/schematic_document.h"
-#include "qucsse/simulation/ngspice_backend.h"
+#include "qucsse/core/symbol_library.h"
+#include "qucsse/simulation/ngspice_runner.h"
 
 #include <QMainWindow>
 
+class QAction;
+class QCheckBox;
 class QDockWidget;
 class QLabel;
 
@@ -23,6 +25,10 @@ class SchematicCanvas;
 
 namespace qucsse::app {
 
+class ComponentPaletteWidget;
+class PropertyInspectorWidget;
+class SimulationPanelWidget;
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -30,14 +36,26 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
 private slots:
+    void newSchematic();
+    void openSchematicFile();
+    void openSchematicPath(const QString &filePath);
+    void saveSchematicFile();
+    void saveSchematicFileAs();
+    void loadStarterRcFilter();
+
     void openProjectFolder();
     void openEditorFile();
     void saveEditorFile();
     void saveEditorFileAs();
     void revealProjectInFileManager();
-    void loadStarterNetlist();
+
+    void syncNetlistToEditor(bool force = false);
+    void runNgspiceSimulation();
+    void stopNgspiceSimulation();
     void checkSimulators();
     void showAboutDialog();
+
+    void refreshInspector();
 
 private:
     void setupDocks();
@@ -45,18 +63,30 @@ private:
     void setupStatusBar();
     void updateWindowTitle();
 
-    core::SchematicDocument m_document;
-    simulation::NgspiceBackend m_ngspiceBackend;
+    core::SymbolLibrary m_symbolLibrary;
+    simulation::NgspiceRunner *m_ngspiceRunner = nullptr;
 
     schematic::SchematicCanvas *m_canvas = nullptr;
     plotting::PlotWorkspace *m_plotWorkspace = nullptr;
     integrations::IFileBrowserHost *m_fileBrowser = nullptr;
     integrations::ITextEditorHost *m_textEditor = nullptr;
 
+    ComponentPaletteWidget *m_paletteWidget = nullptr;
+    PropertyInspectorWidget *m_inspectorWidget = nullptr;
+    SimulationPanelWidget *m_simulationPanel = nullptr;
+    QCheckBox *m_liveSyncCheck = nullptr;
+
     QDockWidget *m_filesDock = nullptr;
+    QDockWidget *m_paletteDock = nullptr;
     QDockWidget *m_editorDock = nullptr;
+    QDockWidget *m_inspectorDock = nullptr;
+    QDockWidget *m_simDock = nullptr;
     QDockWidget *m_plotDock = nullptr;
 
+    QAction *m_runSimAction = nullptr;
+    QAction *m_stopSimAction = nullptr;
+
+    QLabel *m_modeLabel = nullptr;
     QLabel *m_coordsLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
     QLabel *m_backendLabel = nullptr;

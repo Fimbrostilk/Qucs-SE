@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:vsource",
+    "name": "Voltage Source",
+    "category": "Sources",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "V",
+        "template": "{designator} {pin:+} {pin:-} {value}",
+        "defaultParams": {
+            "value": "DC 0 AC 1"
+        }
+    },
+    "circuitikz": {
+        "element": "V",
+        "lcapyPrefix": "V"
+    },
+    "labelOffset": { "x": 30, "y": -10 },
+    "valueOffset": { "x": 30, "y": 10 },
+    "pins": [
+        { "name": "+", "x": 0, "y": -40, "direction": "up" },
+        { "name": "-", "x": 0, "y": 40, "direction": "down" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": 0, "y1": -40, "x2": 0, "y2": -20, "role": "component" },
+        { "type": "ellipse", "x": -20, "y": -20, "width": 40, "height": 40, "role": "component" },
+        { "type": "line", "x1": -5, "y1": -9, "x2": 5, "y2": -9, "role": "component" },
+        { "type": "line", "x1": 0, "y1": -14, "x2": 0, "y2": -4, "role": "component" },
+        { "type": "line", "x1": -5, "y1": 9, "x2": 5, "y2": 9, "role": "component" },
+        { "type": "line", "x1": 0, "y1": 20, "x2": 0, "y2": 40, "role": "component" }
+    ]
+}

@@ -1,0 +1,31 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:C",
+    "name": "Capacitor",
+    "category": "Passives",
+    "style": "american",
+    "isGround": false,
+    "spice": {
+        "prefix": "C",
+        "template": "{designator} {pin:1} {pin:2} {value}",
+        "defaultParams": {
+            "value": "100n"
+        }
+    },
+    "circuitikz": {
+        "element": "C",
+        "lcapyPrefix": "C"
+    },
+    "labelOffset": { "x": 0, "y": -24 },
+    "valueOffset": { "x": 0, "y": 26 },
+    "pins": [
+        { "name": "1", "x": -40, "y": 0, "direction": "left" },
+        { "name": "2", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": 0, "x2": -5, "y2": 0, "role": "component" },
+        { "type": "line", "x1": -5, "y1": -15, "x2": -5, "y2": 15, "role": "component" },
+        { "type": "line", "x1": 5, "y1": -15, "x2": 5, "y2": 15, "role": "component" },
+        { "type": "line", "x1": 5, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

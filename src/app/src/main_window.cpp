@@ -1,5 +1,11 @@
 #include "main_window.h"
 
+#include "component_palette_widget.h"
+#include "property_inspector_widget.h"
+#include "simulation_panel_widget.h"
+
+#include "qucsse/core/netlist_generator.h"
+#include "qucsse/core/schematic_serializer.h"
 #include "qucsse/core/version.h"
 #include "qucsse/integrations/file_browser_host.h"
 #include "qucsse/integrations/text_editor_host.h"
@@ -7,62 +13,129 @@
 #include "qucsse/schematic/schematic_canvas.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStatusBar>
 #include <QToolBar>
+#include <QVBoxLayout>
 
 namespace qucsse::app {
 
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), m_document(core::SchematicDocument::createStarterRcFilter()) {
-    resize(1360, 840);
+    : QMainWindow(parent), m_ngspiceRunner(new simulation::NgspiceRunner(this)) {
+    resize(1440, 880);
     setDockNestingEnabled(true);
 
+    m_symbolLibrary.loadDefaultSearchPaths();
+
     m_canvas = new schematic::SchematicCanvas(this);
+    m_canvas->setSymbolLibrary(&m_symbolLibrary);
     setCentralWidget(m_canvas);
 
     setupDocks();
     setupMenusAndToolbars();
     setupStatusBar();
 
+    // Canvas signals
     connect(m_canvas, &schematic::SchematicCanvas::cursorPositionChanged, this,
             [this](const QPointF &pos) {
                 m_coordsLabel->setText(
-                    tr("X: %1  Y: %2").arg(pos.x(), 0, 'f', 1).arg(pos.y(), 0, 'f', 1));
+                    tr("X: %1  Y: %2").arg(pos.x(), 0, 'f', 0).arg(pos.y(), 0, 'f', 0));
             });
 
     connect(m_canvas, &schematic::SchematicCanvas::zoomChanged, this, [this](double factor) {
         m_zoomLabel->setText(tr("Zoom: %1%").arg(qRound(factor * 100.0)));
     });
 
+    connect(m_canvas, &schematic::SchematicCanvas::editorModeChanged, this,
+            [this](schematic::EditorMode, const QString &hint) { m_modeLabel->setText(hint); });
+
+    connect(m_canvas, &schematic::SchematicCanvas::documentChanged, this, [this]() {
+        refreshInspector();
+        syncNetlistToEditor(false);
+        updateWindowTitle();
+    });
+
+    connect(m_canvas, &schematic::SchematicCanvas::selectionChanged, this,
+            &MainWindow::refreshInspector);
+
+    // Palette signals
+    connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, m_canvas,
+            &schematic::SchematicCanvas::startPlaceComponent);
+    connect(m_paletteWidget, &ComponentPaletteWidget::selectModeRequested, m_canvas,
+            &schematic::SchematicCanvas::setSelectMode);
+    connect(m_paletteWidget, &ComponentPaletteWidget::wireModeRequested, m_canvas,
+            &schematic::SchematicCanvas::startDrawWire);
+    connect(m_paletteWidget, &ComponentPaletteWidget::labelModeRequested, m_canvas,
+            &schematic::SchematicCanvas::startPlaceLabel);
+
+    // Inspector signals
+    connect(m_inspectorWidget, &PropertyInspectorWidget::componentEdited, m_canvas,
+            &schematic::SchematicCanvas::updateComponentProperties);
+    connect(m_inspectorWidget, &PropertyInspectorWidget::labelEdited, m_canvas,
+            &schematic::SchematicCanvas::updateLabelName);
+    connect(m_inspectorWidget, &PropertyInspectorWidget::documentMetadataEdited, m_canvas,
+            &schematic::SchematicCanvas::updateDocumentMetadata);
+
+    // File browser signals (open .qse.json on canvas, other files in Kate)
     connect(m_fileBrowser, &integrations::IFileBrowserHost::fileActivated, this,
             [this](const QString &filePath) {
+                if (filePath.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
+                    openSchematicPath(filePath);
+                    return;
+                }
                 if (m_textEditor->openFile(filePath)) {
+                    m_liveSyncCheck->setChecked(false);
                     m_editorDock->show();
                     m_editorDock->raise();
-                    statusBar()->showMessage(tr("Opened %1").arg(filePath), 3000);
+                    statusBar()->showMessage(
+                        tr("Opened %1 in editor (Live Netlist Sync paused)").arg(filePath), 4000);
                 } else {
                     statusBar()->showMessage(tr("Failed to open %1").arg(filePath), 4000);
                 }
             });
 
-    connect(m_textEditor, &integrations::ITextEditorHost::filePathChanged, this,
-            [this](const QString &) { updateWindowTitle(); });
+    // NGSpice runner signals
+    connect(m_ngspiceRunner, &simulation::NgspiceRunner::started, this, [this]() {
+        m_runSimAction->setEnabled(false);
+        m_stopSimAction->setEnabled(true);
+        m_simulationPanel->resetForNewRun();
+        m_simDock->show();
+        m_simDock->raise();
+        statusBar()->showMessage(tr("Running NGSpice simulation..."));
+    });
 
-    loadStarterNetlist();
-    updateWindowTitle();
+    connect(m_ngspiceRunner, &simulation::NgspiceRunner::outputReceived, m_simulationPanel,
+            &SimulationPanelWidget::appendLog);
+
+    connect(m_ngspiceRunner, &simulation::NgspiceRunner::finished, this,
+            [this](const simulation::SimulationRunResult &result) {
+                m_runSimAction->setEnabled(true);
+                m_stopSimAction->setEnabled(false);
+                m_simulationPanel->showResult(result);
+                statusBar()->showMessage(
+                    result.success ? tr("NGSpice simulation finished.")
+                                   : tr("NGSpice failed: %1").arg(result.errorMessage),
+                    5000);
+            });
+
+    loadStarterRcFilter();
+    m_canvas->setSelectMode();
 }
 
 void MainWindow::setupDocks() {
+    // Left: Project Files + Component Palette (tabbed)
     m_filesDock = new QDockWidget(tr("Project Files"), this);
     m_filesDock->setObjectName(QStringLiteral("ProjectFilesDock"));
     m_fileBrowser = integrations::createFileBrowserHost(m_filesDock, this);
@@ -70,42 +143,110 @@ void MainWindow::setupDocks() {
     m_filesDock->setMinimumWidth(240);
     addDockWidget(Qt::LeftDockWidgetArea, m_filesDock);
 
-    m_editorDock = new QDockWidget(tr("Netlist & Text Editor"), this);
+    m_paletteDock = new QDockWidget(tr("Components (CircuiTikZ)"), this);
+    m_paletteDock->setObjectName(QStringLiteral("ComponentPaletteDock"));
+    m_paletteWidget = new ComponentPaletteWidget(m_paletteDock);
+    m_paletteWidget->setSymbolLibrary(&m_symbolLibrary);
+    m_paletteDock->setWidget(m_paletteWidget);
+    m_paletteDock->setMinimumWidth(240);
+    addDockWidget(Qt::LeftDockWidgetArea, m_paletteDock);
+    tabifyDockWidget(m_filesDock, m_paletteDock);
+    m_paletteDock->raise();
+
+    // Right top: Embedded Kate / Text Editor with Live Sync header
+    m_editorDock = new QDockWidget(tr("SPICE Netlist & Editor"), this);
     m_editorDock->setObjectName(QStringLiteral("TextEditorDock"));
-    m_textEditor = integrations::createTextEditorHost(m_editorDock, this);
-    m_editorDock->setWidget(m_textEditor->widget());
-    m_editorDock->setMinimumWidth(340);
+    auto *editorContainer = new QWidget(m_editorDock);
+    auto *editorLayout = new QVBoxLayout(editorContainer);
+    editorLayout->setContentsMargins(0, 0, 0, 0);
+    editorLayout->setSpacing(2);
+
+    auto *syncBar = new QHBoxLayout();
+    syncBar->setContentsMargins(6, 4, 6, 2);
+    m_liveSyncCheck = new QCheckBox(tr("Live Sync from Schematic"), editorContainer);
+    m_liveSyncCheck->setChecked(true);
+    m_liveSyncCheck->setToolTip(
+        tr("When checked, schematic edits regenerate the netlist automatically.\n"
+           "Uncheck to hand-edit custom SPICE directly before running NGSpice."));
+    connect(m_liveSyncCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (checked) {
+            syncNetlistToEditor(true);
+        }
+    });
+
+    auto *regenBtn = new QPushButton(tr("Regenerate"), editorContainer);
+    connect(regenBtn, &QPushButton::clicked, this, [this]() { syncNetlistToEditor(true); });
+
+    syncBar->addWidget(m_liveSyncCheck);
+    syncBar->addStretch(1);
+    syncBar->addWidget(regenBtn);
+    editorLayout->addLayout(syncBar);
+
+    m_textEditor = integrations::createTextEditorHost(editorContainer, this);
+    editorLayout->addWidget(m_textEditor->widget(), 1);
+    m_editorDock->setWidget(editorContainer);
+    m_editorDock->setMinimumWidth(360);
     addDockWidget(Qt::RightDockWidgetArea, m_editorDock);
+
+    // Right bottom: Property & Directive Inspector
+    m_inspectorDock = new QDockWidget(tr("Properties & Directives"), this);
+    m_inspectorDock->setObjectName(QStringLiteral("PropertyInspectorDock"));
+    m_inspectorWidget = new PropertyInspectorWidget(m_inspectorDock);
+    m_inspectorDock->setWidget(m_inspectorWidget);
+    addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
+    splitDockWidget(m_editorDock, m_inspectorDock, Qt::Vertical);
+
+    // Bottom: Simulation Log & Parsed Vectors + Plot Workspace
+    m_simDock = new QDockWidget(tr("Simulation Output (NGSpice)"), this);
+    m_simDock->setObjectName(QStringLiteral("SimulationOutputDock"));
+    m_simulationPanel = new SimulationPanelWidget(m_simDock);
+    m_simDock->setWidget(m_simulationPanel);
+    m_simDock->setMinimumHeight(170);
+    addDockWidget(Qt::BottomDockWidgetArea, m_simDock);
 
     m_plotDock = new QDockWidget(tr("Plot Workspace"), this);
     m_plotDock->setObjectName(QStringLiteral("PlotWorkspaceDock"));
     m_plotWorkspace = new plotting::PlotWorkspace(m_plotDock);
     m_plotDock->setWidget(m_plotWorkspace);
-    m_plotDock->setMinimumHeight(140);
     addDockWidget(Qt::BottomDockWidgetArea, m_plotDock);
-    m_plotDock->hide();
+    tabifyDockWidget(m_simDock, m_plotDock);
+    m_simDock->raise();
 }
 
 void MainWindow::setupMenusAndToolbars() {
     auto *fileMenu = menuBar()->addMenu(tr("&File"));
 
+    auto *newSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")),
+                                          tr("&New Schematic"), this, &MainWindow::newSchematic);
+    newSchAct->setShortcut(QKeySequence::New);
+
+    auto *openSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-open")),
+                                           tr("&Open Schematic (.qse.json)..."), this,
+                                           &MainWindow::openSchematicFile);
+    openSchAct->setShortcut(QKeySequence::Open);
+
+    auto *saveSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save")),
+                                           tr("&Save Schematic"), this,
+                                           &MainWindow::saveSchematicFile);
+    saveSchAct->setShortcut(QKeySequence::Save);
+
+    auto *saveSchAsAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save-as")),
+                                             tr("Save Schematic &As..."), this,
+                                             &MainWindow::saveSchematicFileAs);
+    saveSchAsAct->setShortcut(QKeySequence::SaveAs);
+
+    fileMenu->addSeparator();
     auto *openFolderAct = fileMenu->addAction(
         QIcon::fromTheme(QStringLiteral("folder-open")), tr("Open Project &Folder..."), this,
         &MainWindow::openProjectFolder);
     openFolderAct->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
 
-    auto *openFileAct = fileMenu->addAction(
-        QIcon::fromTheme(QStringLiteral("document-open")), tr("&Open File in Editor..."), this,
-        &MainWindow::openEditorFile);
-    openFileAct->setShortcut(QKeySequence::Open);
-
-    auto *saveFileAct = fileMenu->addAction(
-        QIcon::fromTheme(QStringLiteral("document-save")), tr("&Save Editor File"), this,
-        &MainWindow::saveEditorFile);
-    saveFileAct->setShortcut(QKeySequence::Save);
-
+    fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-edit")),
+                        tr("Open Text File in &Editor..."), this, &MainWindow::openEditorFile);
+    fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save")),
+                        tr("Save Editor Netlist/File"), this, &MainWindow::saveEditorFile);
     fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save-as")),
-                        tr("Save Editor File &As..."), this, &MainWindow::saveEditorFileAs);
+                        tr("Save Editor Netlist/File As..."), this, &MainWindow::saveEditorFileAs);
 
     fileMenu->addSeparator();
     fileMenu->addAction(QIcon::fromTheme(QStringLiteral("system-file-manager")),
@@ -117,6 +258,45 @@ void MainWindow::setupMenusAndToolbars() {
                                         tr("&Quit"), this, &QWidget::close);
     quitAct->setShortcut(QKeySequence::Quit);
 
+    // Edit menu
+    auto *editMenu = menuBar()->addMenu(tr("&Edit"));
+    QAction *undoAct = m_canvas->undoStack()->createUndoAction(this, tr("&Undo"));
+    undoAct->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+    undoAct->setShortcut(QKeySequence::Undo);
+    editMenu->addAction(undoAct);
+
+    QAction *redoAct = m_canvas->undoStack()->createRedoAction(this, tr("&Redo"));
+    redoAct->setIcon(QIcon::fromTheme(QStringLiteral("edit-redo")));
+    redoAct->setShortcut(QKeySequence::Redo);
+    editMenu->addAction(redoAct);
+
+    editMenu->addSeparator();
+    auto *rotateAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-rotate-right")),
+                                          tr("&Rotate (R)"), m_canvas,
+                                          &schematic::SchematicCanvas::rotateSelected);
+    auto *mirrorAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-flip-horizontal")),
+                                          tr("&Mirror X (M)"), m_canvas,
+                                          &schematic::SchematicCanvas::mirrorSelected);
+    auto *deleteAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")),
+                                          tr("&Delete (Del)"), m_canvas,
+                                          &schematic::SchematicCanvas::deleteSelected);
+
+    // Schematic menu
+    auto *schMenu = menuBar()->addMenu(tr("S&chematic"));
+    auto *selectAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-select")),
+                                         tr("&Select / Move (Esc)"), m_canvas,
+                                         &schematic::SchematicCanvas::setSelectMode);
+    auto *wireAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("draw-line")),
+                                       tr("Draw &Wire (W)"), m_canvas,
+                                       &schematic::SchematicCanvas::startDrawWire);
+    auto *labelAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("tag")),
+                                        tr("Place Net &Label (L)"), m_canvas,
+                                        &schematic::SchematicCanvas::startPlaceLabel);
+    schMenu->addSeparator();
+    schMenu->addAction(tr("Load Starter RC Low-Pass Filter"), this,
+                       &MainWindow::loadStarterRcFilter);
+
+    // View menu
     auto *viewMenu = menuBar()->addMenu(tr("&View"));
     auto *zoomInAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-in")),
                                           tr("Zoom &In"), m_canvas,
@@ -134,51 +314,151 @@ void MainWindow::setupMenusAndToolbars() {
     resetViewAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
 
     viewMenu->addSeparator();
+    viewMenu->addAction(m_paletteDock->toggleViewAction());
     viewMenu->addAction(m_filesDock->toggleViewAction());
     viewMenu->addAction(m_editorDock->toggleViewAction());
+    viewMenu->addAction(m_inspectorDock->toggleViewAction());
+    viewMenu->addAction(m_simDock->toggleViewAction());
     viewMenu->addAction(m_plotDock->toggleViewAction());
 
+    // Simulation menu
     auto *simMenu = menuBar()->addMenu(tr("&Simulation"));
-    auto *genNetlistAct = simMenu->addAction(QIcon::fromTheme(QStringLiteral("document-edit")),
-                                             tr("Generate Starter SPICE &Netlist"), this,
-                                             &MainWindow::loadStarterNetlist);
+    m_runSimAction = simMenu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
+                                        tr("&Run NGSpice"), this,
+                                        &MainWindow::runNgspiceSimulation);
+    m_runSimAction->setShortcut(QKeySequence(Qt::Key_F5));
+
+    m_stopSimAction = simMenu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")),
+                                         tr("&Stop Simulation"), this,
+                                         &MainWindow::stopNgspiceSimulation);
+    m_stopSimAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F5));
+    m_stopSimAction->setEnabled(false);
+
+    simMenu->addSeparator();
+    simMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
+                       tr("Re&generate SPICE Netlist"), this,
+                       [this]() { syncNetlistToEditor(true); });
     simMenu->addAction(QIcon::fromTheme(QStringLiteral("system-run")),
                        tr("Check &Simulators (NGSpice)"), this, &MainWindow::checkSimulators);
 
+    // Help menu
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
     helpMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
                         &MainWindow::showAboutDialog);
 
+    // Main Toolbar
     auto *mainToolbar = addToolBar(tr("Main"));
     mainToolbar->setObjectName(QStringLiteral("MainToolBar"));
-    mainToolbar->addAction(openFolderAct);
-    mainToolbar->addAction(openFileAct);
-    mainToolbar->addAction(saveFileAct);
+    mainToolbar->addAction(newSchAct);
+    mainToolbar->addAction(openSchAct);
+    mainToolbar->addAction(saveSchAct);
+    mainToolbar->addSeparator();
+    mainToolbar->addAction(undoAct);
+    mainToolbar->addAction(redoAct);
+    mainToolbar->addSeparator();
+    mainToolbar->addAction(selectAct);
+    mainToolbar->addAction(wireAct);
+    mainToolbar->addAction(labelAct);
+    mainToolbar->addAction(rotateAct);
+    mainToolbar->addAction(mirrorAct);
+    mainToolbar->addAction(deleteAct);
     mainToolbar->addSeparator();
     mainToolbar->addAction(zoomInAct);
     mainToolbar->addAction(zoomOutAct);
     mainToolbar->addAction(resetViewAct);
     mainToolbar->addSeparator();
-    mainToolbar->addAction(genNetlistAct);
+    mainToolbar->addAction(m_runSimAction);
+    mainToolbar->addAction(m_stopSimAction);
 }
 
 void MainWindow::setupStatusBar() {
-    m_coordsLabel = new QLabel(tr("X: 0.0  Y: 0.0"), this);
+    m_modeLabel = new QLabel(this);
+    m_coordsLabel = new QLabel(tr("X: 0  Y: 0"), this);
     m_zoomLabel = new QLabel(tr("Zoom: 100%"), this);
     m_backendLabel = new QLabel(
         tr("Editor: %1 | Files: %2")
             .arg(m_textEditor->backendName(), m_fileBrowser->backendName()),
         this);
 
+    statusBar()->addWidget(m_modeLabel, 1);
     statusBar()->addPermanentWidget(m_backendLabel);
     statusBar()->addPermanentWidget(m_coordsLabel);
     statusBar()->addPermanentWidget(m_zoomLabel);
 }
 
 void MainWindow::updateWindowTitle() {
-    const QString editorFile = m_textEditor->currentFilePath();
-    const QString suffix = editorFile.isEmpty() ? m_document.title() : QFileInfo(editorFile).fileName();
-    setWindowTitle(QStringLiteral("%1 — %2").arg(core::applicationName(), suffix));
+    const QString path = m_canvas->document().filePath();
+    const QString name =
+        path.isEmpty() ? m_canvas->document().title() : QFileInfo(path).fileName();
+    setWindowTitle(QStringLiteral("%1 — %2").arg(core::applicationName(), name));
+}
+
+void MainWindow::newSchematic() {
+    m_liveSyncCheck->setChecked(true);
+    m_canvas->setDocument(core::SchematicDocument(tr("Untitled Circuit")));
+    statusBar()->showMessage(tr("Created new empty schematic."), 3000);
+}
+
+void MainWindow::openSchematicFile() {
+    const QString filePath = QFileDialog::getOpenFileName(
+        this, tr("Open Schematic"), m_fileBrowser->rootDirectory(),
+        tr("Qucs-SE Schematic (*.qse.json);;JSON Files (*.json);;All Files (*)"));
+    if (!filePath.isEmpty()) {
+        openSchematicPath(filePath);
+    }
+}
+
+void MainWindow::openSchematicPath(const QString &filePath) {
+    QString err;
+    auto doc = core::SchematicSerializer::loadFromFile(filePath, &err);
+    if (!doc.has_value()) {
+        QMessageBox::warning(this, tr("Open Schematic Failed"), err);
+        return;
+    }
+    m_liveSyncCheck->setChecked(true);
+    m_canvas->setDocument(std::move(*doc));
+    statusBar()->showMessage(tr("Loaded schematic %1").arg(filePath), 3000);
+}
+
+void MainWindow::saveSchematicFile() {
+    const QString path = m_canvas->document().filePath();
+    if (path.isEmpty()) {
+        saveSchematicFileAs();
+        return;
+    }
+    QString err;
+    if (core::SchematicSerializer::saveToFile(m_canvas->document(), path, &err)) {
+        statusBar()->showMessage(tr("Saved schematic to %1").arg(path), 3000);
+    } else {
+        QMessageBox::warning(this, tr("Save Schematic Failed"), err);
+    }
+}
+
+void MainWindow::saveSchematicFileAs() {
+    const QString suggested =
+        QDir(m_fileBrowser->rootDirectory()).filePath(QStringLiteral("circuit.qse.json"));
+    QString filePath = QFileDialog::getSaveFileName(
+        this, tr("Save Schematic As"), suggested,
+        tr("Qucs-SE Schematic (*.qse.json);;All Files (*)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+    if (!filePath.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
+        filePath += QStringLiteral(".qse.json");
+    }
+    QString err;
+    if (core::SchematicSerializer::saveToFile(m_canvas->document(), filePath, &err)) {
+        m_canvas->mutableDocument().setFilePath(filePath);
+        updateWindowTitle();
+        statusBar()->showMessage(tr("Saved schematic to %1").arg(filePath), 3000);
+    } else {
+        QMessageBox::warning(this, tr("Save Schematic Failed"), err);
+    }
+}
+
+void MainWindow::loadStarterRcFilter() {
+    m_liveSyncCheck->setChecked(true);
+    m_canvas->setDocument(core::SchematicDocument::createStarterRcFilter());
 }
 
 void MainWindow::openProjectFolder() {
@@ -193,12 +473,11 @@ void MainWindow::openProjectFolder() {
 void MainWindow::openEditorFile() {
     const QString filePath = QFileDialog::getOpenFileName(
         this, tr("Open File in Editor"), m_fileBrowser->rootDirectory(),
-        tr("Circuit & Text Files (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;All Files (*)"));
-    if (!filePath.isEmpty()) {
-        if (m_textEditor->openFile(filePath)) {
-            m_editorDock->show();
-            m_editorDock->raise();
-        }
+        tr("SPICE & Text Files (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;All Files (*)"));
+    if (!filePath.isEmpty() && m_textEditor->openFile(filePath)) {
+        m_liveSyncCheck->setChecked(false);
+        m_editorDock->show();
+        m_editorDock->raise();
     }
 }
 
@@ -235,16 +514,50 @@ void MainWindow::revealProjectInFileManager() {
     m_fileBrowser->revealInSystemFileManager(m_fileBrowser->rootDirectory());
 }
 
-void MainWindow::loadStarterNetlist() {
-    m_textEditor->setText(m_document.generateSpiceNetlist());
+void MainWindow::syncNetlistToEditor(bool force) {
+    if (!force && (!m_liveSyncCheck || !m_liveSyncCheck->isChecked())) {
+        return;
+    }
+    const core::NetlistResult net =
+        core::NetlistGenerator::generate(m_canvas->document(), m_symbolLibrary);
+    QString text = net.netlist;
+    if (!net.warnings.isEmpty()) {
+        QString header;
+        for (const QString &w : net.warnings) {
+            header += QStringLiteral("* WARNING: %1\n").arg(w);
+        }
+        text = header + QLatin1Char('\n') + text;
+    }
+    m_textEditor->setText(text);
     m_textEditor->setHighlightingMode(QStringLiteral("SPICE"));
-    m_editorDock->show();
-    statusBar()->showMessage(tr("Loaded preview SPICE netlist for %1").arg(m_document.title()),
-                             3000);
+}
+
+void MainWindow::runNgspiceSimulation() {
+    if (m_liveSyncCheck->isChecked()) {
+        syncNetlistToEditor(true);
+    }
+    const QString netlistText = m_textEditor->text();
+    if (netlistText.trimmed().isEmpty()) {
+        QMessageBox::information(this, tr("Empty Netlist"),
+                                 tr("The SPICE netlist editor is empty."));
+        return;
+    }
+
+    QString workDir;
+    const QString schPath = m_canvas->document().filePath();
+    if (!schPath.isEmpty()) {
+        workDir = QFileInfo(schPath).absolutePath();
+    }
+
+    m_ngspiceRunner->runNetlist(netlistText, workDir);
+}
+
+void MainWindow::stopNgspiceSimulation() {
+    m_ngspiceRunner->stop();
 }
 
 void MainWindow::checkSimulators() {
-    const simulation::SimulatorInfo ngspice = m_ngspiceBackend.detect();
+    const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
     const QString status = ngspice.available
                                ? tr("Detected at:\n%1").arg(ngspice.executablePath)
                                : tr("Not found in PATH. Install ngspice to run simulations.");
@@ -253,19 +566,44 @@ void MainWindow::checkSimulators() {
 }
 
 void MainWindow::showAboutDialog() {
-    const simulation::SimulatorInfo ngspice = m_ngspiceBackend.detect();
+    const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
     QMessageBox::about(
         this, tr("About %1").arg(core::applicationName()),
         tr("<h3>%1 %2</h3>"
            "<p>Modern, clean-room electronic schematic, SPICE simulation, and symbolic analysis studio.</p>"
            "<p><b>License:</b> MIT</p>"
+           "<p><b>Loaded Symbols:</b> %3</p>"
            "<p><b>Active Backends:</b><br>"
-           "• Text Editor: %3<br>"
-           "• File Browser: %4<br>"
-           "• NGSpice: %5</p>")
-            .arg(core::applicationName(), core::applicationVersion(), m_textEditor->backendName(),
-                 m_fileBrowser->backendName(),
+           "• Text Editor: %4<br>"
+           "• File Browser: %5<br>"
+           "• NGSpice: %6</p>")
+            .arg(core::applicationName(), core::applicationVersion())
+            .arg(m_symbolLibrary.allSymbols().size())
+            .arg(m_textEditor->backendName(), m_fileBrowser->backendName(),
                  ngspice.available ? ngspice.executablePath : tr("Not detected")));
+}
+
+void MainWindow::refreshInspector() {
+    m_inspectorWidget->setDocumentMetadata(m_canvas->document().title(),
+                                           m_canvas->document().spiceDirectives());
+
+    const QString compId = m_canvas->selectedComponentId();
+    if (!compId.isEmpty()) {
+        if (const auto *comp = m_canvas->document().findComponent(compId)) {
+            m_inspectorWidget->showComponent(*comp);
+            return;
+        }
+    }
+
+    const QString lblId = m_canvas->selectedLabelId();
+    if (!lblId.isEmpty()) {
+        if (const auto *lbl = m_canvas->document().findLabel(lblId)) {
+            m_inspectorWidget->showLabel(*lbl);
+            return;
+        }
+    }
+
+    m_inspectorWidget->clearSelection();
 }
 
 } // namespace qucsse::app

@@ -1,16 +1,36 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
+#include <QPointF>
 #include <QString>
 #include <QStringList>
 
 namespace qucsse::core {
 
 struct ComponentInstance {
+    QString id;
     QString designator;
     QString symbolId;
-    QStringList nodes;
-    QString value;
+    QPointF position;
+    int rotationDeg = 0;
+    bool mirrorX = false;
+    QMap<QString, QString> parameters;
+
+    QString value() const;
+    void setValue(const QString &val);
+};
+
+struct WireSegment {
+    QString id;
+    QPointF start;
+    QPointF end;
+};
+
+struct NetLabel {
+    QString id;
+    QString name;
+    QPointF position;
 };
 
 class SchematicDocument {
@@ -23,22 +43,45 @@ public:
     const QString &filePath() const;
     void setFilePath(const QString &filePath);
 
+    int gridStep() const;
+    void setGridStep(int step);
+
     const QList<ComponentInstance> &components() const;
+    ComponentInstance *findComponent(const QString &id);
+    const ComponentInstance *findComponent(const QString &id) const;
     void addComponent(ComponentInstance component);
+    bool removeComponent(const QString &id);
     void clearComponents();
 
+    const QList<WireSegment> &wires() const;
+    void addWire(WireSegment wire);
+    bool removeWire(const QString &id);
+    void clearWires();
+
+    const QList<NetLabel> &labels() const;
+    NetLabel *findLabel(const QString &id);
+    const NetLabel *findLabel(const QString &id) const;
+    void addLabel(NetLabel label);
+    bool removeLabel(const QString &id);
+    void clearLabels();
+
     const QStringList &spiceDirectives() const;
+    void setSpiceDirectives(const QStringList &directives);
     void addSpiceDirective(const QString &directive);
     void clearSpiceDirectives();
 
-    QString generateSpiceNetlist() const;
+    QString nextDesignator(const QString &prefix) const;
+    static QString generateId(const QString &prefix = QStringLiteral("item"));
 
     static SchematicDocument createStarterRcFilter();
 
 private:
     QString m_title;
     QString m_filePath;
+    int m_gridStep = 20;
     QList<ComponentInstance> m_components;
+    QList<WireSegment> m_wires;
+    QList<NetLabel> m_labels;
     QStringList m_spiceDirectives;
 };
 

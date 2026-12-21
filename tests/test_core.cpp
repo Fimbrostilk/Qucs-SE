@@ -1,4 +1,7 @@
+#include "qucsse/core/netlist_generator.h"
 #include "qucsse/core/schematic_document.h"
+#include "qucsse/core/schematic_serializer.h"
+#include "qucsse/core/symbol_library.h"
 #include "qucsse/core/version.h"
 
 #include <QtTest/QtTest>
@@ -12,17 +15,79 @@ private slots:
         QVERIFY(!qucsse::core::applicationVersion().isEmpty());
     }
 
-    void starterRcFilterGeneratesValidSpiceNetlist() {
-        const auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
-        QCOMPARE(doc.components().size(), 3);
-        QCOMPARE(doc.spiceDirectives().size(), 3);
+    void symbolLibraryLoadsStarterPack() {
+        qucsse::core::SymbolLibrary lib;
+        QStringList errors;
+        const int loaded = lib.loadDefaultSearchPaths(&errors);
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.join(QStringLiteral("; "))));
+        QVERIFY(loaded >= 7);
 
-        const QString netlist = doc.generateSpiceNetlist();
-        QVERIFY(netlist.contains(QStringLiteral("* RC Low-Pass Filter")));
-        QVERIFY(netlist.contains(QStringLiteral("R1 in out 1k")));
-        QVERIFY(netlist.contains(QStringLiteral("C1 out 0 100n")));
-        QVERIFY(netlist.contains(QStringLiteral(".ac dec 50 10 1Meg")));
-        QVERIFY(netlist.trimmed().endsWith(QStringLiteral(".end")));
+        QVERIFY(lib.find(QStringLiteral("circuitikz:R")) != nullptr);
+        QVERIFY(lib.find(QStringLiteral("circuitikz:R_eu")) != nullptr);
+        QVERIFY(lib.find(QStringLiteral("circuitikz:C")) != nullptr);
+        QVERIFY(lib.find(QStringLiteral("circuitikz:L")) != nullptr);
+        QVERIFY(lib.find(QStringLiteral("circuitikz:vsource")) != nullptr);
+        QVERIFY(lib.find(QStringLiteral("circuitikz:isource")) != nullptr);
+
+        const auto *gnd = lib.find(QStringLiteral("circuitikz:ground"));
+        QVERIFY(gnd != nullptr);
+        QVERIFY(gnd->isGround);
+    }
+
+    void schematicJsonRoundTripPreservesCircuit() {
+        const auto original = qucsse::core::SchematicDocument::createStarterRcFilter();
+        const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(original);
+        QVERIFY(!bytes.isEmpty());
+
+        QString err;
+        const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
+        QVERIFY2(restored.has_value(), qPrintable(err));
+        QCOMPARE(restored->title(), original.title());
+        QCOMPARE(restored->gridStep(), original.gridStep());
+        QCOMPARE(restored->components().size(), original.components().size());
+        QCOMPARE(restored->wires().size(), original.wires().size());
+        QCOMPARE(restored->labels().size(), original.labels().size());
+        QCOMPARE(restored->spiceDirectives(), original.spiceDirectives());
+    }
+
+    void starterRcFilterConnectivityAndNetlist() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 7);
+
+        const auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        const auto result = qucsse::core::NetlistGenerator::generate(doc, lib);
+
+        QVERIFY2(result.warnings.isEmpty(), qPrintable(result.warnings.join(QStringLiteral("; "))));
+        QVERIFY(result.netlist.contains(QStringLiteral("* RC Low-Pass Filter")));
+        QVERIFY(result.netlist.contains(QStringLiteral("V1 in 0 DC 0 AC 1 PULSE(0 5 1u 10n 10n 500u 1m)")));
+        QVERIFY(result.netlist.contains(QStringLiteral("R1 in out 1k")));
+        QVERIFY(result.netlist.contains(QStringLiteral("C1 out 0 100n")));
+        QVERIFY(result.netlist.contains(QStringLiteral(".ac dec 20 10 1Meg")));
+        QVERIFY(result.netlist.contains(QStringLiteral(".tran 5u 2m")));
+        QVERIFY(result.netlist.trimmed().endsWith(QStringLiteral(".end")));
+    }
+
+    void detectsMissingGroundWarningAndTJunctions() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 7);
+
+        qucsse::core::SchematicDocument doc(QStringLiteral("Voltage Divider T-Junction"));
+        // R1 horizontal from (-40, 0) to (40, 0)
+        doc.addComponent({QStringLiteral("c1"),
+                          QStringLiteral("R1"),
+                          QStringLiteral("circuitikz:R"),
+                          QPointF(0.0, 0.0),
+                          0,
+                          false,
+                          {{QStringLiteral("value"), QStringLiteral("10k")}}});
+        // Wire spanning (40, 0) -> (120, 0)
+        doc.addWire({QStringLiteral("w1"), QPointF(40.0, 0.0), QPointF(120.0, 0.0)});
+        // Label sitting mid-wire at (80, 0) -> must connect via T-junction
+        doc.addLabel({QStringLiteral("l1"), QStringLiteral("mid"), QPointF(80.0, 0.0)});
+
+        const auto result = qucsse::core::NetlistGenerator::generate(doc, lib);
+        QVERIFY(result.netlist.contains(QStringLiteral("R1 N001 mid 10k")));
+        QVERIFY(!result.warnings.isEmpty()); // missing ground warning expected
     }
 };
 

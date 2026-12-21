@@ -1,0 +1,30 @@
+{
+    "schemaVersion": 1,
+    "id": "circuitikz:R_eu",
+    "name": "Resistor (European / IEC)",
+    "category": "Passives",
+    "style": "european",
+    "isGround": false,
+    "spice": {
+        "prefix": "R",
+        "template": "{designator} {pin:1} {pin:2} {value}",
+        "defaultParams": {
+            "value": "1k"
+        }
+    },
+    "circuitikz": {
+        "element": "european resistor",
+        "lcapyPrefix": "R"
+    },
+    "labelOffset": { "x": 0, "y": -20 },
+    "valueOffset": { "x": 0, "y": 22 },
+    "pins": [
+        { "name": "1", "x": -40, "y": 0, "direction": "left" },
+        { "name": "2", "x": 40, "y": 0, "direction": "right" }
+    ],
+    "primitives": [
+        { "type": "line", "x1": -40, "y1": 0, "x2": -22, "y2": 0, "role": "component" },
+        { "type": "rect", "x": -22, "y": -8, "width": 44, "height": 16, "role": "component" },
+        { "type": "line", "x1": 22, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+    ]
+}

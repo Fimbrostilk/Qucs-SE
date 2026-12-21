@@ -1,0 +1,220 @@
+#include "undo_commands.h"
+
+#include "qucsse/schematic/schematic_canvas.h"
+
+namespace qucsse::schematic {
+
+AddComponentCommand::AddComponentCommand(SchematicCanvas *canvas, core::ComponentInstance comp)
+    : QUndoCommand(QObject::tr("Place %1").arg(comp.designator)), m_canvas(canvas),
+      m_comp(std::move(comp)) {}
+
+void AddComponentCommand::undo() {
+    m_canvas->mutableDocument().removeComponent(m_comp.id);
+    m_canvas->notifyDocumentMutated();
+}
+
+void AddComponentCommand::redo() {
+    m_canvas->mutableDocument().addComponent(m_comp);
+    m_canvas->notifyDocumentMutated({m_comp.id});
+}
+
+AddWiresCommand::AddWiresCommand(SchematicCanvas *canvas, QList<core::WireSegment> wires)
+    : QUndoCommand(QObject::tr("Draw Wire")), m_canvas(canvas), m_wires(std::move(wires)) {}
+
+void AddWiresCommand::undo() {
+    for (const auto &w : m_wires) {
+        m_canvas->mutableDocument().removeWire(w.id);
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
+void AddWiresCommand::redo() {
+    for (const auto &w : m_wires) {
+        m_canvas->mutableDocument().addWire(w);
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
+AddNetLabelCommand::AddNetLabelCommand(SchematicCanvas *canvas, core::NetLabel label)
+    : QUndoCommand(QObject::tr("Add Net Label '%1'").arg(label.name)), m_canvas(canvas),
+      m_label(std::move(label)) {}
+
+void AddNetLabelCommand::undo() {
+    m_canvas->mutableDocument().removeLabel(m_label.id);
+    m_canvas->notifyDocumentMutated();
+}
+
+void AddNetLabelCommand::redo() {
+    m_canvas->mutableDocument().addLabel(m_label);
+    m_canvas->notifyDocumentMutated({m_label.id});
+}
+
+DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,
+                                       QList<core::ComponentInstance> components,
+                                       QList<core::WireSegment> wires,
+                                       QList<core::NetLabel> labels)
+    : QUndoCommand(QObject::tr("Delete Selection")), m_canvas(canvas),
+      m_components(std::move(components)), m_wires(std::move(wires)), m_labels(std::move(labels)) {}
+
+void DeleteItemsCommand::undo() {
+    for (const auto &c : m_components) {
+        m_canvas->mutableDocument().addComponent(c);
+    }
+    for (const auto &w : m_wires) {
+        m_canvas->mutableDocument().addWire(w);
+    }
+    for (const auto &l : m_labels) {
+        m_canvas->mutableDocument().addLabel(l);
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
+void DeleteItemsCommand::redo() {
+    for (const auto &c : m_components) {
+        m_canvas->mutableDocument().removeComponent(c.id);
+    }
+    for (const auto &w : m_wires) {
+        m_canvas->mutableDocument().removeWire(w.id);
+    }
+    for (const auto &l : m_labels) {
+        m_canvas->mutableDocument().removeLabel(l.id);
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
+MoveItemsCommand::MoveItemsCommand(SchematicCanvas *canvas, QList<Entry> entries)
+    : QUndoCommand(QObject::tr("Move Items")), m_canvas(canvas), m_entries(std::move(entries)) {}
+
+void MoveItemsCommand::undo() {
+    QSet<QString> ids;
+    for (const auto &e : m_entries) {
+        ids.insert(e.id);
+        if (e.isLabel) {
+            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
+                lbl->position = e.oldPos;
+            }
+        } else {
+            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
+                comp->position = e.oldPos;
+            }
+        }
+    }
+    m_canvas->notifyDocumentMutated(ids);
+}
+
+void MoveItemsCommand::redo() {
+    QSet<QString> ids;
+    for (const auto &e : m_entries) {
+        ids.insert(e.id);
+        if (e.isLabel) {
+            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
+                lbl->position = e.newPos;
+            }
+        } else {
+            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
+                comp->position = e.newPos;
+            }
+        }
+    }
+    m_canvas->notifyDocumentMutated(ids);
+}
+
+TransformComponentsCommand::TransformComponentsCommand(SchematicCanvas *canvas,
+                                                       QList<Entry> entries,
+                                                       const QString &text)
+    : QUndoCommand(text), m_canvas(canvas), m_entries(std::move(entries)) {}
+
+void TransformComponentsCommand::undo() {
+    QSet<QString> ids;
+    for (const auto &e : m_entries) {
+        ids.insert(e.id);
+        if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
+            comp->rotationDeg = e.oldRot;
+            comp->mirrorX = e.oldMirror;
+        }
+    }
+    m_canvas->notifyDocumentMutated(ids);
+}
+
+void TransformComponentsCommand::redo() {
+    QSet<QString> ids;
+    for (const auto &e : m_entries) {
+        ids.insert(e.id);
+        if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
+            comp->rotationDeg = e.newRot;
+            comp->mirrorX = e.newMirror;
+        }
+    }
+    m_canvas->notifyDocumentMutated(ids);
+}
+
+EditComponentPropertiesCommand::EditComponentPropertiesCommand(SchematicCanvas *canvas,
+                                                               QString compId,
+                                                               QString oldDesignator,
+                                                               QMap<QString, QString> oldParams,
+                                                               QString newDesignator,
+                                                               QMap<QString, QString> newParams)
+    : QUndoCommand(QObject::tr("Edit %1").arg(newDesignator)), m_canvas(canvas),
+      m_compId(std::move(compId)), m_oldDesignator(std::move(oldDesignator)),
+      m_oldParams(std::move(oldParams)), m_newDesignator(std::move(newDesignator)),
+      m_newParams(std::move(newParams)) {}
+
+void EditComponentPropertiesCommand::undo() {
+    if (auto *comp = m_canvas->mutableDocument().findComponent(m_compId)) {
+        comp->designator = m_oldDesignator;
+        comp->parameters = m_oldParams;
+    }
+    m_canvas->notifyDocumentMutated({m_compId});
+}
+
+void EditComponentPropertiesCommand::redo() {
+    if (auto *comp = m_canvas->mutableDocument().findComponent(m_compId)) {
+        comp->designator = m_newDesignator;
+        comp->parameters = m_newParams;
+    }
+    m_canvas->notifyDocumentMutated({m_compId});
+}
+
+EditLabelCommand::EditLabelCommand(SchematicCanvas *canvas,
+                                   QString labelId,
+                                   QString oldName,
+                                   QString newName)
+    : QUndoCommand(QObject::tr("Rename Net Label")), m_canvas(canvas),
+      m_labelId(std::move(labelId)), m_oldName(std::move(oldName)), m_newName(std::move(newName)) {}
+
+void EditLabelCommand::undo() {
+    if (auto *lbl = m_canvas->mutableDocument().findLabel(m_labelId)) {
+        lbl->name = m_oldName;
+    }
+    m_canvas->notifyDocumentMutated({m_labelId});
+}
+
+void EditLabelCommand::redo() {
+    if (auto *lbl = m_canvas->mutableDocument().findLabel(m_labelId)) {
+        lbl->name = m_newName;
+    }
+    m_canvas->notifyDocumentMutated({m_labelId});
+}
+
+EditDocumentMetadataCommand::EditDocumentMetadataCommand(SchematicCanvas *canvas,
+                                                         QString oldTitle,
+                                                         QStringList oldDirectives,
+                                                         QString newTitle,
+                                                         QStringList newDirectives)
+    : QUndoCommand(QObject::tr("Edit Circuit Directives")), m_canvas(canvas),
+      m_oldTitle(std::move(oldTitle)), m_oldDirectives(std::move(oldDirectives)),
+      m_newTitle(std::move(newTitle)), m_newDirectives(std::move(newDirectives)) {}
+
+void EditDocumentMetadataCommand::undo() {
+    m_canvas->mutableDocument().setTitle(m_oldTitle);
+    m_canvas->mutableDocument().setSpiceDirectives(m_oldDirectives);
+    m_canvas->notifyDocumentMutated();
+}
+
+void EditDocumentMetadataCommand::redo() {
+    m_canvas->mutableDocument().setTitle(m_newTitle);
+    m_canvas->mutableDocument().setSpiceDirectives(m_newDirectives);
+    m_canvas->notifyDocumentMutated();
+}
+
+} // namespace qucsse::schematic

@@ -1,10 +1,17 @@
 #include "qucsse/schematic/schematic_canvas.h"
 
+#include "schematic_items.h"
+#include "undo_commands.h"
+
 #include <QEvent>
+#include <QGraphicsLineItem>
 #include <QGraphicsScene>
+#include <QInputDialog>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
+#include <QPen>
 #include <QScrollBar>
 #include <QWheelEvent>
 
@@ -18,9 +25,39 @@ constexpr double kMinZoom = 0.15;
 constexpr double kMaxZoom = 8.0;
 constexpr double kZoomStepFactor = 1.15;
 constexpr qreal kSceneExtent = 10000.0;
+
+struct IntPt {
+    int x = 0;
+    int y = 0;
+    bool operator<(const IntPt &o) const { return (y != o.y) ? (y < o.y) : (x < o.x); }
+    bool operator==(const IntPt &o) const = default;
+};
+
+size_t qHash(const IntPt &p, size_t seed = 0) noexcept {
+    return qHashMulti(seed, p.x, p.y);
+}
+
+IntPt toIntPt(const QPointF &p) {
+    return {static_cast<int>(std::llround(p.x())), static_cast<int>(std::llround(p.y()))};
+}
+
+bool strictlyOnSegment(const IntPt &p, const IntPt &a, const IntPt &b) {
+    if (p == a || p == b) {
+        return false;
+    }
+    const long long cross = static_cast<long long>(b.x - a.x) * (p.y - a.y) -
+                            static_cast<long long>(b.y - a.y) * (p.x - a.x);
+    if (cross != 0) {
+        return false;
+    }
+    return p.x >= std::min(a.x, b.x) && p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) &&
+           p.y <= std::max(a.y, b.y);
+}
+
 } // namespace
 
-SchematicCanvas::SchematicCanvas(QWidget *parent) : QGraphicsView(parent) {
+SchematicCanvas::SchematicCanvas(QWidget *parent)
+    : QGraphicsView(parent), m_undoStack(new QUndoStack(this)) {
     auto *scene = new QGraphicsScene(this);
     scene->setSceneRect(-kSceneExtent, -kSceneExtent, kSceneExtent * 2.0, kSceneExtent * 2.0);
     setScene(scene);
@@ -31,16 +68,27 @@ SchematicCanvas::SchematicCanvas(QWidget *parent) : QGraphicsView(parent) {
     setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
     setDragMode(QGraphicsView::RubberBandDrag);
     setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+
+    connect(scene, &QGraphicsScene::selectionChanged, this, &SchematicCanvas::selectionChanged);
 
     centerOn(0.0, 0.0);
 }
 
-double SchematicCanvas::zoomFactor() const {
-    return m_zoomFactor;
+void SchematicCanvas::setSymbolLibrary(const core::SymbolLibrary *library) {
+    m_symbolLibrary = library;
+    rebuildScene();
 }
 
-int SchematicCanvas::gridStep() const {
-    return m_gridStep;
+void SchematicCanvas::setDocument(core::SchematicDocument doc) {
+    setSelectMode();
+    m_document = std::move(doc);
+    m_gridStep = m_document.gridStep();
+    m_undoStack->clear();
+    rebuildScene();
+    centerOn(0.0, 0.0);
+    emit documentChanged();
+    emit selectionChanged();
 }
 
 void SchematicCanvas::setGridStep(int step) {
@@ -48,7 +96,13 @@ void SchematicCanvas::setGridStep(int step) {
         return;
     }
     m_gridStep = step;
+    m_document.setGridStep(step);
     viewport()->update();
+}
+
+QPointF SchematicCanvas::snapToGrid(const QPointF &pt) const {
+    const double s = static_cast<double>(m_gridStep);
+    return QPointF(std::round(pt.x() / s) * s, std::round(pt.y() / s) * s);
 }
 
 void SchematicCanvas::zoomIn() {
@@ -75,25 +129,363 @@ void SchematicCanvas::applyZoomFactor(double factor) {
     emit zoomChanged(m_zoomFactor);
 }
 
+void SchematicCanvas::clearInteractivePreviews() {
+    if (m_ghostItem) {
+        scene()->removeItem(m_ghostItem);
+        delete m_ghostItem;
+        m_ghostItem = nullptr;
+    }
+    if (m_wirePreview1) {
+        scene()->removeItem(m_wirePreview1);
+        delete m_wirePreview1;
+        m_wirePreview1 = nullptr;
+    }
+    if (m_wirePreview2) {
+        scene()->removeItem(m_wirePreview2);
+        delete m_wirePreview2;
+        m_wirePreview2 = nullptr;
+    }
+    m_wireDrawing = false;
+}
+
+void SchematicCanvas::setSelectMode() {
+    clearInteractivePreviews();
+    m_mode = EditorMode::Select;
+    m_placeSymbolId.clear();
+    setDragMode(QGraphicsView::RubberBandDrag);
+    unsetCursor();
+    emit editorModeChanged(m_mode, tr("Select / Move (W: Wire, L: Label, R: Rotate, M: Mirror, Del: Delete)"));
+}
+
+void SchematicCanvas::startPlaceComponent(const QString &symbolId) {
+    if (!m_symbolLibrary || !m_symbolLibrary->find(symbolId)) {
+        return;
+    }
+    clearInteractivePreviews();
+    m_mode = EditorMode::PlaceComponent;
+    m_placeSymbolId = symbolId;
+    m_placeRotation = 0;
+    m_placeMirrorX = false;
+    setDragMode(QGraphicsView::NoDrag);
+    setCursor(Qt::CrossCursor);
+    setFocus();
+
+    const auto *sym = m_symbolLibrary->find(symbolId);
+    emit editorModeChanged(m_mode,
+                           tr("Place %1 — Left-click: place | R: rotate | M: mirror | Esc/Right-click: cancel")
+                               .arg(sym->name));
+}
+
+void SchematicCanvas::startDrawWire() {
+    clearInteractivePreviews();
+    m_mode = EditorMode::DrawWire;
+    m_wireDrawing = false;
+    m_wireHorizontalFirst = true;
+    setDragMode(QGraphicsView::NoDrag);
+    setCursor(Qt::CrossCursor);
+    setFocus();
+    emit editorModeChanged(
+        m_mode, tr("Draw Wire — Click start & end | Space: flip corner | Esc/Right-click: finish"));
+}
+
+void SchematicCanvas::startPlaceLabel() {
+    clearInteractivePreviews();
+    m_mode = EditorMode::PlaceLabel;
+    setDragMode(QGraphicsView::NoDrag);
+    setCursor(Qt::CrossCursor);
+    setFocus();
+    emit editorModeChanged(m_mode, tr("Place Net Label — Click on a wire or pin | Esc: cancel"));
+}
+
+QString SchematicCanvas::selectedComponentId() const {
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::Component)) {
+            return static_cast<ComponentGraphicsItem *>(item)->componentId();
+        }
+    }
+    return {};
+}
+
+QString SchematicCanvas::selectedLabelId() const {
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::NetLabel)) {
+            return static_cast<NetLabelGraphicsItem *>(item)->labelId();
+        }
+    }
+    return {};
+}
+
+void SchematicCanvas::rotateSelected() {
+    if (m_mode == EditorMode::PlaceComponent) {
+        m_placeRotation = (m_placeRotation + 90) % 360;
+        if (m_ghostItem) {
+            updateGhostComponent(m_ghostItem->pos());
+        }
+        return;
+    }
+
+    QList<TransformComponentsCommand::Entry> entries;
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::Component)) {
+            const auto *ci = static_cast<ComponentGraphicsItem *>(item);
+            const auto &inst = ci->instance();
+            entries.push_back({inst.id, inst.rotationDeg, inst.mirrorX,
+                               (inst.rotationDeg + 90) % 360, inst.mirrorX});
+        }
+    }
+    if (!entries.isEmpty()) {
+        m_undoStack->push(new TransformComponentsCommand(this, std::move(entries), tr("Rotate")));
+    }
+}
+
+void SchematicCanvas::mirrorSelected() {
+    if (m_mode == EditorMode::PlaceComponent) {
+        m_placeMirrorX = !m_placeMirrorX;
+        if (m_ghostItem) {
+            updateGhostComponent(m_ghostItem->pos());
+        }
+        return;
+    }
+
+    QList<TransformComponentsCommand::Entry> entries;
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::Component)) {
+            const auto *ci = static_cast<ComponentGraphicsItem *>(item);
+            const auto &inst = ci->instance();
+            entries.push_back({inst.id, inst.rotationDeg, inst.mirrorX, inst.rotationDeg,
+                               !inst.mirrorX});
+        }
+    }
+    if (!entries.isEmpty()) {
+        m_undoStack->push(new TransformComponentsCommand(this, std::move(entries), tr("Mirror")));
+    }
+}
+
+void SchematicCanvas::deleteSelected() {
+    QList<core::ComponentInstance> comps;
+    QList<core::WireSegment> wires;
+    QList<core::NetLabel> labels;
+
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        switch (static_cast<ItemKind>(item->type())) {
+        case ItemKind::Component:
+            comps.push_back(static_cast<ComponentGraphicsItem *>(item)->instance());
+            break;
+        case ItemKind::Wire:
+            wires.push_back(static_cast<WireGraphicsItem *>(item)->segment());
+            break;
+        case ItemKind::NetLabel:
+            labels.push_back(static_cast<NetLabelGraphicsItem *>(item)->label());
+            break;
+        case ItemKind::Junction:
+            break;
+        }
+    }
+
+    if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty()) {
+        m_undoStack->push(
+            new DeleteItemsCommand(this, std::move(comps), std::move(wires), std::move(labels)));
+    }
+}
+
+void SchematicCanvas::updateComponentProperties(const QString &compId,
+                                                const QString &designator,
+                                                const QMap<QString, QString> &params) {
+    const auto *comp = m_document.findComponent(compId);
+    if (!comp) {
+        return;
+    }
+    if (comp->designator == designator && comp->parameters == params) {
+        return;
+    }
+    m_undoStack->push(new EditComponentPropertiesCommand(this, compId, comp->designator,
+                                                         comp->parameters, designator, params));
+}
+
+void SchematicCanvas::updateLabelName(const QString &labelId, const QString &name) {
+    const auto *lbl = m_document.findLabel(labelId);
+    if (!lbl || lbl->name == name || name.trimmed().isEmpty()) {
+        return;
+    }
+    m_undoStack->push(new EditLabelCommand(this, labelId, lbl->name, name.trimmed()));
+}
+
+void SchematicCanvas::updateDocumentMetadata(const QString &title,
+                                             const QStringList &directives) {
+    if (m_document.title() == title && m_document.spiceDirectives() == directives) {
+        return;
+    }
+    m_undoStack->push(new EditDocumentMetadataCommand(this, m_document.title(),
+                                                      m_document.spiceDirectives(), title,
+                                                      directives));
+}
+
+void SchematicCanvas::notifyDocumentMutated(const QSet<QString> &preserveSelectionIds) {
+    rebuildScene(preserveSelectionIds);
+    emit documentChanged();
+    emit selectionChanged();
+}
+
+void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
+    // Save interactive previews state before clearing scene
+    const bool hadGhost = (m_ghostItem != nullptr);
+    const QPointF ghostPos = hadGhost ? m_ghostItem->pos() : QPointF();
+    clearInteractivePreviews();
+
+    scene()->blockSignals(true);
+    scene()->clear();
+
+    for (const auto &wire : m_document.wires()) {
+        auto *wItem = new WireGraphicsItem(wire);
+        scene()->addItem(wItem);
+        if (preserveSelectionIds.contains(wire.id)) {
+            wItem->setSelected(true);
+        }
+    }
+
+    for (const auto &comp : m_document.components()) {
+        const core::SymbolDefinition *sym =
+            m_symbolLibrary ? m_symbolLibrary->find(comp.symbolId) : nullptr;
+        auto *cItem = new ComponentGraphicsItem(comp, sym, m_gridStep, false);
+        scene()->addItem(cItem);
+        if (preserveSelectionIds.contains(comp.id)) {
+            cItem->setSelected(true);
+        }
+    }
+
+    for (const auto &lbl : m_document.labels()) {
+        auto *lItem = new NetLabelGraphicsItem(lbl, m_gridStep);
+        scene()->addItem(lItem);
+        if (preserveSelectionIds.contains(lbl.id)) {
+            lItem->setSelected(true);
+        }
+    }
+
+    rebuildJunctions();
+    scene()->blockSignals(false);
+
+    if (hadGhost && m_mode == EditorMode::PlaceComponent) {
+        updateGhostComponent(ghostPos);
+    }
+}
+
+void SchematicCanvas::rebuildJunctions() {
+    QMap<IntPt, int> endpointDegree;
+    QSet<IntPt> tJunctionPoints;
+
+    for (const auto &w : m_document.wires()) {
+        endpointDegree[toIntPt(w.start)] += 1;
+        endpointDegree[toIntPt(w.end)] += 1;
+    }
+
+    QList<IntPt> pinPoints;
+    if (m_symbolLibrary) {
+        for (const auto &comp : m_document.components()) {
+            const auto *sym = m_symbolLibrary->find(comp.symbolId);
+            if (!sym) {
+                continue;
+            }
+            for (const auto &pin : sym->pins) {
+                const QPointF sp = core::transformSymbolPoint(
+                    pin.position, comp.position, comp.rotationDeg, comp.mirrorX);
+                const IntPt ip = toIntPt(sp);
+                endpointDegree[ip] += 1;
+                pinPoints.push_back(ip);
+            }
+        }
+    }
+
+    // Check for T-junctions where an endpoint or pin sits strictly on another wire segment
+    QList<IntPt> allNodes = endpointDegree.keys();
+    for (const auto &w : m_document.wires()) {
+        const IntPt a = toIntPt(w.start);
+        const IntPt b = toIntPt(w.end);
+        for (const IntPt &pt : allNodes) {
+            if (strictlyOnSegment(pt, a, b)) {
+                tJunctionPoints.insert(pt);
+            }
+        }
+    }
+
+    QSet<IntPt> junctionPositions = tJunctionPoints;
+    for (auto it = endpointDegree.cbegin(); it != endpointDegree.cend(); ++it) {
+        if (it.value() >= 3) {
+            junctionPositions.insert(it.key());
+        }
+    }
+
+    for (const IntPt &jp : junctionPositions) {
+        scene()->addItem(new JunctionGraphicsItem(QPointF(jp.x, jp.y)));
+    }
+}
+
+void SchematicCanvas::updateGhostComponent(const QPointF &scenePos) {
+    if (!m_symbolLibrary) {
+        return;
+    }
+    const auto *sym = m_symbolLibrary->find(m_placeSymbolId);
+    if (!sym) {
+        return;
+    }
+
+    if (m_ghostItem) {
+        scene()->removeItem(m_ghostItem);
+        delete m_ghostItem;
+        m_ghostItem = nullptr;
+    }
+
+    core::ComponentInstance preview;
+    preview.id = QStringLiteral("__ghost__");
+    preview.designator = m_document.nextDesignator(sym->spice.prefix);
+    preview.symbolId = sym->id;
+    preview.position = snapToGrid(scenePos);
+    preview.rotationDeg = m_placeRotation;
+    preview.mirrorX = m_placeMirrorX;
+    preview.parameters = sym->spice.defaultParams;
+
+    m_ghostItem = new ComponentGraphicsItem(preview, sym, m_gridStep, true);
+    scene()->addItem(m_ghostItem);
+}
+
+void SchematicCanvas::updateWirePreview(const QPointF &scenePos) {
+    if (!m_wireDrawing) {
+        return;
+    }
+
+    const QPointF endPt = snapToGrid(scenePos);
+    const QPointF corner = m_wireHorizontalFirst ? QPointF(endPt.x(), m_wireStart.y())
+                                                 : QPointF(m_wireStart.x(), endPt.y());
+
+    QPen pen(palette().color(QPalette::Link), 2.0, Qt::DashLine, Qt::RoundCap);
+    if (!m_wirePreview1) {
+        m_wirePreview1 = scene()->addLine(QLineF(), pen);
+        m_wirePreview1->setZValue(9.0);
+    }
+    if (!m_wirePreview2) {
+        m_wirePreview2 = scene()->addLine(QLineF(), pen);
+        m_wirePreview2->setZValue(9.0);
+    }
+
+    m_wirePreview1->setLine(QLineF(m_wireStart, corner));
+    m_wirePreview2->setLine(QLineF(corner, endPt));
+}
+
 void SchematicCanvas::drawBackground(QPainter *painter, const QRectF &rect) {
     const QPalette pal = palette();
-    const QColor bgColor = pal.color(QPalette::Base);
-    painter->fillRect(rect, bgColor);
+    painter->fillRect(rect, pal.color(QPalette::Base));
 
     const QColor textColor = pal.color(QPalette::Text);
     QColor minorGridColor = textColor;
-    minorGridColor.setAlphaF(0.22);
+    minorGridColor.setAlphaF(0.20);
 
     QColor majorGridColor = textColor;
-    majorGridColor.setAlphaF(0.38);
+    majorGridColor.setAlphaF(0.36);
 
     QColor axisColor = pal.color(QPalette::Highlight);
-    axisColor.setAlphaF(0.45);
+    axisColor.setAlphaF(0.42);
 
     const qreal step = static_cast<qreal>(m_gridStep);
     const qreal majorStep = step * 5.0;
-
-    // Adapt dot density when zoomed far out to stay fast and clean.
     const qreal effectiveStep = (m_zoomFactor < 0.45) ? majorStep : step;
 
     const qreal left = std::floor(rect.left() / effectiveStep) * effectiveStep;
@@ -133,7 +525,6 @@ void SchematicCanvas::drawBackground(QPainter *painter, const QRectF &rect) {
         painter->drawPoints(majorPoints.constData(), static_cast<int>(majorPoints.size()));
     }
 
-    // Subtle origin crosshair at (0, 0)
     QPen axisPen(axisColor);
     axisPen.setCosmetic(true);
     axisPen.setWidthF(1.0);
@@ -165,7 +556,100 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
         event->accept();
         return;
     }
+
+    if (event->button() == Qt::RightButton && m_mode != EditorMode::Select) {
+        if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
+            clearInteractivePreviews();
+        } else {
+            setSelectMode();
+        }
+        event->accept();
+        return;
+    }
+
+    const QPointF snapped = snapToGrid(mapToScene(event->pos()));
+
+    if (event->button() == Qt::LeftButton) {
+        if (m_mode == EditorMode::PlaceComponent) {
+            const auto *sym = m_symbolLibrary ? m_symbolLibrary->find(m_placeSymbolId) : nullptr;
+            if (sym) {
+                core::ComponentInstance comp;
+                comp.id = core::SchematicDocument::generateId(QStringLiteral("comp"));
+                comp.designator = m_document.nextDesignator(sym->spice.prefix);
+                comp.symbolId = sym->id;
+                comp.position = snapped;
+                comp.rotationDeg = m_placeRotation;
+                comp.mirrorX = m_placeMirrorX;
+                comp.parameters = sym->spice.defaultParams;
+                m_undoStack->push(new AddComponentCommand(this, std::move(comp)));
+                updateGhostComponent(snapped);
+            }
+            event->accept();
+            return;
+        }
+
+        if (m_mode == EditorMode::DrawWire) {
+            if (!m_wireDrawing) {
+                m_wireDrawing = true;
+                m_wireStart = snapped;
+                updateWirePreview(snapped);
+            } else {
+                const QPointF corner = m_wireHorizontalFirst ? QPointF(snapped.x(), m_wireStart.y())
+                                                             : QPointF(m_wireStart.x(), snapped.y());
+                QList<core::WireSegment> segs;
+                if (m_wireStart != corner) {
+                    segs.push_back({core::SchematicDocument::generateId(QStringLiteral("wire")),
+                                    m_wireStart, corner});
+                }
+                if (corner != snapped) {
+                    segs.push_back({core::SchematicDocument::generateId(QStringLiteral("wire")),
+                                    corner, snapped});
+                }
+                if (!segs.isEmpty()) {
+                    m_undoStack->push(new AddWiresCommand(this, std::move(segs)));
+                }
+                // Chain wire drawing from the newly placed endpoint
+                m_wireDrawing = true;
+                m_wireStart = snapped;
+                updateWirePreview(snapped);
+            }
+            event->accept();
+            return;
+        }
+
+        if (m_mode == EditorMode::PlaceLabel) {
+            bool ok = false;
+            const QString name = QInputDialog::getText(
+                this, tr("Place Net Label"), tr("Net name (e.g. in, out, vcc, 0):"),
+                QLineEdit::Normal, QStringLiteral("net1"), &ok);
+            if (ok && !name.trimmed().isEmpty()) {
+                core::NetLabel lbl;
+                lbl.id = core::SchematicDocument::generateId(QStringLiteral("lbl"));
+                lbl.name = name.trimmed();
+                lbl.position = snapped;
+                m_undoStack->push(new AddNetLabelCommand(this, std::move(lbl)));
+            }
+            setSelectMode();
+            event->accept();
+            return;
+        }
+    }
+
     QGraphicsView::mousePressEvent(event);
+
+    // Remember initial positions of selected movable items for Undo on drag release
+    if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select) {
+        m_trackingMove = false;
+        for (QGraphicsItem *item : scene()->selectedItems()) {
+            if (item->type() == static_cast<int>(ItemKind::Component)) {
+                static_cast<ComponentGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
+            } else if (item->type() == static_cast<int>(ItemKind::NetLabel)) {
+                static_cast<NetLabelGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
+            }
+        }
+    }
 }
 
 void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
@@ -175,21 +659,98 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
         horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
         verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
         event->accept();
+        return;
+    }
+
+    const QPointF scenePos = mapToScene(event->pos());
+    if (m_mode == EditorMode::PlaceComponent) {
+        updateGhostComponent(scenePos);
+    } else if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
+        updateWirePreview(scenePos);
     } else {
         QGraphicsView::mouseMoveEvent(event);
     }
 
-    emit cursorPositionChanged(mapToScene(event->pos()));
+    emit cursorPositionChanged(snapToGrid(scenePos));
 }
 
 void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::MiddleButton && m_panning) {
         m_panning = false;
-        unsetCursor();
+        if (m_mode == EditorMode::Select) {
+            unsetCursor();
+        } else {
+            setCursor(Qt::CrossCursor);
+        }
         event->accept();
         return;
     }
+
     QGraphicsView::mouseReleaseEvent(event);
+
+    if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select && m_trackingMove) {
+        m_trackingMove = false;
+        QList<MoveItemsCommand::Entry> moved;
+        for (QGraphicsItem *item : scene()->selectedItems()) {
+            if (item->type() == static_cast<int>(ItemKind::Component)) {
+                auto *ci = static_cast<ComponentGraphicsItem *>(item);
+                if (ci->pos() != ci->dragStartPos()) {
+                    moved.push_back({ci->componentId(), false, ci->dragStartPos(), ci->pos()});
+                }
+            } else if (item->type() == static_cast<int>(ItemKind::NetLabel)) {
+                auto *li = static_cast<NetLabelGraphicsItem *>(item);
+                if (li->pos() != li->dragStartPos()) {
+                    moved.push_back({li->labelId(), true, li->dragStartPos(), li->pos()});
+                }
+            }
+        }
+        if (!moved.isEmpty()) {
+            m_undoStack->push(new MoveItemsCommand(this, std::move(moved)));
+        }
+    }
+}
+
+void SchematicCanvas::keyPressEvent(QKeyEvent *event) {
+    if (event->modifiers() == Qt::NoModifier) {
+        switch (event->key()) {
+        case Qt::Key_Escape:
+            setSelectMode();
+            event->accept();
+            return;
+        case Qt::Key_W:
+            startDrawWire();
+            event->accept();
+            return;
+        case Qt::Key_L:
+            startPlaceLabel();
+            event->accept();
+            return;
+        case Qt::Key_R:
+            rotateSelected();
+            event->accept();
+            return;
+        case Qt::Key_M:
+            mirrorSelected();
+            event->accept();
+            return;
+        case Qt::Key_Space:
+            if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
+                m_wireHorizontalFirst = !m_wireHorizontalFirst;
+                updateWirePreview(mapToScene(mapFromGlobal(QCursor::pos())));
+                event->accept();
+                return;
+            }
+            break;
+        case Qt::Key_Delete:
+        case Qt::Key_Backspace:
+            deleteSelected();
+            event->accept();
+            return;
+        default:
+            break;
+        }
+    }
+    QGraphicsView::keyPressEvent(event);
 }
 
 void SchematicCanvas::changeEvent(QEvent *event) {

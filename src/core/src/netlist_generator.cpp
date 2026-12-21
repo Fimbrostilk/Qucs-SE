@@ -1,0 +1,320 @@
+#include "qucsse/core/netlist_generator.h"
+
+#include <QHash>
+#include <QRegularExpression>
+#include <QSet>
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <vector>
+
+namespace qucsse::core {
+
+namespace {
+
+struct GridPoint {
+    int x = 0;
+    int y = 0;
+
+    bool operator==(const GridPoint &other) const = default;
+    bool operator<(const GridPoint &other) const {
+        if (y != other.y) {
+            return y < other.y;
+        }
+        return x < other.x;
+    }
+};
+
+GridPoint toGridPoint(const QPointF &pt) {
+    return GridPoint{static_cast<int>(std::llround(pt.x())),
+                     static_cast<int>(std::llround(pt.y()))};
+}
+
+bool pointOnSegment(const GridPoint &p, const GridPoint &a, const GridPoint &b) {
+    const long long cross = static_cast<long long>(b.x - a.x) * (p.y - a.y) -
+                            static_cast<long long>(b.y - a.y) * (p.x - a.x);
+    if (cross != 0) {
+        return false;
+    }
+    const int minX = std::min(a.x, b.x);
+    const int maxX = std::max(a.x, b.x);
+    const int minY = std::min(a.y, b.y);
+    const int maxY = std::max(a.y, b.y);
+    return p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY;
+}
+
+class UnionFind {
+public:
+    explicit UnionFind(int n) : m_parent(static_cast<size_t>(n)) {
+        std::iota(m_parent.begin(), m_parent.end(), 0);
+    }
+
+    int find(int x) {
+        while (m_parent[static_cast<size_t>(x)] != x) {
+            m_parent[static_cast<size_t>(x)] =
+                m_parent[static_cast<size_t>(m_parent[static_cast<size_t>(x)])];
+            x = m_parent[static_cast<size_t>(x)];
+        }
+        return x;
+    }
+
+    void unite(int a, int b) {
+        int ra = find(a);
+        int rb = find(b);
+        if (ra != rb) {
+            m_parent[static_cast<size_t>(rb)] = ra;
+        }
+    }
+
+private:
+    std::vector<int> m_parent;
+};
+
+bool isGroundLabel(const QString &name) {
+    return name == QStringLiteral("0") || name.compare(QStringLiteral("GND"), Qt::CaseInsensitive) == 0;
+}
+
+} // namespace
+
+NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
+                                         const SymbolLibrary &library) {
+    NetlistResult result;
+
+    // 1. Collect all unique grid points referenced by wires, pins, and labels.
+    QMap<GridPoint, int> pointIndex;
+    QList<GridPoint> points;
+    auto internPoint = [&](const GridPoint &gp) -> int {
+        const auto it = pointIndex.constFind(gp);
+        if (it != pointIndex.constEnd()) {
+            return it.value();
+        }
+        const int idx = static_cast<int>(points.size());
+        pointIndex.insert(gp, idx);
+        points.push_back(gp);
+        return idx;
+    };
+
+    struct WireIndices {
+        int a = -1;
+        int b = -1;
+        GridPoint pa;
+        GridPoint pb;
+    };
+    QList<WireIndices> wireList;
+    for (const auto &wire : doc.wires()) {
+        const GridPoint pa = toGridPoint(wire.start);
+        const GridPoint pb = toGridPoint(wire.end);
+        const int ia = internPoint(pa);
+        const int ib = internPoint(pb);
+        wireList.push_back({ia, ib, pa, pb});
+    }
+
+    struct PinRef {
+        QString compId;
+        QString pinName;
+        int pointIdx = -1;
+    };
+    QList<PinRef> pinRefs;
+    QSet<int> groundPoints;
+
+    for (const auto &comp : doc.components()) {
+        const SymbolDefinition *sym = library.find(comp.symbolId);
+        if (!sym) {
+            result.warnings << QStringLiteral("Unknown symbol '%1' for component '%2'.")
+                                   .arg(comp.symbolId, comp.designator);
+            continue;
+        }
+        for (const auto &pin : sym->pins) {
+            const QPointF scenePos =
+                transformSymbolPoint(pin.position, comp.position, comp.rotationDeg, comp.mirrorX);
+            const int pidx = internPoint(toGridPoint(scenePos));
+            pinRefs.push_back({comp.id, pin.name, pidx});
+            if (sym->isGround) {
+                groundPoints.insert(pidx);
+            }
+        }
+    }
+
+    struct LabelRef {
+        QString name;
+        int pointIdx = -1;
+    };
+    QList<LabelRef> labelRefs;
+    for (const auto &lbl : doc.labels()) {
+        const QString trimmed = lbl.name.trimmed();
+        if (trimmed.isEmpty()) {
+            continue;
+        }
+        const int pidx = internPoint(toGridPoint(lbl.position));
+        labelRefs.push_back({trimmed, pidx});
+        if (isGroundLabel(trimmed)) {
+            groundPoints.insert(pidx);
+        }
+    }
+
+    // 2. Union wire endpoints and T-junctions (points lying on wire segments).
+    UnionFind uf(static_cast<int>(points.size()));
+    for (const auto &w : wireList) {
+        uf.unite(w.a, w.b);
+        for (int i = 0; i < points.size(); ++i) {
+            if (i != w.a && i != w.b && pointOnSegment(points.at(i), w.pa, w.pb)) {
+                uf.unite(w.a, i);
+            }
+        }
+    }
+
+    // 3. Unite all ground roots and all identically named net labels (global net connectivity).
+    int firstGroundRoot = -1;
+    for (int gp : groundPoints) {
+        if (firstGroundRoot < 0) {
+            firstGroundRoot = uf.find(gp);
+        } else {
+            uf.unite(firstGroundRoot, gp);
+        }
+    }
+
+    QMap<QString, int> labelNameToRoot;
+    for (const auto &lr : labelRefs) {
+        if (isGroundLabel(lr.name)) {
+            continue;
+        }
+        const auto it = labelNameToRoot.constFind(lr.name);
+        if (it == labelNameToRoot.constEnd()) {
+            labelNameToRoot.insert(lr.name, uf.find(lr.pointIdx));
+        } else {
+            uf.unite(it.value(), lr.pointIdx);
+        }
+    }
+
+    // 4. Determine net names per root.
+    QMap<int, GridPoint> rootMinPoint;
+    QMap<int, QSet<QString>> rootLabels;
+    QSet<int> groundRoots;
+
+    for (int i = 0; i < points.size(); ++i) {
+        const int r = uf.find(i);
+        const auto it = rootMinPoint.find(r);
+        if (it == rootMinPoint.end() || points.at(i) < it.value()) {
+            rootMinPoint.insert(r, points.at(i));
+        }
+    }
+
+    for (int gp : groundPoints) {
+        groundRoots.insert(uf.find(gp));
+    }
+
+    for (const auto &lr : labelRefs) {
+        const int r = uf.find(lr.pointIdx);
+        if (isGroundLabel(lr.name)) {
+            groundRoots.insert(r);
+        } else {
+            rootLabels[r].insert(lr.name);
+        }
+    }
+
+    QMap<int, QString> rootToNetName;
+    QList<QPair<GridPoint, int>> unnamedRoots;
+
+    for (auto it = rootMinPoint.cbegin(); it != rootMinPoint.cend(); ++it) {
+        const int r = it.key();
+        if (groundRoots.contains(r)) {
+            rootToNetName.insert(r, QStringLiteral("0"));
+            continue;
+        }
+        const QSet<QString> labels = rootLabels.value(r);
+        if (!labels.isEmpty()) {
+            QStringList sorted = labels.values();
+            std::sort(sorted.begin(), sorted.end());
+            if (sorted.size() > 1) {
+                result.warnings << QStringLiteral("Multiple net labels shorted together: %1")
+                                       .arg(sorted.join(QStringLiteral(", ")));
+            }
+            rootToNetName.insert(r, sorted.first());
+        } else {
+            unnamedRoots.push_back({it.value(), r});
+        }
+    }
+
+    std::sort(unnamedRoots.begin(), unnamedRoots.end(),
+              [](const auto &a, const auto &b) { return a.first < b.first; });
+    int autoIdx = 1;
+    for (const auto &pair : unnamedRoots) {
+        rootToNetName.insert(pair.second,
+                             QStringLiteral("N%1").arg(autoIdx++, 3, 10, QLatin1Char('0')));
+    }
+
+    // Map component pins to net names.
+    for (const auto &pr : pinRefs) {
+        const QString net = rootToNetName.value(uf.find(pr.pointIdx), QStringLiteral("NC"));
+        result.componentPinNets[pr.compId].insert(pr.pinName, net);
+    }
+
+    // 5. Emit SPICE netlist lines.
+    QStringList lines;
+    lines << QStringLiteral("* %1 (generated by Qucs-SE)").arg(doc.title());
+    lines << QString();
+
+    static const QRegularExpression placeholderRe(QStringLiteral("\\{([^}]+)\\}"));
+    int emittedComponents = 0;
+
+    for (const auto &comp : doc.components()) {
+        const SymbolDefinition *sym = library.find(comp.symbolId);
+        if (!sym || sym->isGround || sym->spice.lineTemplate.trimmed().isEmpty()) {
+            continue;
+        }
+
+        const QMap<QString, QString> pinMap = result.componentPinNets.value(comp.id);
+        QString line = sym->spice.lineTemplate;
+
+        QString expanded;
+        qsizetype lastPos = 0;
+        auto matches = placeholderRe.globalMatch(line);
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            expanded += line.mid(lastPos, match.capturedStart() - lastPos);
+            const QString token = match.captured(1).trimmed();
+
+            if (token == QStringLiteral("designator")) {
+                expanded += comp.designator;
+            } else if (token.startsWith(QStringLiteral("pin:"))) {
+                const QString pinName = token.mid(4);
+                const QString net = pinMap.value(pinName, QStringLiteral("NC"));
+                expanded += net;
+            } else {
+                QString val = comp.parameters.value(token);
+                if (val.isEmpty()) {
+                    val = sym->spice.defaultParams.value(token);
+                }
+                expanded += val;
+            }
+            lastPos = match.capturedEnd();
+        }
+        expanded += line.mid(lastPos);
+        lines << expanded.trimmed();
+        ++emittedComponents;
+    }
+
+    if (emittedComponents > 0 && groundRoots.isEmpty()) {
+        result.warnings << QStringLiteral(
+            "No ground reference (node 0) found. Add a Ground symbol or '0' net label.");
+    }
+
+    if (!doc.spiceDirectives().isEmpty()) {
+        lines << QString();
+        for (const QString &directive : doc.spiceDirectives()) {
+            const QString trimmed = directive.trimmed();
+            if (!trimmed.isEmpty()) {
+                lines << trimmed;
+            }
+        }
+    }
+
+    lines << QString();
+    lines << QStringLiteral(".end");
+
+    result.netlist = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+    return result;
+}
+
+} // namespace qucsse::core

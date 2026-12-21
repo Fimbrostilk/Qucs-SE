@@ -1,5 +1,9 @@
 add_library(qucsse_simulation STATIC
+    include/qucsse/simulation/ngspice_runner.h
+    src/simulation_dataset.cpp
+    src/raw_file_parser.cpp
     src/ngspice_backend.cpp
+    src/ngspice_runner.cpp
 )
 
 add_library(qucsse::simulation ALIAS qucsse_simulation)
