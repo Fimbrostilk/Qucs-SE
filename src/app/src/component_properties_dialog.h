@@ -1,0 +1,43 @@
+#pragma once
+
+#include "qucsse/core/schematic_document.h"
+#include "qucsse/core/symbol_definition.h"
+
+#include <QDialog>
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QTableWidget;
+
+namespace qucsse::app {
+
+class ComponentPropertiesDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    ComponentPropertiesDialog(const core::ComponentInstance &instance,
+                              const core::SymbolDefinition *symbol,
+                              QWidget *parent = nullptr);
+
+    core::ComponentInstance resultInstance() const;
+
+private slots:
+    void addParameterRow();
+    void removeSelectedParameterRow();
+    void resetLabelOffset();
+
+private:
+    core::ComponentInstance m_original;
+    const core::SymbolDefinition *m_symbol = nullptr;
+    bool m_resetTextOffset = false;
+
+    QLineEdit *m_designatorEdit = nullptr;
+    QComboBox *m_rotationCombo = nullptr;
+    QCheckBox *m_mirrorCheck = nullptr;
+    QTableWidget *m_paramsTable = nullptr;
+    QLabel *m_spiceTemplateLabel = nullptr;
+};
+
+} // namespace qucsse::app

@@ -49,6 +49,7 @@ private slots:
                  original.components().first().textOffset);
         QCOMPARE(restored->wires().size(), original.wires().size());
         QCOMPARE(restored->labels().size(), original.labels().size());
+        QCOMPARE(restored->labels().first().textOffset, original.labels().first().textOffset);
         QCOMPARE(restored->spiceDirectives(), original.spiceDirectives());
     }
 

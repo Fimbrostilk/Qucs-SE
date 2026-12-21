@@ -32,6 +32,7 @@ struct NetLabel {
     QString id;
     QString name;
     QPointF position;
+    QPointF textOffset{14.0, -14.0};
 };
 
 class SchematicDocument {

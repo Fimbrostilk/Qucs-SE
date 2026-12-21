@@ -18,6 +18,7 @@ namespace qucsse::schematic {
 class ComponentGraphicsItem;
 class ComponentTextGraphicsItem;
 class NetLabelGraphicsItem;
+class NetLabelTagGraphicsItem;
 
 enum class EditorMode {
     Select,
@@ -61,6 +62,7 @@ public:
     void updateComponentProperties(const QString &compId,
                                    const QString &designator,
                                    const QMap<QString, QString> &params);
+    void updateComponentInstance(const core::ComponentInstance &updated);
     void updateLabelName(const QString &labelId, const QString &name);
     void updateDocumentMetadata(const QString &title, const QStringList &directives);
 
@@ -88,11 +90,15 @@ signals:
     void documentChanged();
     void selectionChanged();
     void editorModeChanged(qucsse::schematic::EditorMode mode, const QString &hint);
+    void componentDoubleClicked(const QString &componentId);
+    void labelDoubleClicked(const QString &labelId);
 
 protected:
+    bool viewportEvent(QEvent *event) override;
     void drawBackground(QPainter *painter, const QRectF &rect) override;
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
@@ -109,6 +115,7 @@ private:
     void updateGhostLabel(const QPointF &scenePos);
     void updateWirePreview(const QPointF &scenePos);
     ComponentTextGraphicsItem *findTextItemByComponentId(const QString &compId) const;
+    NetLabelTagGraphicsItem *findTagItemByLabelId(const QString &labelId) const;
 
     core::SchematicDocument m_document;
     const core::SymbolLibrary *m_symbolLibrary = nullptr;
@@ -130,7 +137,8 @@ private:
     ComponentTextGraphicsItem *m_ghostTextItem = nullptr;
 
     // PlaceLabel preview state
-    NetLabelGraphicsItem *m_ghostLabelItem = nullptr;
+    NetLabelGraphicsItem *m_ghostLabelAnchor = nullptr;
+    NetLabelTagGraphicsItem *m_ghostLabelTag = nullptr;
 
     // DrawWire state
     bool m_wireDrawing = false;
@@ -139,10 +147,12 @@ private:
     QGraphicsLineItem *m_wirePreview1 = nullptr;
     QGraphicsLineItem *m_wirePreview2 = nullptr;
 
-    // MoveText (Ctrl+K) state
-    QString m_movingTextCompId;
+    // MoveText (Ctrl+K) state (supports both component labels & net label tags)
+    QString m_movingTextId;
+    bool m_movingIsNetLabel = false;
     QPointF m_movingTextOldOffset;
-    ComponentTextGraphicsItem *m_movingTextItem = nullptr;
+    ComponentTextGraphicsItem *m_movingCompTextItem = nullptr;
+    NetLabelTagGraphicsItem *m_movingLabelTagItem = nullptr;
 
     // Drag tracking for Undo
     bool m_trackingMove = false;

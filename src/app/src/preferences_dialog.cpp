@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>
@@ -19,7 +20,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
                                      QWidget *parent)
     : QDialog(parent) {
     setWindowTitle(tr("Preferences — Qucs-SE"));
-    setMinimumWidth(460);
+    setMinimumWidth(480);
 
     auto *rootLayout = new QVBoxLayout(this);
     rootLayout->setSpacing(12);
@@ -29,7 +30,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     auto *schForm = new QFormLayout(schematicGroup);
 
     m_wheelCombo = new QComboBox(this);
-    m_wheelCombo->addItem(tr("Scroll pans canvas, Ctrl + Scroll zooms (Touchpad friendly)"),
+    m_wheelCombo->addItem(tr("Scroll pans canvas, Ctrl + Scroll / Pinch zooms (Touchpad friendly)"),
                           static_cast<int>(schematic::WheelBehavior::PanWithCtrlZoom));
     m_wheelCombo->addItem(tr("Scroll zooms directly (Mouse wheel CAD mode)"),
                           static_cast<int>(schematic::WheelBehavior::ZoomDirectly));
@@ -47,6 +48,40 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     schForm->addRow(tr("Grid Step:"), m_gridStepSpin);
 
     rootLayout->addWidget(schematicGroup);
+
+    // Startup Panels / Windows group
+    auto *startupGroup = new QGroupBox(tr("Panels Open at Startup"), this);
+    auto *startupLayout = new QVBoxLayout(startupGroup);
+
+    auto *checksGrid = new QGridLayout();
+    m_showPaletteCheck = new QCheckBox(tr("Components (CircuiTikZ)"), this);
+    m_showPaletteCheck->setChecked(current.showPaletteOnStart);
+    m_showFilesCheck = new QCheckBox(tr("Project Files"), this);
+    m_showFilesCheck->setChecked(current.showFilesOnStart);
+    m_showEditorCheck = new QCheckBox(tr("SPICE Netlist && Editor"), this);
+    m_showEditorCheck->setChecked(current.showEditorOnStart);
+    m_showInspectorCheck = new QCheckBox(tr("Properties && Directives"), this);
+    m_showInspectorCheck->setChecked(current.showInspectorOnStart);
+    m_showSimOutputCheck = new QCheckBox(tr("Simulation Output (NGSpice)"), this);
+    m_showSimOutputCheck->setChecked(current.showSimOutputOnStart);
+    m_showPlotCheck = new QCheckBox(tr("Plot Workspace"), this);
+    m_showPlotCheck->setChecked(current.showPlotOnStart);
+
+    checksGrid->addWidget(m_showPaletteCheck, 0, 0);
+    checksGrid->addWidget(m_showFilesCheck, 0, 1);
+    checksGrid->addWidget(m_showEditorCheck, 1, 0);
+    checksGrid->addWidget(m_showInspectorCheck, 1, 1);
+    checksGrid->addWidget(m_showSimOutputCheck, 2, 0);
+    checksGrid->addWidget(m_showPlotCheck, 2, 1);
+    startupLayout->addLayout(checksGrid);
+
+    m_autoShowSimCheck =
+        new QCheckBox(tr("Automatically show Simulation Output panel when running NGSpice (F5)"),
+                      this);
+    m_autoShowSimCheck->setChecked(current.autoShowSimOutputOnRun);
+    startupLayout->addWidget(m_autoShowSimCheck);
+
+    rootLayout->addWidget(startupGroup);
 
     // Text Editor / Kate group
     auto *editorGroup = new QGroupBox(tr("Text Editor (%1)")
@@ -92,6 +127,14 @@ AppPreferences PreferencesDialog::preferences() const {
     prefs.wheelBehavior = static_cast<schematic::WheelBehavior>(m_wheelCombo->currentData().toInt());
     prefs.gridStep = m_gridStepSpin->value();
     prefs.kateViMode = m_viModeCheck->isChecked();
+
+    prefs.showPaletteOnStart = m_showPaletteCheck->isChecked();
+    prefs.showFilesOnStart = m_showFilesCheck->isChecked();
+    prefs.showEditorOnStart = m_showEditorCheck->isChecked();
+    prefs.showInspectorOnStart = m_showInspectorCheck->isChecked();
+    prefs.showSimOutputOnStart = m_showSimOutputCheck->isChecked();
+    prefs.showPlotOnStart = m_showPlotCheck->isChecked();
+    prefs.autoShowSimOutputOnRun = m_autoShowSimCheck->isChecked();
     return prefs;
 }
 

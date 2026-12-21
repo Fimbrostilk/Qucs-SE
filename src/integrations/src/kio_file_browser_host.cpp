@@ -42,10 +42,10 @@ KioFileBrowserHost::KioFileBrowserHost(QWidget *parentWidget, QObject *parent)
     }
 
     toolbar->addSeparator();
-    auto *openDolphinAct = toolbar->addAction(
-        QIcon::fromTheme(QStringLiteral("system-file-manager")), tr("Open in Dolphin"));
-    openDolphinAct->setToolTip(tr("Open or highlight current selection in Dolphin / File Manager"));
-    connect(openDolphinAct, &QAction::triggered, this, [this]() {
+    auto *openFileManagerAct = toolbar->addAction(
+        QIcon::fromTheme(QStringLiteral("system-file-manager")), tr("Open in File Manager"));
+    openFileManagerAct->setToolTip(tr("Open or highlight current selection in File Manager"));
+    connect(openFileManagerAct, &QAction::triggered, this, [this]() {
         const KFileItemList selected = m_dirOperator->selectedItems();
         if (!selected.isEmpty() && selected.first().isLocalFile()) {
             revealInSystemFileManager(selected.first().localPath());

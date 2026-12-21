@@ -2,6 +2,8 @@ add_executable(qucs-se
     src/main.cpp
     src/component_palette_widget.h
     src/component_palette_widget.cpp
+    src/component_properties_dialog.h
+    src/component_properties_dialog.cpp
     src/preferences_dialog.h
     src/preferences_dialog.cpp
     src/property_inspector_widget.h

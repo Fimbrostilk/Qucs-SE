@@ -44,6 +44,13 @@ QFont valueFont() {
     return f;
 }
 
+QFont netLabelFont() {
+    QFont f = QApplication::font();
+    f.setPointSizeF(8.5);
+    f.setBold(true);
+    return f;
+}
+
 } // namespace
 
 ComponentGraphicsItem::ComponentGraphicsItem(core::ComponentInstance instance,
@@ -135,7 +142,6 @@ QPointF ComponentTextGraphicsItem::computeDefaultLocalAnchor(
         core::transformSymbolPoint(baseLocal, QPointF(0.0, 0.0), instance.rotationDeg,
                                    instance.mirrorX);
 
-    // Keep text cleanly outside the tight symbol box when rotated 90/270 deg
     if (symbol && (instance.rotationDeg % 180 != 0)) {
         const QRectF base = symbol->boundingRect();
         QTransform xform;
@@ -276,14 +282,8 @@ void WireGraphicsItem::paint(QPainter *painter,
 }
 
 NetLabelGraphicsItem::NetLabelGraphicsItem(core::NetLabel label, int gridStep, bool ghost)
-    : m_label(std::move(label)), m_gridStep(gridStep), m_ghost(ghost) {
-    QFont font = QApplication::font();
-    font.setPointSizeF(8.5);
-    font.setBold(true);
-    const QFontMetricsF fm(font);
-    const qreal w = std::max<qreal>(22.0, fm.horizontalAdvance(m_label.name) + 10.0);
-    m_tagRect = QRectF(7.0, -9.0, w, 18.0);
-
+    : m_label(std::move(label)), m_gridStep(gridStep), m_ghost(ghost),
+      m_tagLocalOffset(m_label.textOffset) {
     setPos(m_label.position);
     m_dragStartPos = pos();
     if (!m_ghost) {
@@ -294,8 +294,31 @@ NetLabelGraphicsItem::NetLabelGraphicsItem(core::NetLabel label, int gridStep, b
     setZValue(m_ghost ? 10.0 : 3.0);
 }
 
+void NetLabelGraphicsItem::setCompanionTagItem(NetLabelTagGraphicsItem *tagItem) {
+    m_tagItem = tagItem;
+    if (m_tagItem) {
+        onTagMoved(m_tagItem->pos());
+    }
+}
+
+void NetLabelGraphicsItem::onTagMoved(const QPointF &tagScenePos) {
+    prepareGeometryChange();
+    m_tagLocalOffset = tagScenePos - pos();
+    update();
+}
+
 QRectF NetLabelGraphicsItem::boundingRect() const {
-    return QRectF(-6.0, -11.0, m_tagRect.right() + 8.0, 22.0);
+    const QRectF dotRect(-6.0, -6.0, 12.0, 12.0);
+    const QRectF leaderRect =
+        QRectF(QPointF(0.0, 0.0), m_tagLocalOffset).normalized().adjusted(-4.0, -4.0, 4.0, 4.0);
+    return dotRect.united(leaderRect);
+}
+
+QPainterPath NetLabelGraphicsItem::shape() const {
+    // Selection hit-box is centered tightly on the anchor node dot
+    QPainterPath path;
+    path.addEllipse(QPointF(0.0, 0.0), 7.0, 7.0);
+    return path;
 }
 
 void NetLabelGraphicsItem::paint(QPainter *painter,
@@ -310,29 +333,99 @@ void NetLabelGraphicsItem::paint(QPainter *painter,
         painter->setOpacity(0.65);
     }
 
-    // Crisp node marker right at the exact clicked/snapped point (0, 0)
+    // Qucs-S style leader line ("lazo") connecting node anchor (0,0) to movable label tag
+    if (!m_tagLocalOffset.isNull()) {
+        QColor leaderColor = accent;
+        leaderColor.setAlphaF(selected ? 0.95 : 0.72);
+        painter->setPen(QPen(leaderColor, 1.3, Qt::DashLine, Qt::RoundCap));
+        painter->drawLine(QPointF(0.0, 0.0), m_tagLocalOffset);
+    }
+
+    // Crisp electrical node anchor dot right at (0, 0)
     painter->setPen(QPen(accent, 1.5));
     painter->setBrush(accent);
     painter->drawEllipse(QPointF(0.0, 0.0), 3.6, 3.6);
-    painter->drawLine(QPointF(3.5, 0.0), QPointF(m_tagRect.left(), 0.0));
-
-    QFont font = painter->font();
-    font.setPointSizeF(8.5);
-    font.setBold(true);
-    painter->setFont(font);
-
-    QColor bg = pal.color(QPalette::Window);
-    bg.setAlphaF(0.92);
-    painter->setBrush(bg);
-    painter->drawRoundedRect(m_tagRect, 3.0, 3.0);
-    painter->setPen(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::WindowText));
-    painter->drawText(m_tagRect, Qt::AlignCenter, m_label.name);
     painter->restore();
 }
 
 QVariant NetLabelGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
     if (change == ItemPositionChange && !m_ghost) {
-        return snapToStep(value.toPointF(), m_gridStep);
+        const QPointF snapped = snapToStep(value.toPointF(), m_gridStep);
+        if (m_tagItem) {
+            const QPointF delta = snapped - pos();
+            if (!delta.isNull()) {
+                m_tagItem->syncWithAnchorMove(delta);
+            }
+        }
+        return snapped;
+    }
+    return QGraphicsItem::itemChange(change, value);
+}
+
+NetLabelTagGraphicsItem::NetLabelTagGraphicsItem(const core::NetLabel &label,
+                                                 NetLabelGraphicsItem *anchorItem,
+                                                 int snapStep,
+                                                 bool ghost)
+    : m_labelId(label.id), m_name(label.name), m_anchorItem(anchorItem),
+      m_anchorScenePos(label.position), m_snapStep(snapStep), m_ghost(ghost) {
+    const QFontMetricsF fm(netLabelFont());
+    const qreal w = std::max<qreal>(22.0, fm.horizontalAdvance(m_name) + 12.0);
+    const qreal h = std::max<qreal>(18.0, fm.height() + 4.0);
+    m_tagRect = QRectF(-w / 2.0, -h / 2.0, w, h);
+
+    setPos(m_anchorScenePos + label.textOffset);
+    m_dragStartPos = pos();
+
+    if (!m_ghost) {
+        setFlag(QGraphicsItem::ItemIsSelectable, true);
+        setFlag(QGraphicsItem::ItemIsMovable, true);
+        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
+        setCursor(Qt::OpenHandCursor);
+    }
+    setZValue(m_ghost ? 10.5 : 3.8);
+}
+
+QRectF NetLabelTagGraphicsItem::boundingRect() const {
+    return m_tagRect.adjusted(-1.0, -1.0, 1.0, 1.0);
+}
+
+void NetLabelTagGraphicsItem::paint(QPainter *painter,
+                                    const QStyleOptionGraphicsItem *option,
+                                    QWidget *widget) {
+    const QPalette pal = activePalette(widget);
+    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
+    const QColor accent = selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::Link);
+
+    painter->save();
+    if (m_ghost) {
+        painter->setOpacity(0.65);
+    }
+
+    QColor bg = pal.color(QPalette::Window);
+    bg.setAlphaF(0.94);
+    painter->setPen(QPen(accent, selected ? 1.8 : 1.3));
+    painter->setBrush(bg);
+    painter->drawRoundedRect(m_tagRect, 3.0, 3.0);
+
+    painter->setFont(netLabelFont());
+    painter->setPen(selected ? pal.color(QPalette::Highlight) : pal.color(QPalette::WindowText));
+    painter->drawText(m_tagRect, Qt::AlignCenter, m_name);
+    painter->restore();
+}
+
+void NetLabelTagGraphicsItem::syncWithAnchorMove(const QPointF &anchorDelta) {
+    m_syncingFromAnchor = true;
+    m_anchorScenePos += anchorDelta;
+    setPos(pos() + anchorDelta);
+    m_syncingFromAnchor = false;
+}
+
+QVariant NetLabelTagGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange && !m_ghost && !m_syncingFromAnchor) {
+        return snapToStep(value.toPointF(), m_snapStep);
+    }
+    if (change == ItemPositionHasChanged && m_anchorItem && !m_syncingFromAnchor) {
+        m_anchorItem->onTagMoved(pos());
     }
     return QGraphicsItem::itemChange(change, value);
 }

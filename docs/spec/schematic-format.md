@@ -53,5 +53,5 @@
   - `textOffset` (object `{ "x", "y" }`, optional): Custom offset applied to the component's designator/value text block relative to its default position.
   - `parameters` (object of string → string): Editable SPICE parameters (`value`, `model`, etc.).
 - `wires` (array): Orthogonal or straight electrical segments (`x1`, `y1`, `x2`, `y2`).
-- `labels` (array): Explicit net names (`name`, `x`, `y`). Names `"0"` and `"GND"` (case-insensitive) map to SPICE reference node `0`.
+- `labels` (array): Explicit net names (`name`, `x`, `y`, optional `textOffset: { "x", "y" }` for movable label tag connected by a leader line). Names `"0"` and `"GND"` (case-insensitive) map to SPICE reference node `0`.
 - `directives` (array of strings): Verbatim SPICE directives appended before `.end`.

@@ -17,9 +17,11 @@ enum class ItemKind {
     NetLabel = QGraphicsItem::UserType + 3,
     Junction = QGraphicsItem::UserType + 4,
     ComponentText = QGraphicsItem::UserType + 5,
+    NetLabelTag = QGraphicsItem::UserType + 6,
 };
 
 class ComponentTextGraphicsItem;
+class NetLabelTagGraphicsItem;
 
 class ComponentGraphicsItem final : public QGraphicsItem {
 public:
@@ -120,6 +122,7 @@ public:
 
     int type() const override { return static_cast<int>(ItemKind::NetLabel); }
     QRectF boundingRect() const override;
+    QPainterPath shape() const override;
     void paint(QPainter *painter,
                const QStyleOptionGraphicsItem *option,
                QWidget *widget) override;
@@ -129,6 +132,9 @@ public:
     const QPointF &dragStartPos() const { return m_dragStartPos; }
     void rememberDragStart() { m_dragStartPos = pos(); }
 
+    void setCompanionTagItem(NetLabelTagGraphicsItem *tagItem);
+    void onTagMoved(const QPointF &tagScenePos);
+
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 
@@ -137,7 +143,44 @@ private:
     int m_gridStep = 20;
     bool m_ghost = false;
     QPointF m_dragStartPos;
+    QPointF m_tagLocalOffset;
+    NetLabelTagGraphicsItem *m_tagItem = nullptr;
+};
+
+class NetLabelTagGraphicsItem final : public QGraphicsItem {
+public:
+    NetLabelTagGraphicsItem(const core::NetLabel &label,
+                            NetLabelGraphicsItem *anchorItem,
+                            int snapStep = 5,
+                            bool ghost = false);
+
+    int type() const override { return static_cast<int>(ItemKind::NetLabelTag); }
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter,
+               const QStyleOptionGraphicsItem *option,
+               QWidget *widget) override;
+
+    const QString &labelId() const { return m_labelId; }
+    const QPointF &anchorScenePos() const { return m_anchorScenePos; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+    QPointF currentTextOffset() const { return pos() - m_anchorScenePos; }
+
+    void syncWithAnchorMove(const QPointF &anchorDelta);
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    QString m_labelId;
+    QString m_name;
+    NetLabelGraphicsItem *m_anchorItem = nullptr;
+    QPointF m_anchorScenePos;
+    QPointF m_dragStartPos;
     QRectF m_tagRect;
+    int m_snapStep = 5;
+    bool m_ghost = false;
+    bool m_syncingFromAnchor = false;
 };
 
 class JunctionGraphicsItem final : public QGraphicsItem {

@@ -140,6 +140,27 @@ void MoveComponentTextCommand::redo() {
     m_canvas->notifyDocumentMutated();
 }
 
+MoveLabelTextCommand::MoveLabelTextCommand(SchematicCanvas *canvas,
+                                           QString labelId,
+                                           QPointF oldOffset,
+                                           QPointF newOffset)
+    : QUndoCommand(QObject::tr("Move Node Label")), m_canvas(canvas),
+      m_labelId(std::move(labelId)), m_oldOffset(oldOffset), m_newOffset(newOffset) {}
+
+void MoveLabelTextCommand::undo() {
+    if (auto *lbl = m_canvas->mutableDocument().findLabel(m_labelId)) {
+        lbl->textOffset = m_oldOffset;
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
+void MoveLabelTextCommand::redo() {
+    if (auto *lbl = m_canvas->mutableDocument().findLabel(m_labelId)) {
+        lbl->textOffset = m_newOffset;
+    }
+    m_canvas->notifyDocumentMutated();
+}
+
 TransformComponentsCommand::TransformComponentsCommand(SchematicCanvas *canvas,
                                                        QList<Entry> entries,
                                                        const QString &text)
@@ -171,27 +192,22 @@ void TransformComponentsCommand::redo() {
 
 EditComponentPropertiesCommand::EditComponentPropertiesCommand(SchematicCanvas *canvas,
                                                                QString compId,
-                                                               QString oldDesignator,
-                                                               QMap<QString, QString> oldParams,
-                                                               QString newDesignator,
-                                                               QMap<QString, QString> newParams)
-    : QUndoCommand(QObject::tr("Edit %1").arg(newDesignator)), m_canvas(canvas),
-      m_compId(std::move(compId)), m_oldDesignator(std::move(oldDesignator)),
-      m_oldParams(std::move(oldParams)), m_newDesignator(std::move(newDesignator)),
-      m_newParams(std::move(newParams)) {}
+                                                               core::ComponentInstance oldState,
+                                                               core::ComponentInstance newState)
+    : QUndoCommand(QObject::tr("Edit %1").arg(newState.designator)), m_canvas(canvas),
+      m_compId(std::move(compId)), m_oldState(std::move(oldState)),
+      m_newState(std::move(newState)) {}
 
 void EditComponentPropertiesCommand::undo() {
     if (auto *comp = m_canvas->mutableDocument().findComponent(m_compId)) {
-        comp->designator = m_oldDesignator;
-        comp->parameters = m_oldParams;
+        *comp = m_oldState;
     }
     m_canvas->notifyDocumentMutated({m_compId});
 }
 
 void EditComponentPropertiesCommand::redo() {
     if (auto *comp = m_canvas->mutableDocument().findComponent(m_compId)) {
-        comp->designator = m_newDesignator;
-        comp->parameters = m_newParams;
+        *comp = m_newState;
     }
     m_canvas->notifyDocumentMutated({m_compId});
 }

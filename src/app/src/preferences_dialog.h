@@ -18,6 +18,14 @@ struct AppPreferences {
     schematic::WheelBehavior wheelBehavior = schematic::WheelBehavior::PanWithCtrlZoom;
     int gridStep = 20;
     bool kateViMode = false;
+
+    bool showPaletteOnStart = true;
+    bool showFilesOnStart = true;
+    bool showEditorOnStart = true;
+    bool showInspectorOnStart = true;
+    bool showSimOutputOnStart = true;
+    bool showPlotOnStart = false;
+    bool autoShowSimOutputOnRun = true;
 };
 
 class PreferencesDialog : public QDialog {
@@ -34,6 +42,14 @@ private:
     QComboBox *m_wheelCombo = nullptr;
     QSpinBox *m_gridStepSpin = nullptr;
     QCheckBox *m_viModeCheck = nullptr;
+
+    QCheckBox *m_showPaletteCheck = nullptr;
+    QCheckBox *m_showFilesCheck = nullptr;
+    QCheckBox *m_showEditorCheck = nullptr;
+    QCheckBox *m_showInspectorCheck = nullptr;
+    QCheckBox *m_showSimOutputCheck = nullptr;
+    QCheckBox *m_showPlotCheck = nullptr;
+    QCheckBox *m_autoShowSimCheck = nullptr;
 };
 
 } // namespace qucsse::app

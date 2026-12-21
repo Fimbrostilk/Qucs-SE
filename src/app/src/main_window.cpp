@@ -1,6 +1,7 @@
 #include "main_window.h"
 
 #include "component_palette_widget.h"
+#include "component_properties_dialog.h"
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "simulation_panel_widget.h"
@@ -21,6 +22,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
@@ -71,6 +73,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(m_canvas, &schematic::SchematicCanvas::selectionChanged, this,
             &MainWindow::refreshInspector);
+    connect(m_canvas, &schematic::SchematicCanvas::componentDoubleClicked, this,
+            &MainWindow::openComponentPropertiesDialog);
+    connect(m_canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
+            &MainWindow::openLabelRenameDialog);
 
     // Palette signals
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, m_canvas,
@@ -113,8 +119,10 @@ MainWindow::MainWindow(QWidget *parent)
         m_runSimAction->setEnabled(false);
         m_stopSimAction->setEnabled(true);
         m_simulationPanel->resetForNewRun();
-        m_simDock->show();
-        m_simDock->raise();
+        if (m_autoShowSimOutputOnRun) {
+            m_simDock->show();
+            m_simDock->raise();
+        }
         statusBar()->showMessage(tr("Running NGSpice simulation..."));
     });
 
@@ -134,7 +142,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     loadPreferences();
     loadStarterRcFilter();
-    applyPreferences();
+    applyStartupDocks();
     m_canvas->setSelectMode();
 }
 
@@ -254,7 +262,7 @@ void MainWindow::setupMenusAndToolbars() {
 
     fileMenu->addSeparator();
     fileMenu->addAction(QIcon::fromTheme(QStringLiteral("system-file-manager")),
-                        tr("Reveal Project in File Manager / Dolphin"), this,
+                        tr("Reveal Project in File Manager"), this,
                         &MainWindow::revealProjectInFileManager);
 
     fileMenu->addSeparator();
@@ -586,6 +594,13 @@ void MainWindow::openPreferences() {
     current.wheelBehavior = m_canvas->wheelBehavior();
     current.gridStep = m_canvas->gridStep();
     current.kateViMode = m_textEditor->viModeEnabled();
+    current.showPaletteOnStart = m_showPaletteOnStart;
+    current.showFilesOnStart = m_showFilesOnStart;
+    current.showEditorOnStart = m_showEditorOnStart;
+    current.showInspectorOnStart = m_showInspectorOnStart;
+    current.showSimOutputOnStart = m_showSimOutputOnStart;
+    current.showPlotOnStart = m_showPlotOnStart;
+    current.autoShowSimOutputOnRun = m_autoShowSimOutputOnRun;
 
     PreferencesDialog dialog(current, m_textEditor, this);
     if (dialog.exec() != QDialog::Accepted) {
@@ -596,9 +611,45 @@ void MainWindow::openPreferences() {
     m_canvas->setWheelBehavior(updated.wheelBehavior);
     m_canvas->setGridStep(updated.gridStep);
     m_textEditor->setViModeEnabled(updated.kateViMode);
+
+    m_showPaletteOnStart = updated.showPaletteOnStart;
+    m_showFilesOnStart = updated.showFilesOnStart;
+    m_showEditorOnStart = updated.showEditorOnStart;
+    m_showInspectorOnStart = updated.showInspectorOnStart;
+    m_showSimOutputOnStart = updated.showSimOutputOnStart;
+    m_showPlotOnStart = updated.showPlotOnStart;
+    m_autoShowSimOutputOnRun = updated.autoShowSimOutputOnRun;
+
     savePreferences();
+    applyStartupDocks();
 
     statusBar()->showMessage(tr("Preferences updated."), 3000);
+}
+
+void MainWindow::openComponentPropertiesDialog(const QString &compId) {
+    const auto *comp = m_canvas->document().findComponent(compId);
+    if (!comp) {
+        return;
+    }
+    const auto *sym = m_symbolLibrary.find(comp->symbolId);
+    ComponentPropertiesDialog dialog(*comp, sym, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        m_canvas->updateComponentInstance(dialog.resultInstance());
+    }
+}
+
+void MainWindow::openLabelRenameDialog(const QString &labelId) {
+    const auto *lbl = m_canvas->document().findLabel(labelId);
+    if (!lbl) {
+        return;
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Edit Net Label"), tr("Net name (e.g. in, out, vcc, 0):"), QLineEdit::Normal,
+        lbl->name, &ok);
+    if (ok && !name.trimmed().isEmpty()) {
+        m_canvas->updateLabelName(labelId, name.trimmed());
+    }
 }
 
 void MainWindow::loadPreferences() {
@@ -613,6 +664,15 @@ void MainWindow::loadPreferences() {
 
     const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
     m_textEditor->setViModeEnabled(viMode);
+
+    m_showPaletteOnStart = settings.value(QStringLiteral("startup/showPalette"), true).toBool();
+    m_showFilesOnStart = settings.value(QStringLiteral("startup/showFiles"), true).toBool();
+    m_showEditorOnStart = settings.value(QStringLiteral("startup/showEditor"), true).toBool();
+    m_showInspectorOnStart = settings.value(QStringLiteral("startup/showInspector"), true).toBool();
+    m_showSimOutputOnStart = settings.value(QStringLiteral("startup/showSimOutput"), true).toBool();
+    m_showPlotOnStart = settings.value(QStringLiteral("startup/showPlot"), false).toBool();
+    m_autoShowSimOutputOnRun =
+        settings.value(QStringLiteral("simulation/autoShowOutput"), true).toBool();
 }
 
 void MainWindow::savePreferences() {
@@ -621,12 +681,34 @@ void MainWindow::savePreferences() {
                       static_cast<int>(m_canvas->wheelBehavior()));
     settings.setValue(QStringLiteral("schematic/gridStep"), m_canvas->gridStep());
     settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
+
+    settings.setValue(QStringLiteral("startup/showPalette"), m_showPaletteOnStart);
+    settings.setValue(QStringLiteral("startup/showFiles"), m_showFilesOnStart);
+    settings.setValue(QStringLiteral("startup/showEditor"), m_showEditorOnStart);
+    settings.setValue(QStringLiteral("startup/showInspector"), m_showInspectorOnStart);
+    settings.setValue(QStringLiteral("startup/showSimOutput"), m_showSimOutputOnStart);
+    settings.setValue(QStringLiteral("startup/showPlot"), m_showPlotOnStart);
+    settings.setValue(QStringLiteral("simulation/autoShowOutput"), m_autoShowSimOutputOnRun);
 }
 
-void MainWindow::applyPreferences() {
+void MainWindow::applyStartupDocks() {
     QSettings settings;
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
+
+    m_paletteDock->setVisible(m_showPaletteOnStart);
+    m_filesDock->setVisible(m_showFilesOnStart);
+    m_editorDock->setVisible(m_showEditorOnStart);
+    m_inspectorDock->setVisible(m_showInspectorOnStart);
+    m_simDock->setVisible(m_showSimOutputOnStart);
+    m_plotDock->setVisible(m_showPlotOnStart);
+
+    if (m_showPaletteOnStart) {
+        m_paletteDock->raise();
+    }
+    if (m_showSimOutputOnStart) {
+        m_simDock->raise();
+    }
 }
 
 void MainWindow::showAboutDialog() {

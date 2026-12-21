@@ -93,6 +93,22 @@ private:
     QPointF m_newOffset;
 };
 
+class MoveLabelTextCommand final : public QUndoCommand {
+public:
+    MoveLabelTextCommand(SchematicCanvas *canvas,
+                         QString labelId,
+                         QPointF oldOffset,
+                         QPointF newOffset);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    QString m_labelId;
+    QPointF m_oldOffset;
+    QPointF m_newOffset;
+};
+
 class TransformComponentsCommand final : public QUndoCommand {
 public:
     struct Entry {
@@ -118,20 +134,16 @@ class EditComponentPropertiesCommand final : public QUndoCommand {
 public:
     EditComponentPropertiesCommand(SchematicCanvas *canvas,
                                    QString compId,
-                                   QString oldDesignator,
-                                   QMap<QString, QString> oldParams,
-                                   QString newDesignator,
-                                   QMap<QString, QString> newParams);
+                                   core::ComponentInstance oldState,
+                                   core::ComponentInstance newState);
     void undo() override;
     void redo() override;
 
 private:
     SchematicCanvas *m_canvas = nullptr;
     QString m_compId;
-    QString m_oldDesignator;
-    QMap<QString, QString> m_oldParams;
-    QString m_newDesignator;
-    QMap<QString, QString> m_newParams;
+    core::ComponentInstance m_oldState;
+    core::ComponentInstance m_newState;
 };
 
 class EditLabelCommand final : public QUndoCommand {

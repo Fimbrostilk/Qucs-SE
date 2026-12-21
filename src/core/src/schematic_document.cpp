@@ -231,8 +231,10 @@ SchematicDocument SchematicDocument::createStarterRcFilter() {
     doc.addWire({QStringLiteral("wire-3"), QPointF(-140.0, 40.0), QPointF(-20.0, 40.0)});
     doc.addWire({QStringLiteral("wire-4"), QPointF(-20.0, 40.0), QPointF(80.0, 40.0)});
 
-    doc.addLabel({QStringLiteral("lbl-in"), QStringLiteral("in"), QPointF(-100.0, -40.0)});
-    doc.addLabel({QStringLiteral("lbl-out"), QStringLiteral("out"), QPointF(60.0, -40.0)});
+    doc.addLabel({QStringLiteral("lbl-in"), QStringLiteral("in"), QPointF(-100.0, -40.0),
+                  QPointF(-14.0, -18.0)});
+    doc.addLabel({QStringLiteral("lbl-out"), QStringLiteral("out"), QPointF(60.0, -40.0),
+                  QPointF(14.0, -18.0)});
 
     doc.addSpiceDirective(QStringLiteral(".ac dec 20 10 1Meg"));
     doc.addSpiceDirective(QStringLiteral(".tran 5u 2m"));

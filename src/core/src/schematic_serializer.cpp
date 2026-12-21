@@ -57,6 +57,10 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
         lo.insert(QStringLiteral("name"), lbl.name);
         lo.insert(QStringLiteral("x"), lbl.position.x());
         lo.insert(QStringLiteral("y"), lbl.position.y());
+        QJsonObject to;
+        to.insert(QStringLiteral("x"), lbl.textOffset.x());
+        to.insert(QStringLiteral("y"), lbl.textOffset.y());
+        lo.insert(QStringLiteral("textOffset"), to);
         labelsArr.append(lo);
     }
     root.insert(QStringLiteral("labels"), labelsArr);
@@ -128,6 +132,11 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         lbl.name = lo.value(QStringLiteral("name")).toString();
         lbl.position = QPointF(lo.value(QStringLiteral("x")).toDouble(),
                                lo.value(QStringLiteral("y")).toDouble());
+        if (lo.contains(QStringLiteral("textOffset"))) {
+            const QJsonObject to = lo.value(QStringLiteral("textOffset")).toObject();
+            lbl.textOffset = QPointF(to.value(QStringLiteral("x")).toDouble(14.0),
+                                     to.value(QStringLiteral("y")).toDouble(-14.0));
+        }
         doc.addLabel(std::move(lbl));
     }
 

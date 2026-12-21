@@ -54,6 +54,8 @@ private slots:
     void stopNgspiceSimulation();
     void checkSimulators();
     void openPreferences();
+    void openComponentPropertiesDialog(const QString &compId);
+    void openLabelRenameDialog(const QString &labelId);
     void showAboutDialog();
 
     void refreshInspector();
@@ -64,7 +66,7 @@ private:
     void setupStatusBar();
     void loadPreferences();
     void savePreferences();
-    void applyPreferences();
+    void applyStartupDocks();
     void updateWindowTitle();
 
     core::SymbolLibrary m_symbolLibrary;
@@ -94,6 +96,14 @@ private:
     QLabel *m_coordsLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
     QLabel *m_backendLabel = nullptr;
+
+    bool m_showPaletteOnStart = true;
+    bool m_showFilesOnStart = true;
+    bool m_showEditorOnStart = true;
+    bool m_showInspectorOnStart = true;
+    bool m_showSimOutputOnStart = true;
+    bool m_showPlotOnStart = false;
+    bool m_autoShowSimOutputOnRun = true;
 };
 
 } // namespace qucsse::app
