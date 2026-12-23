@@ -43,6 +43,7 @@ class SchematicCanvas : public QGraphicsView {
 
 public:
     explicit SchematicCanvas(QWidget *parent = nullptr);
+    ~SchematicCanvas() override;
 
     void setSymbolLibrary(const core::SymbolLibrary *library);
     const core::SymbolLibrary *symbolLibrary() const { return m_symbolLibrary; }

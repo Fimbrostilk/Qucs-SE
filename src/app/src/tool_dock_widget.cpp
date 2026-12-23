@@ -6,23 +6,36 @@
 #include <QIcon>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
+#include <QStyle>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace qucsse::app {
 
 ToolDockWidget::ToolDockWidget(const QString &title, QWidget *parent)
     : QDockWidget(title, parent) {
-    connect(this, &QDockWidget::topLevelChanged, this, [this](bool floating) {
-        if (floating && !m_transitioning && !m_poppedOut) {
-            QTimer::singleShot(0, this, &ToolDockWidget::popOut);
+    // Disable native QDockWidget floating so Qt never enters the Wayland floating-drag state
+    // (which can SIGSEGV inside QDockWidget::event when reparented mid-drag).
+    setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable);
+    setupCustomTitleBar();
+
+    connect(this, &QWidget::windowTitleChanged, this, [this](const QString &newTitle) {
+        if (m_titleLabel) {
+            m_titleLabel->setText(newTitle);
+        }
+        if (m_floatingWindow) {
+            m_floatingWindow->setWindowTitle(QStringLiteral("%1 — Qucs-SE").arg(newTitle));
         }
     });
 
-    // Keep View menu toggle action working even when popped out
+    // Keep View menu toggle action working cleanly whether docked or popped out
     connect(toggleViewAction(), &QAction::triggered, this, [this](bool checked) {
         if (m_poppedOut && !checked) {
             dockBack(false);
+        } else if (m_poppedOut && checked) {
+            showPanel();
         }
     });
 }
@@ -33,6 +46,51 @@ ToolDockWidget::~ToolDockWidget() {
         delete m_floatingWindow;
         m_floatingWindow = nullptr;
     }
+}
+
+void ToolDockWidget::setupCustomTitleBar() {
+    m_titleBar = new QWidget(this);
+    m_titleBar->setAutoFillBackground(true);
+    m_titleBar->installEventFilter(this);
+
+    auto *lay = new QHBoxLayout(m_titleBar);
+    lay->setContentsMargins(8, 2, 4, 2);
+    lay->setSpacing(4);
+
+    m_titleLabel = new QLabel(windowTitle(), m_titleBar);
+    QFont f = m_titleLabel->font();
+    f.setBold(true);
+    m_titleLabel->setFont(f);
+    m_titleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_titleLabel->setMinimumWidth(0);
+
+    auto *popOutBtn = new QToolButton(m_titleBar);
+    popOutBtn->setAutoRaise(true);
+    QIcon popIcon = QIcon::fromTheme(QStringLiteral("window-new"));
+    if (popIcon.isNull()) {
+        popIcon = style()->standardIcon(QStyle::SP_TitleBarNormalButton);
+    }
+    popOutBtn->setIcon(popIcon);
+    popOutBtn->setIconSize(QSize(14, 14));
+    popOutBtn->setToolTip(tr("Pop out into a separate window"));
+    connect(popOutBtn, &QToolButton::clicked, this, &ToolDockWidget::popOut);
+
+    auto *closeBtn = new QToolButton(m_titleBar);
+    closeBtn->setAutoRaise(true);
+    QIcon closeIcon = QIcon::fromTheme(QStringLiteral("window-close"));
+    if (closeIcon.isNull()) {
+        closeIcon = style()->standardIcon(QStyle::SP_TitleBarCloseButton);
+    }
+    closeBtn->setIcon(closeIcon);
+    closeBtn->setIconSize(QSize(14, 14));
+    closeBtn->setToolTip(tr("Hide panel"));
+    connect(closeBtn, &QToolButton::clicked, this, &QDockWidget::close);
+
+    lay->addWidget(m_titleLabel, 1);
+    lay->addWidget(popOutBtn);
+    lay->addWidget(closeBtn);
+
+    setTitleBarWidget(m_titleBar);
 }
 
 void ToolDockWidget::setPanelWidget(QWidget *widget) {
@@ -50,8 +108,7 @@ void ToolDockWidget::ensureFloatingWindow() {
     }
 
     m_floatingWindow = new QWidget(nullptr, Qt::Window);
-    m_floatingWindow->setWindowTitle(
-        QStringLiteral("%1 — Qucs-SE").arg(windowTitle()));
+    m_floatingWindow->setWindowTitle(QStringLiteral("%1 — Qucs-SE").arg(windowTitle()));
     m_floatingWindow->resize(760, 520);
     m_floatingWindow->installEventFilter(this);
 
@@ -91,7 +148,6 @@ void ToolDockWidget::popOut() {
     }
     m_transitioning = true;
 
-    // Release any stuck Wayland/QDockWidget drag or override cursor immediately
     while (QApplication::overrideCursor()) {
         QApplication::restoreOverrideCursor();
     }
@@ -100,11 +156,16 @@ void ToolDockWidget::popOut() {
     }
     unsetCursor();
 
-    const QSize preferredSize = size().expandedTo(QSize(640, 440));
+    // Clamp popped-out window size cleanly so wide bottom docks don't spawn oversized windows
+    QSize maxReasonable(960, 680);
+    if (const QScreen *scr = screen() ? screen() : QApplication::primaryScreen()) {
+        const QSize avail = scr->availableGeometry().size();
+        maxReasonable = QSize(qMin(960, static_cast<int>(avail.width() * 0.78)),
+                              qMin(680, static_cast<int>(avail.height() * 0.78)));
+    }
+    const QSize preferredSize = size().expandedTo(QSize(640, 440)).boundedTo(maxReasonable);
 
-    // Detach content cleanly from QDockWidget before resetting dock state
     setWidget(nullptr);
-    setFloating(false);
     hide();
 
     ensureFloatingWindow();
@@ -139,7 +200,6 @@ void ToolDockWidget::dockBack(bool showDocked) {
     }
 
     m_poppedOut = false;
-    setFloating(false);
     if (showDocked) {
         show();
         raise();
@@ -171,9 +231,12 @@ void ToolDockWidget::closePoppedOutWindow() {
 }
 
 bool ToolDockWidget::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == m_titleBar && event->type() == QEvent::MouseButtonDblClick) {
+        QTimer::singleShot(0, this, &ToolDockWidget::popOut);
+        return true;
+    }
     if (watched == m_floatingWindow) {
         if (event->type() == QEvent::Close) {
-            // Closing the floating window cleanly re-docks it in hidden state
             event->ignore();
             dockBack(false);
             return true;

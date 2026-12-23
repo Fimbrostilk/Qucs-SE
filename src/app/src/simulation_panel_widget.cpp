@@ -1,5 +1,6 @@
 #include "simulation_panel_widget.h"
 
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QHeaderView>
 #include <QLabel>
@@ -16,6 +17,10 @@ SimulationPanelWidget::SimulationPanelWidget(QWidget *parent) : QWidget(parent) 
     layout->setSpacing(4);
 
     m_statusBanner = new QLabel(tr("Ready — Press F5 to run NGSpice."), this);
+    m_statusBanner->setWordWrap(true);
+    m_statusBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    m_statusBanner->setMinimumWidth(0);
+    m_statusBanner->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(m_statusBanner);
 
     m_tabs = new QTabWidget(this);
@@ -82,10 +87,12 @@ void SimulationPanelWidget::showResult(const simulation::SimulationRunResult &re
         plotItem->setExpanded(true);
     }
 
-    m_statusBanner->setText(tr("NGSpice succeeded — %1 plot(s), %2 vector(s) parsed from %3")
+    const QString shortFile = QFileInfo(result.rawFilePath).fileName();
+    m_statusBanner->setText(tr("NGSpice succeeded — %1 plot(s), %2 vector(s) parsed (%3)")
                                 .arg(result.dataset.plots.size())
                                 .arg(totalVectors)
-                                .arg(result.rawFilePath));
+                                .arg(shortFile.isEmpty() ? result.rawFilePath : shortFile));
+    m_statusBanner->setToolTip(result.rawFilePath);
     m_tabs->setCurrentWidget(m_vectorsTree);
 }
 

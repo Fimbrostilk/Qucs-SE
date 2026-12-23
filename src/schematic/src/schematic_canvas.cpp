@@ -83,6 +83,15 @@ SchematicCanvas::SchematicCanvas(QWidget *parent)
     centerOn(0.0, 0.0);
 }
 
+SchematicCanvas::~SchematicCanvas() {
+    if (QGraphicsScene *s = scene()) {
+        s->blockSignals(true);
+        s->disconnect(this);
+        clearInteractivePreviews();
+        s->clear();
+    }
+}
+
 void SchematicCanvas::setSymbolLibrary(const core::SymbolLibrary *library) {
     m_symbolLibrary = library;
     rebuildScene();
