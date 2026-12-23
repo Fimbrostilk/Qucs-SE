@@ -39,6 +39,8 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     // Top compact toolbar
     auto *toolbar = new QToolBar(this);
     toolbar->setIconSize(QSize(16, 16));
+    toolbar->setMinimumWidth(0);
+    toolbar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
     toolbar->addWidget(new QLabel(tr(" Analysis: "), this));
     m_analysisCombo = new QComboBox(this);
@@ -91,13 +93,12 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
 
     // Main horizontal splitter: scrollable sidebar (left) + plot tabs (right)
     auto *splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setChildrenCollapsible(false);
 
     m_sidebarScroll = new QScrollArea(splitter);
     m_sidebarScroll->setWidgetResizable(true);
     m_sidebarScroll->setFrameShape(QFrame::NoFrame);
-    m_sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_sidebarScroll->setMinimumWidth(230);
-    m_sidebarScroll->setMaximumWidth(330);
+    m_sidebarScroll->setMinimumWidth(200);
 
     auto *sidebar = new QWidget(m_sidebarScroll);
     auto *sideLayout = new QVBoxLayout(sidebar);
@@ -138,6 +139,8 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
 
     auto *paneRow = new QHBoxLayout();
     m_paneSelectorCombo = new QComboBox(tracesGroup);
+    m_paneSelectorCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_paneSelectorCombo->setMinimumContentsLength(8);
     connect(m_paneSelectorCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
             [this](int idx) {
                 if (m_syncingUi) {
@@ -203,6 +206,8 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
 
     auto *styleRow = new QHBoxLayout();
     m_traceLineStyleCombo = new QComboBox(tracesGroup);
+    m_traceLineStyleCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_traceLineStyleCombo->setMinimumContentsLength(6);
     m_traceLineStyleCombo->addItem(tr("Solid"), static_cast<int>(LineStyle::Solid));
     m_traceLineStyleCombo->addItem(tr("Dash"), static_cast<int>(LineStyle::Dash));
     m_traceLineStyleCombo->addItem(tr("Dot"), static_cast<int>(LineStyle::Dot));
@@ -211,6 +216,8 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
             &PlotWorkspace::onTraceStyleEdited);
 
     m_traceMarkerCombo = new QComboBox(tracesGroup);
+    m_traceMarkerCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_traceMarkerCombo->setMinimumContentsLength(6);
     m_traceMarkerCombo->addItem(tr("No Marker"), static_cast<int>(MarkerStyle::None));
     m_traceMarkerCombo->addItem(tr("Circle"), static_cast<int>(MarkerStyle::Circle));
     m_traceMarkerCombo->addItem(tr("Square"), static_cast<int>(MarkerStyle::Square));
@@ -252,6 +259,7 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
 
     // Right side: Tabs + live cursor & measurement readout bar
     auto *rightContainer = new QWidget(splitter);
+    rightContainer->setMinimumWidth(200);
     auto *rightLayout = new QVBoxLayout(rightContainer);
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->setSpacing(3);
@@ -259,6 +267,7 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     m_tabs = new QTabWidget(rightContainer);
     m_tabs->setTabsClosable(true);
     m_tabs->setDocumentMode(true);
+    m_tabs->setMinimumWidth(0);
     connect(m_tabs, &QTabWidget::currentChanged, this, &PlotWorkspace::onTabChanged);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &PlotWorkspace::onTabCloseRequested);
     rightLayout->addWidget(m_tabs, 1);
@@ -266,6 +275,11 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     const QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     m_cursorReadoutLabel = new QLabel(rightContainer);
     m_cursorReadoutLabel->setFont(mono);
+    m_cursorReadoutLabel->setWordWrap(true);
+    m_cursorReadoutLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    m_cursorReadoutLabel->setMinimumWidth(0);
+    m_cursorReadoutLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_cursorReadoutLabel->setContentsMargins(4, 1, 4, 1);
     m_cursorReadoutLabel->setVisible(false);
     rightLayout->addWidget(m_cursorReadoutLabel);
 
@@ -273,6 +287,11 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
         tr("Run NGSpice (F5) to populate interactive plots, Bode curves, cursors, and measurements."),
         rightContainer);
     m_statsReadoutLabel->setFont(mono);
+    m_statsReadoutLabel->setWordWrap(true);
+    m_statsReadoutLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    m_statsReadoutLabel->setMinimumWidth(0);
+    m_statsReadoutLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_statsReadoutLabel->setContentsMargins(4, 1, 4, 2);
     rightLayout->addWidget(m_statsReadoutLabel);
 
     m_sidebarScroll->setWidget(sidebar);
@@ -281,7 +300,7 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     splitter->addWidget(rightContainer);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({260, 820});
+    splitter->setSizes({310, 770});
 
     rootLayout->addWidget(splitter, 1);
     setMinimumHeight(140);
@@ -292,6 +311,7 @@ void PlotWorkspace::setScrollBarsVisible(bool visible) {
         visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
     if (m_sidebarScroll) {
         m_sidebarScroll->setVerticalScrollBarPolicy(policy);
+        m_sidebarScroll->setHorizontalScrollBarPolicy(policy);
     }
     m_vectorsList->setVerticalScrollBarPolicy(policy);
     m_vectorsList->setHorizontalScrollBarPolicy(policy);
@@ -1140,14 +1160,17 @@ void PlotWorkspace::updateReadoutLabels(const CursorReadout &cr,
                 : QStringLiteral("C2(--)");
         const QString invUnit =
             (xUnit == QStringLiteral("s")) ? QStringLiteral("Hz") : QString();
-        m_cursorReadoutLabel->setText(
+        const QString cursorText =
             QStringLiteral("%1  |  %2  |  ΔX: %3 (1/ΔX: %4)  |  ΔY: %5")
                 .arg(c1Str, c2Str, SiFormatter::format(cr.dx, xUnit),
-                     SiFormatter::format(cr.invDx, invUnit), SiFormatter::format(cr.dy, yUnit)));
+                     SiFormatter::format(cr.invDx, invUnit), SiFormatter::format(cr.dy, yUnit));
+        m_cursorReadoutLabel->setText(cursorText);
+        m_cursorReadoutLabel->setToolTip(cursorText);
     }
 
     if (!stats.valid) {
         m_statsReadoutLabel->setText(tr("No active trace data."));
+        m_statsReadoutLabel->setToolTip(QString());
         return;
     }
 
@@ -1162,6 +1185,7 @@ void PlotWorkspace::updateReadoutLabels(const CursorReadout &cr,
                        .arg(SiFormatter::format(stats.cutoff3dBFreq, xUnit));
     }
     m_statsReadoutLabel->setText(summary);
+    m_statsReadoutLabel->setToolTip(summary);
 }
 
 } // namespace qucsse::plotting

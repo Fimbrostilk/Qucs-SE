@@ -26,7 +26,7 @@ double safeLog10(double v) {
 PlotCanvasWidget::PlotCanvasWidget(QWidget *parent) : QWidget(parent) {
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
-    setMinimumSize(240, 160);
+    setMinimumSize(180, 140);
     grabGesture(Qt::PinchGesture);
 }
 
