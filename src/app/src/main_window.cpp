@@ -1,5 +1,6 @@
 #include "main_window.h"
 
+#include "code_block_properties_dialog.h"
 #include "component_palette_widget.h"
 #include "component_properties_dialog.h"
 #include "preferences_dialog.h"
@@ -13,6 +14,7 @@
 #include "qucsse/core/schematic_serializer.h"
 #include "qucsse/core/version.h"
 #include "qucsse/integrations/file_browser_host.h"
+#include "qucsse/integrations/syntax_highlight_service.h"
 #include "qucsse/integrations/text_editor_host.h"
 #include "qucsse/plotting/plot_workspace.h"
 #include "qucsse/schematic/schematic_canvas.h"
@@ -41,6 +43,54 @@
 
 namespace qucsse::app {
 
+namespace {
+
+class IntegrationsSyntaxAdapter final : public schematic::ICodeSyntaxProvider {
+public:
+    explicit IntegrationsSyntaxAdapter(integrations::ISyntaxHighlightService *service)
+        : m_service(service) {}
+
+    schematic::CodeCardTheme theme(const QPalette &fallbackPalette) const override {
+        schematic::CodeCardTheme out;
+        if (!m_service) {
+            return out;
+        }
+        const integrations::EditorThemeColors c = m_service->themeColors(fallbackPalette);
+        out.background = c.background;
+        out.headerBackground = c.headerBackground;
+        out.border = c.border;
+        out.foreground = c.foreground;
+        out.accent = c.accent;
+        out.muted = c.muted;
+        return out;
+    }
+
+    QList<schematic::HighlightedCodeLine> highlightSpice(
+        const QString &code, const QPalette &fallbackPalette) const override {
+        QList<schematic::HighlightedCodeLine> out;
+        if (!m_service) {
+            return out;
+        }
+        const auto lines = m_service->highlight(code, QStringLiteral("SPICE"), fallbackPalette);
+        out.reserve(lines.size());
+        for (const auto &l : lines) {
+            schematic::HighlightedCodeLine hl;
+            hl.text = l.text;
+            hl.spans.reserve(l.spans.size());
+            for (const auto &sp : l.spans) {
+                hl.spans.push_back({sp.start, sp.length, sp.color, sp.bold, sp.italic});
+            }
+            out.push_back(std::move(hl));
+        }
+        return out;
+    }
+
+private:
+    integrations::ISyntaxHighlightService *m_service = nullptr;
+};
+
+} // namespace
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), m_ngspiceRunner(new simulation::NgspiceRunner(this)) {
     resize(1440, 880);
@@ -48,9 +98,16 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_symbolLibrary.loadDefaultSearchPaths();
 
+    m_syntaxService = integrations::createSyntaxHighlightService(this);
+    m_canvasSyntaxProvider = std::make_unique<IntegrationsSyntaxAdapter>(m_syntaxService);
+
     m_canvas = new schematic::SchematicCanvas(this);
     m_canvas->setSymbolLibrary(&m_symbolLibrary);
+    m_canvas->setCodeSyntaxProvider(m_canvasSyntaxProvider.get());
     setCentralWidget(m_canvas);
+
+    connect(m_syntaxService, &integrations::ISyntaxHighlightService::themeChanged, this,
+            [this]() { m_canvas->refreshCodeBlockThemes(); });
 
     setupDocks();
     setupMenusAndToolbars();
@@ -80,6 +137,8 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::refreshInspector);
     connect(m_canvas, &schematic::SchematicCanvas::componentDoubleClicked, this,
             &MainWindow::openComponentPropertiesDialog);
+    connect(m_canvas, &schematic::SchematicCanvas::codeBlockDoubleClicked, this,
+            &MainWindow::openCodeBlockPropertiesDialog);
     connect(m_canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
             &MainWindow::openLabelRenameDialog);
     connect(m_canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
@@ -123,6 +182,8 @@ MainWindow::MainWindow(QWidget *parent)
             &schematic::SchematicCanvas::startDrawWire);
     connect(m_paletteWidget, &ComponentPaletteWidget::labelModeRequested, m_canvas,
             &schematic::SchematicCanvas::startPlaceLabel);
+    connect(m_paletteWidget, &ComponentPaletteWidget::codeBlockModeRequested, m_canvas,
+            [this]() { m_canvas->startPlaceCodeBlock(); });
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolEditorRequested, this,
             &MainWindow::openSymbolEditor);
     connect(m_paletteWidget, &ComponentPaletteWidget::subcktWizardRequested, this,
@@ -130,13 +191,28 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_paletteWidget, &ComponentPaletteWidget::reloadLibrariesRequested, this,
             &MainWindow::reloadSymbolLibraries);
 
-    // Inspector signals
-    connect(m_inspectorWidget, &PropertyInspectorWidget::componentEdited, m_canvas,
-            &schematic::SchematicCanvas::updateComponentProperties);
+    // Unified Properties dock signals (live updates with merged undo)
+    connect(m_inspectorWidget, &PropertyInspectorWidget::componentInstanceEdited, m_canvas,
+            &schematic::SchematicCanvas::updateComponentInstance);
+    connect(m_inspectorWidget, &PropertyInspectorWidget::codeBlockEdited, m_canvas,
+            &schematic::SchematicCanvas::updateCodeBlockInstance);
     connect(m_inspectorWidget, &PropertyInspectorWidget::labelEdited, m_canvas,
             &schematic::SchematicCanvas::updateLabelName);
-    connect(m_inspectorWidget, &PropertyInspectorWidget::documentMetadataEdited, m_canvas,
-            &schematic::SchematicCanvas::updateDocumentMetadata);
+    connect(m_inspectorWidget, &PropertyInspectorWidget::documentTitleEdited, m_canvas,
+            &schematic::SchematicCanvas::updateDocumentTitle);
+    connect(m_inspectorWidget, &PropertyInspectorWidget::addCodeBlockRequested, this,
+            [this](const QString &title, const QString &initialCode,
+                   core::CodeBlockPlacement placement) {
+                core::CodeBlockInstance block;
+                block.id = core::SchematicDocument::generateId(QStringLiteral("code"));
+                block.title = title;
+                block.code = initialCode;
+                block.placement = placement;
+                m_canvas->addCodeBlockAtSuggestedPos(std::move(block));
+            });
+
+    connect(m_textEditor, &integrations::ITextEditorHost::editorConfigChanged, this,
+            [this]() { m_canvas->refreshCodeBlockThemes(); });
 
     // File browser signals (open .qse.json on canvas, other files in Kate)
     connect(m_fileBrowser, &integrations::IFileBrowserHost::fileActivated, this,
@@ -257,8 +333,8 @@ void MainWindow::setupDocks() {
     m_editorDock->setPanelWidget(editorContainer);
     addDockWidget(Qt::RightDockWidgetArea, m_editorDock);
 
-    // Right bottom: Property & Directive Inspector
-    m_inspectorDock = new ToolDockWidget(tr("Properties & Directives"), this);
+    // Right bottom: Unified Properties inspector
+    m_inspectorDock = new ToolDockWidget(tr("Properties"), this);
     m_inspectorDock->setObjectName(QStringLiteral("PropertyInspectorDock"));
     m_inspectorWidget = new PropertyInspectorWidget(m_inspectorDock);
     m_inspectorDock->setPanelWidget(m_inspectorWidget);
@@ -385,6 +461,9 @@ void MainWindow::setupMenusAndToolbars() {
     auto *labelAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("tag")),
                                         tr("Place Net &Label (L)"), m_canvas,
                                         &schematic::SchematicCanvas::startPlaceLabel);
+    auto *codeBlockAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("code-context")),
+                                            tr("Place SPICE &Code Block"), this,
+                                            [this]() { m_canvas->startPlaceCodeBlock(); });
     auto *probeAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("crosshairs")),
                                         tr("&Probe Net / Current (P)"), m_canvas,
                                         &schematic::SchematicCanvas::startProbeMode);
@@ -468,6 +547,7 @@ void MainWindow::setupMenusAndToolbars() {
     mainToolbar->addAction(selectAct);
     mainToolbar->addAction(wireAct);
     mainToolbar->addAction(labelAct);
+    mainToolbar->addAction(codeBlockAct);
     mainToolbar->addAction(probeAct);
     mainToolbar->addAction(moveTextAct);
     mainToolbar->addAction(rotateAct);
@@ -746,8 +826,10 @@ void MainWindow::openPreferences() {
     m_canvas->setScrollBarsVisible(updated.showScrollBars);
     m_plotWorkspace->setScrollBarsVisible(updated.showScrollBars);
     m_paletteWidget->setScrollBarsVisible(updated.showScrollBars);
+    m_inspectorWidget->setScrollBarsVisible(updated.showScrollBars);
     m_canvas->setGridStep(updated.gridStep);
     m_textEditor->setViModeEnabled(updated.kateViMode);
+    m_inspectorWidget->setKateViMode(updated.kateViMode);
 
     m_showPaletteOnStart = updated.showPaletteOnStart;
     m_showFilesOnStart = updated.showFilesOnStart;
@@ -857,6 +939,17 @@ void MainWindow::openComponentPropertiesDialog(const QString &compId) {
     }
 }
 
+void MainWindow::openCodeBlockPropertiesDialog(const QString &codeBlockId) {
+    const auto *cb = m_canvas->document().findCodeBlock(codeBlockId);
+    if (!cb) {
+        return;
+    }
+    CodeBlockPropertiesDialog dialog(*cb, m_textEditor->viModeEnabled(), this);
+    if (dialog.exec() == QDialog::Accepted) {
+        m_canvas->updateCodeBlockInstance(dialog.resultInstance());
+    }
+}
+
 void MainWindow::openLabelRenameDialog(const QString &labelId) {
     const auto *lbl = m_canvas->document().findLabel(labelId);
     if (!lbl) {
@@ -883,12 +976,14 @@ void MainWindow::loadPreferences() {
     m_canvas->setScrollBarsVisible(showScrollBars);
     m_plotWorkspace->setScrollBarsVisible(showScrollBars);
     m_paletteWidget->setScrollBarsVisible(showScrollBars);
+    m_inspectorWidget->setScrollBarsVisible(showScrollBars);
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
 
     const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
     m_textEditor->setViModeEnabled(viMode);
+    m_inspectorWidget->setKateViMode(viMode);
 
     m_showPaletteOnStart = settings.value(QStringLiteral("startup/showPalette"), true).toBool();
     m_showFilesOnStart = settings.value(QStringLiteral("startup/showFiles"), true).toBool();
@@ -942,6 +1037,7 @@ void MainWindow::applyStartupDocks() {
     m_canvas->setScrollBarsVisible(showScrollBars);
     m_plotWorkspace->setScrollBarsVisible(showScrollBars);
     m_paletteWidget->setScrollBarsVisible(showScrollBars);
+    m_inspectorWidget->setScrollBarsVisible(showScrollBars);
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
@@ -990,13 +1086,23 @@ void MainWindow::showAboutDialog() {
 }
 
 void MainWindow::refreshInspector() {
-    m_inspectorWidget->setDocumentMetadata(m_canvas->document().title(),
-                                           m_canvas->document().spiceDirectives());
+    if (m_inspectorWidget->isSelfUpdating()) {
+        return;
+    }
+
+    const QString cbId = m_canvas->selectedCodeBlockId();
+    if (!cbId.isEmpty()) {
+        if (const auto *cb = m_canvas->document().findCodeBlock(cbId)) {
+            m_inspectorWidget->showCodeBlock(*cb);
+            return;
+        }
+    }
 
     const QString compId = m_canvas->selectedComponentId();
     if (!compId.isEmpty()) {
         if (const auto *comp = m_canvas->document().findComponent(compId)) {
-            m_inspectorWidget->showComponent(*comp);
+            const auto *sym = m_symbolLibrary.find(comp->symbolId);
+            m_inspectorWidget->showComponent(*comp, sym);
             return;
         }
     }
@@ -1009,7 +1115,8 @@ void MainWindow::refreshInspector() {
         }
     }
 
-    m_inspectorWidget->clearSelection();
+    m_inspectorWidget->showDocument(m_canvas->document().title(),
+                                    static_cast<int>(m_canvas->document().codeBlocks().size()));
 }
 
 } // namespace qucsse::app

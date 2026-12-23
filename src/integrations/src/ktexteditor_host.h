@@ -40,6 +40,7 @@ private:
 
     KTextEditor::Document *m_document = nullptr;
     KTextEditor::View *m_view = nullptr;
+    bool m_settingText = false;
 };
 
 } // namespace qucsse::integrations

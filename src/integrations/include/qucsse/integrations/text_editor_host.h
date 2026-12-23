@@ -37,6 +37,8 @@ public:
 signals:
     void filePathChanged(const QString &filePath);
     void modifiedChanged(bool modified);
+    void textChanged();
+    void editorConfigChanged();
 };
 
 ITextEditorHost *createTextEditorHost(QWidget *parentWidget, QObject *parent = nullptr);

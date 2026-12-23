@@ -7,12 +7,14 @@
 #include <QApplication>
 #include <QCursor>
 #include <QFont>
+#include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QGraphicsScene>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
 #include <QPen>
+#include <QRegularExpression>
 #include <QStyleOptionGraphicsItem>
 #include <QTransform>
 #include <QWidget>
@@ -676,6 +678,309 @@ void EmbeddedPlotGraphicsItem::paint(QPainter *painter,
 
 QVariant EmbeddedPlotGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
     if (change == ItemPositionChange) {
+        return snapToStep(value.toPointF(), m_gridStep);
+    }
+    return QGraphicsItem::itemChange(change, value);
+}
+
+namespace {
+
+QFont codeBlockTitleFont() {
+    QFont f = QApplication::font();
+    f.setPointSizeF(8.5);
+    f.setBold(true);
+    return f;
+}
+
+QFont codeBlockBadgeFont() {
+    QFont f = QApplication::font();
+    f.setPointSizeF(7.2);
+    f.setBold(true);
+    return f;
+}
+
+QFont codeBlockBodyFont() {
+    QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    f.setPointSizeF(8.5);
+    return f;
+}
+
+CodeCardTheme fallbackCodeTheme(const QPalette &pal) {
+    CodeCardTheme t;
+    const QColor base = pal.color(QPalette::Base);
+    const bool isDark = base.lightness() < 128;
+    t.background = base;
+    t.headerBackground = isDark ? base.lighter(126) : base.darker(106);
+    t.border = pal.color(QPalette::Mid);
+    t.foreground = pal.color(QPalette::Text);
+    t.accent = pal.color(QPalette::Highlight);
+    t.muted = isDark ? QColor(145, 155, 168) : QColor(115, 125, 138);
+    return t;
+}
+
+QList<HighlightedCodeLine> fallbackHighlightLines(const QString &code, const QPalette &pal) {
+    const CodeCardTheme t = fallbackCodeTheme(pal);
+    QList<HighlightedCodeLine> out;
+    const QStringList lines = code.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+    for (const QString &l : lines) {
+        HighlightedCodeLine hl;
+        hl.text = l;
+        hl.spans.push_back({0, static_cast<int>(l.size()), t.foreground, false, false});
+        out.push_back(std::move(hl));
+    }
+    return out;
+}
+
+} // namespace
+
+CodeBlockGraphicsItem::CodeBlockGraphicsItem(core::CodeBlockInstance instance,
+                                             const ICodeSyntaxProvider *syntaxProvider,
+                                             int gridStep,
+                                             bool ghost)
+    : m_instance(std::move(instance)), m_syntaxProvider(syntaxProvider), m_gridStep(gridStep),
+      m_ghost(ghost) {
+    refreshLayout();
+    setPos(m_instance.position);
+    m_dragStartPos = pos();
+
+    if (!m_ghost) {
+        setFlag(QGraphicsItem::ItemIsSelectable, true);
+        setFlag(QGraphicsItem::ItemIsMovable, true);
+        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
+    }
+    setZValue(m_ghost ? 10.0 : 1.5);
+}
+
+void CodeBlockGraphicsItem::setSyntaxProvider(const ICodeSyntaxProvider *provider) {
+    m_syntaxProvider = provider;
+    update();
+}
+
+void CodeBlockGraphicsItem::refreshLayout() {
+    prepareGeometryChange();
+
+    const QFontMetricsF titleFm(codeBlockTitleFont());
+    const QFontMetricsF bodyFm(codeBlockBodyFont());
+
+    const QString displayTitle =
+        m_instance.title.trimmed().isEmpty() ? QStringLiteral("SPICE Directives") : m_instance.title.trimmed();
+
+    qreal headerW = 36.0 + titleFm.horizontalAdvance(displayTitle) + 18.0;
+    if (!m_instance.enabled) {
+        headerW += 36.0;
+    }
+    if (m_instance.placement == core::CodeBlockPlacement::Header) {
+        headerW += 36.0;
+    }
+    if (!m_instance.showCode) {
+        headerW += 48.0;
+    }
+
+    constexpr qreal kHeaderH = 24.0;
+    constexpr qreal kPadX = 10.0;
+    constexpr qreal kPadY = 7.0;
+
+    if (!m_instance.showCode) {
+        m_cardRect = QRectF(0.0, 0.0, std::max<qreal>(140.0, std::ceil(headerW)), kHeaderH);
+        return;
+    }
+
+    const QString effective = m_instance.effectiveSpiceCode();
+    const QStringList lines = effective.trimmed().isEmpty()
+                                  ? QStringList{QStringLiteral("Double-click to edit SPICE directives...")}
+                                  : effective.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+
+    qreal maxLineW = 0.0;
+    for (const QString &l : lines) {
+        maxLineW = std::max(maxLineW, bodyFm.horizontalAdvance(l));
+    }
+
+    const qreal width = std::max({180.0, std::ceil(headerW), std::ceil(maxLineW + kPadX * 2.0)});
+    const qreal lineH = std::max<qreal>(14.0, bodyFm.lineSpacing());
+    const qreal bodyH = std::max<qreal>(24.0, lines.size() * lineH + kPadY * 2.0);
+    m_cardRect = QRectF(0.0, 0.0, width, kHeaderH + bodyH);
+}
+
+QRectF CodeBlockGraphicsItem::boundingRect() const {
+    return m_cardRect.adjusted(-2.5, -2.5, 2.5, 2.5);
+}
+
+void CodeBlockGraphicsItem::paint(QPainter *painter,
+                                  const QStyleOptionGraphicsItem *option,
+                                  QWidget *widget) {
+    const QPalette pal = activePalette(widget);
+    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
+    const CodeCardTheme theme =
+        m_syntaxProvider ? m_syntaxProvider->theme(pal) : fallbackCodeTheme(pal);
+
+    painter->save();
+    if (m_ghost) {
+        painter->setOpacity(0.58);
+    } else if (!m_instance.enabled) {
+        painter->setOpacity(0.55);
+    }
+
+    constexpr qreal kRadius = 6.0;
+    constexpr qreal kHeaderH = 24.0;
+
+    // Card background
+    QPainterPath cardPath;
+    cardPath.addRoundedRect(m_cardRect, kRadius, kRadius);
+
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(m_instance.showCode ? theme.background : theme.headerBackground);
+    painter->drawPath(cardPath);
+
+    // Header background clipped to card rounded rect
+    painter->save();
+    painter->setClipPath(cardPath);
+    const QRectF headerRect(m_cardRect.left(), m_cardRect.top(), m_cardRect.width(), kHeaderH);
+    painter->setBrush(theme.headerBackground);
+    painter->drawRect(headerRect);
+
+    if (m_instance.showCode) {
+        QColor divider = theme.border;
+        divider.setAlphaF(0.6);
+        painter->setPen(QPen(divider, 1.0));
+        painter->drawLine(QPointF(m_cardRect.left(), kHeaderH),
+                          QPointF(m_cardRect.right(), kHeaderH));
+    }
+    painter->restore();
+
+    // Header left icon badge ("</>")
+    const QFont badgeFont = codeBlockBadgeFont();
+    painter->setFont(badgeFont);
+    const QRectF iconRect(m_cardRect.left() + 7.0, m_cardRect.top() + 4.5, 22.0, 15.0);
+    QColor iconFill = theme.accent;
+    iconFill.setAlphaF(0.18);
+    painter->setPen(QPen(theme.accent, 0.9));
+    painter->setBrush(iconFill);
+    painter->drawRoundedRect(iconRect, 3.0, 3.0);
+    painter->setPen(theme.accent);
+    painter->drawText(iconRect, Qt::AlignCenter, QStringLiteral("</>"));
+
+    // Right-side status pills
+    qreal pillRight = m_cardRect.right() - 6.0;
+    auto drawPill = [&](const QString &text, const QColor &col) {
+        const QFontMetricsF fm(badgeFont);
+        const qreal pw = fm.horizontalAdvance(text) + 10.0;
+        const QRectF pr(pillRight - pw, m_cardRect.top() + 5.0, pw, 14.0);
+        QColor bg = col;
+        bg.setAlphaF(0.18);
+        painter->setPen(QPen(col, 0.8));
+        painter->setBrush(bg);
+        painter->drawRoundedRect(pr, 3.0, 3.0);
+        painter->setPen(col);
+        painter->drawText(pr, Qt::AlignCenter, text);
+        pillRight -= (pw + 4.0);
+    };
+
+    if (!m_instance.enabled) {
+        drawPill(QStringLiteral("OFF"), QColor(210, 82, 82));
+    }
+    if (!m_instance.showCode) {
+        drawPill(QStringLiteral("HIDDEN"), theme.muted);
+    }
+    if (m_instance.placement == core::CodeBlockPlacement::Header) {
+        drawPill(QStringLiteral("HDR"), theme.accent);
+    }
+
+    // Header title
+    QFont titleFont = codeBlockTitleFont();
+    if (!m_instance.enabled) {
+        titleFont.setStrikeOut(true);
+    }
+    painter->setFont(titleFont);
+    painter->setPen(theme.foreground);
+    const QString displayTitle =
+        m_instance.title.trimmed().isEmpty() ? QStringLiteral("SPICE Directives") : m_instance.title.trimmed();
+    const QRectF titleRect(iconRect.right() + 6.0, m_cardRect.top(),
+                           std::max<qreal>(10.0, pillRight - iconRect.right() - 8.0), kHeaderH);
+    painter->drawText(titleRect, Qt::AlignVCenter | Qt::AlignLeft, displayTitle);
+
+    // Body highlighted SPICE code
+    if (m_instance.showCode) {
+        const QFont baseCodeFont = codeBlockBodyFont();
+        const QFontMetricsF fm(baseCodeFont);
+        const qreal lineH = std::max<qreal>(14.0, fm.lineSpacing());
+        const qreal startX = m_cardRect.left() + 10.0;
+        qreal baselineY = kHeaderH + 7.0 + fm.ascent();
+
+        const QString effective = m_instance.effectiveSpiceCode();
+        if (effective.trimmed().isEmpty()) {
+            QFont emptyFont = baseCodeFont;
+            emptyFont.setItalic(true);
+            painter->setFont(emptyFont);
+            painter->setPen(theme.muted);
+            painter->drawText(QPointF(startX, baselineY),
+                              QStringLiteral("Double-click to edit SPICE directives..."));
+        } else {
+            const QList<HighlightedCodeLine> highlighted =
+                m_syntaxProvider ? m_syntaxProvider->highlightSpice(effective, pal)
+                                 : fallbackHighlightLines(effective, pal);
+
+            for (const auto &hl : highlighted) {
+                qreal x = startX;
+                if (hl.spans.isEmpty()) {
+                    painter->setFont(baseCodeFont);
+                    painter->setPen(theme.foreground);
+                    painter->drawText(QPointF(x, baselineY), hl.text);
+                } else {
+                    int cursor = 0;
+                    // Sort spans by start offset just in case
+                    QList<CodeColorSpan> sortedSpans = hl.spans;
+                    std::stable_sort(sortedSpans.begin(), sortedSpans.end(),
+                                     [](const CodeColorSpan &a, const CodeColorSpan &b) {
+                                         return a.start < b.start;
+                                     });
+                    for (const auto &sp : sortedSpans) {
+                        const int sStart = std::clamp(sp.start, 0, static_cast<int>(hl.text.size()));
+                        if (sStart > cursor) {
+                            const QString gap = hl.text.mid(cursor, sStart - cursor);
+                            painter->setFont(baseCodeFont);
+                            painter->setPen(theme.foreground);
+                            painter->drawText(QPointF(x, baselineY), gap);
+                            x += fm.horizontalAdvance(gap);
+                            cursor = sStart;
+                        }
+                        const int sEnd = std::clamp(sp.start + sp.length, cursor,
+                                                    static_cast<int>(hl.text.size()));
+                        if (sEnd > cursor) {
+                            const QString chunk = hl.text.mid(cursor, sEnd - cursor);
+                            QFont spanFont = baseCodeFont;
+                            spanFont.setBold(sp.bold);
+                            spanFont.setItalic(sp.italic);
+                            painter->setFont(spanFont);
+                            painter->setPen(sp.color.isValid() ? sp.color : theme.foreground);
+                            painter->drawText(QPointF(x, baselineY), chunk);
+                            x += QFontMetricsF(spanFont).horizontalAdvance(chunk);
+                            cursor = sEnd;
+                        }
+                    }
+                    if (cursor < hl.text.size()) {
+                        const QString tail = hl.text.mid(cursor);
+                        painter->setFont(baseCodeFont);
+                        painter->setPen(theme.foreground);
+                        painter->drawText(QPointF(x, baselineY), tail);
+                    }
+                }
+                baselineY += lineH;
+            }
+        }
+    }
+
+    // Outer card border
+    const QColor borderCol = selected ? pal.color(QPalette::Highlight) : theme.border;
+    painter->setPen(QPen(borderCol, selected ? 2.0 : 1.15,
+                         selected ? Qt::SolidLine : Qt::SolidLine));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawPath(cardPath);
+
+    painter->restore();
+}
+
+QVariant CodeBlockGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange && !m_ghost) {
         return snapToStep(value.toPointF(), m_gridStep);
     }
     return QGraphicsItem::itemChange(change, value);

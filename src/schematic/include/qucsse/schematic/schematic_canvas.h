@@ -2,6 +2,7 @@
 
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/symbol_library.h"
+#include "qucsse/schematic/code_syntax_highlighter.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
 #include <QGraphicsView>
@@ -16,6 +17,7 @@ class QGraphicsLineItem;
 
 namespace qucsse::schematic {
 
+class CodeBlockGraphicsItem;
 class ComponentGraphicsItem;
 class ComponentTextGraphicsItem;
 class NetLabelGraphicsItem;
@@ -26,6 +28,7 @@ enum class EditorMode {
     PlaceComponent,
     DrawWire,
     PlaceLabel,
+    PlaceCodeBlock,
     MoveText,
     Probe,
 };
@@ -43,6 +46,9 @@ public:
 
     void setSymbolLibrary(const core::SymbolLibrary *library);
     const core::SymbolLibrary *symbolLibrary() const { return m_symbolLibrary; }
+
+    void setCodeSyntaxProvider(const ICodeSyntaxProvider *provider);
+    void refreshCodeBlockThemes();
 
     const core::SchematicDocument &document() const { return m_document; }
     core::SchematicDocument &mutableDocument() { return m_document; }
@@ -63,15 +69,21 @@ public:
 
     QString selectedComponentId() const;
     QString selectedLabelId() const;
+    QString selectedCodeBlockId() const;
 
     void updateComponentProperties(const QString &compId,
                                    const QString &designator,
                                    const QMap<QString, QString> &params);
-    void updateComponentInstance(const core::ComponentInstance &updated);
-    void updateLabelName(const QString &labelId, const QString &name);
-    void updateDocumentMetadata(const QString &title, const QStringList &directives);
+    void updateComponentInstance(const core::ComponentInstance &updated, bool mergeable = false);
+    void updateCodeBlockInstance(const core::CodeBlockInstance &updated, bool mergeable = false);
+    void updateLabelName(const QString &labelId, const QString &name, bool mergeable = false);
+    void updateDocumentMetadata(const QString &title,
+                                const QStringList &directives,
+                                bool mergeable = false);
+    void updateDocumentTitle(const QString &title, bool mergeable = false);
     void setSimulationDataset(const simulation::SimulationDataset &dataset);
     void addEmbeddedPlot(const QJsonObject &figureJson);
+    void addCodeBlockAtSuggestedPos(core::CodeBlockInstance block);
 
     // Called by QUndoCommand subclasses after mutating m_document.
     void notifyDocumentMutated(const QSet<QString> &preserveSelectionIds = {});
@@ -83,6 +95,9 @@ public slots:
 
     void setSelectMode();
     void startPlaceComponent(const QString &symbolId);
+    void startPlaceCodeBlock(const QString &title = QStringLiteral("SPICE Directives"),
+                             const QString &initialCode = QStringLiteral(".tran 5u 2m"),
+                             core::CodeBlockPlacement placement = core::CodeBlockPlacement::Footer);
     void startDrawWire();
     void startPlaceLabel();
     void startMoveTextMode();
@@ -100,6 +115,7 @@ signals:
     void editorModeChanged(qucsse::schematic::EditorMode mode, const QString &hint);
     void componentDoubleClicked(const QString &componentId);
     void labelDoubleClicked(const QString &labelId);
+    void codeBlockDoubleClicked(const QString &codeBlockId);
     void embeddedPlotDoubleClicked(const QString &embeddedPlotId);
     void netProbed(const QString &netName);
     void componentCurrentProbed(const QString &designator);
@@ -124,6 +140,7 @@ private:
     void clearInteractivePreviews();
     void updateGhostComponent(const QPointF &scenePos);
     void updateGhostLabel(const QPointF &scenePos);
+    void updateGhostCodeBlock(const QPointF &scenePos);
     void updateWirePreview(const QPointF &scenePos);
     ComponentTextGraphicsItem *findTextItemByComponentId(const QString &compId) const;
     NetLabelTagGraphicsItem *findTagItemByLabelId(const QString &labelId) const;
@@ -131,6 +148,7 @@ private:
 
     core::SchematicDocument m_document;
     const core::SymbolLibrary *m_symbolLibrary = nullptr;
+    const ICodeSyntaxProvider *m_codeSyntaxProvider = nullptr;
     simulation::SimulationDataset m_simulationDataset;
     QUndoStack *m_undoStack = nullptr;
 
@@ -153,6 +171,10 @@ private:
     // PlaceLabel preview state
     NetLabelGraphicsItem *m_ghostLabelAnchor = nullptr;
     NetLabelTagGraphicsItem *m_ghostLabelTag = nullptr;
+
+    // PlaceCodeBlock state
+    core::CodeBlockInstance m_placeCodeBlockTemplate;
+    CodeBlockGraphicsItem *m_ghostCodeBlock = nullptr;
 
     // DrawWire state
     bool m_wireDrawing = false;

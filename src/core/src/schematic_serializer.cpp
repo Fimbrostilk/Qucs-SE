@@ -4,6 +4,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
+#include <algorithm>
+#include <cmath>
+
 namespace qucsse::core {
 
 QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
@@ -80,11 +83,41 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
     }
     root.insert(QStringLiteral("labels"), labelsArr);
 
-    QJsonArray dirArr;
-    for (const QString &d : doc.spiceDirectives()) {
-        dirArr.append(d);
+    if (!doc.spiceDirectives().isEmpty()) {
+        QJsonArray dirArr;
+        for (const QString &d : doc.spiceDirectives()) {
+            dirArr.append(d);
+        }
+        root.insert(QStringLiteral("directives"), dirArr);
     }
-    root.insert(QStringLiteral("directives"), dirArr);
+
+    if (!doc.codeBlocks().isEmpty()) {
+        QJsonArray cbArr;
+        for (const auto &cb : doc.codeBlocks()) {
+            QJsonObject bo;
+            bo.insert(QStringLiteral("id"), cb.id);
+            bo.insert(QStringLiteral("title"), cb.title);
+            bo.insert(QStringLiteral("kind"), cb.kind);
+            bo.insert(QStringLiteral("code"), cb.code);
+            bo.insert(QStringLiteral("x"), cb.position.x());
+            bo.insert(QStringLiteral("y"), cb.position.y());
+            bo.insert(QStringLiteral("showCode"), cb.showCode);
+            bo.insert(QStringLiteral("enabled"), cb.enabled);
+            bo.insert(QStringLiteral("placement"),
+                      cb.placement == CodeBlockPlacement::Header ? QStringLiteral("header")
+                                                                 : QStringLiteral("footer"));
+            bo.insert(QStringLiteral("order"), cb.order);
+            if (!cb.wrapperParams.isEmpty()) {
+                QJsonObject wpObj;
+                for (auto it = cb.wrapperParams.cbegin(); it != cb.wrapperParams.cend(); ++it) {
+                    wpObj.insert(it.key(), it.value());
+                }
+                bo.insert(QStringLiteral("wrapperParams"), wpObj);
+            }
+            cbArr.append(bo);
+        }
+        root.insert(QStringLiteral("codeBlocks"), cbArr);
+    }
 
     if (!doc.embeddedPlots().isEmpty()) {
         QJsonArray epArr;
@@ -184,10 +217,79 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         doc.addLabel(std::move(lbl));
     }
 
+    QStringList legacyDirectives;
     for (const QJsonValue &val : obj.value(QStringLiteral("directives")).toArray()) {
         const QString d = val.toString();
         if (!d.isEmpty()) {
-            doc.addSpiceDirective(d);
+            legacyDirectives.push_back(d);
+        }
+    }
+
+    for (const QJsonValue &val : obj.value(QStringLiteral("codeBlocks")).toArray()) {
+        const QJsonObject bo = val.toObject();
+        CodeBlockInstance cb;
+        cb.id = bo.value(QStringLiteral("id")).toString();
+        cb.title = bo.value(QStringLiteral("title")).toString(QStringLiteral("SPICE Directives"));
+        cb.kind = bo.value(QStringLiteral("kind")).toString(QStringLiteral("spice_code"));
+        cb.code = bo.value(QStringLiteral("code")).toString();
+        cb.position = QPointF(bo.value(QStringLiteral("x")).toDouble(),
+                              bo.value(QStringLiteral("y")).toDouble());
+        cb.showCode = bo.value(QStringLiteral("showCode")).toBool(true);
+        cb.enabled = bo.value(QStringLiteral("enabled")).toBool(true);
+        const QString placeStr = bo.value(QStringLiteral("placement")).toString().toLower();
+        cb.placement = (placeStr == QStringLiteral("header")) ? CodeBlockPlacement::Header
+                                                              : CodeBlockPlacement::Footer;
+        cb.order = bo.value(QStringLiteral("order")).toInt(0);
+        const QJsonObject wpObj = bo.value(QStringLiteral("wrapperParams")).toObject();
+        for (auto it = wpObj.begin(); it != wpObj.end(); ++it) {
+            cb.wrapperParams.insert(it.key(), it.value().toString());
+        }
+        doc.addCodeBlock(std::move(cb));
+    }
+
+    // Automatic migration: legacy document-level `directives` become a visible CodeBlockInstance
+    // so older .qse.json files seamlessly adopt the new on-canvas code block workflow.
+    if (!legacyDirectives.isEmpty()) {
+        if (doc.codeBlocks().isEmpty()) {
+            double minX = -120.0;
+            double maxY = 80.0;
+            bool hasBounds = false;
+            for (const auto &c : doc.components()) {
+                if (!hasBounds) {
+                    minX = c.position.x();
+                    maxY = c.position.y();
+                    hasBounds = true;
+                } else {
+                    minX = std::min(minX, c.position.x());
+                    maxY = std::max(maxY, c.position.y());
+                }
+            }
+            for (const auto &w : doc.wires()) {
+                if (!hasBounds) {
+                    minX = std::min(w.start.x(), w.end.x());
+                    maxY = std::max(w.start.y(), w.end.y());
+                    hasBounds = true;
+                } else {
+                    minX = std::min({minX, w.start.x(), w.end.x()});
+                    maxY = std::max({maxY, w.start.y(), w.end.y()});
+                }
+            }
+            const double snapX = std::round(minX / 20.0) * 20.0;
+            const double snapY = std::round((maxY + 60.0) / 20.0) * 20.0;
+
+            CodeBlockInstance migrated;
+            migrated.id = QStringLiteral("code-migrated");
+            migrated.title = QStringLiteral("SPICE Directives");
+            migrated.kind = QStringLiteral("spice_code");
+            migrated.code = legacyDirectives.join(QLatin1Char('\n'));
+            migrated.position = QPointF(snapX, snapY);
+            migrated.showCode = true;
+            migrated.enabled = true;
+            migrated.placement = CodeBlockPlacement::Footer;
+            migrated.order = 0;
+            doc.addCodeBlock(std::move(migrated));
+        } else {
+            doc.setSpiceDirectives(legacyDirectives);
         }
     }
 

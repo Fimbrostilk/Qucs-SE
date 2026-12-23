@@ -3,6 +3,7 @@
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/symbol_definition.h"
 #include "qucsse/plotting/plot_model.h"
+#include "qucsse/schematic/code_syntax_highlighter.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
 #include <QGraphicsItem>
@@ -22,6 +23,7 @@ enum class ItemKind {
     ComponentText = QGraphicsItem::UserType + 5,
     NetLabelTag = QGraphicsItem::UserType + 6,
     EmbeddedPlot = QGraphicsItem::UserType + 7,
+    CodeBlock = QGraphicsItem::UserType + 8,
 };
 
 class ComponentTextGraphicsItem;
@@ -243,6 +245,39 @@ private:
     plotting::EvaluatedFigure m_evaluated;
     int m_gridStep = 20;
     QPointF m_dragStartPos;
+};
+
+class CodeBlockGraphicsItem final : public QGraphicsItem {
+public:
+    CodeBlockGraphicsItem(core::CodeBlockInstance instance,
+                          const ICodeSyntaxProvider *syntaxProvider,
+                          int gridStep,
+                          bool ghost = false);
+
+    int type() const override { return static_cast<int>(ItemKind::CodeBlock); }
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter,
+               const QStyleOptionGraphicsItem *option,
+               QWidget *widget) override;
+
+    const QString &codeBlockId() const { return m_instance.id; }
+    const core::CodeBlockInstance &instance() const { return m_instance; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+
+    void setSyntaxProvider(const ICodeSyntaxProvider *provider);
+    void refreshLayout();
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    core::CodeBlockInstance m_instance;
+    const ICodeSyntaxProvider *m_syntaxProvider = nullptr;
+    int m_gridStep = 20;
+    bool m_ghost = false;
+    QPointF m_dragStartPos;
+    QRectF m_cardRect;
 };
 
 } // namespace qucsse::schematic

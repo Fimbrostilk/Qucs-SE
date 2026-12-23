@@ -50,6 +50,26 @@ struct EmbeddedPlotInstance {
     QJsonObject figureJson;
 };
 
+enum class CodeBlockPlacement {
+    Header,
+    Footer,
+};
+
+struct CodeBlockInstance {
+    QString id;
+    QString title = QStringLiteral("SPICE Directives");
+    QString kind = QStringLiteral("spice_code"); // Future wrappers: tran_wrapper, ac_wrapper, etc.
+    QString code;
+    QMap<QString, QString> wrapperParams;
+    QPointF position;
+    bool showCode = true;
+    bool enabled = true;
+    CodeBlockPlacement placement = CodeBlockPlacement::Footer;
+    int order = 0;
+
+    QString effectiveSpiceCode() const;
+};
+
 class SchematicDocument {
 public:
     explicit SchematicDocument(QString title = QStringLiteral("Untitled Circuit"));
@@ -89,6 +109,13 @@ public:
     void addSpiceDirective(const QString &directive);
     void clearSpiceDirectives();
 
+    const QList<CodeBlockInstance> &codeBlocks() const;
+    CodeBlockInstance *findCodeBlock(const QString &id);
+    const CodeBlockInstance *findCodeBlock(const QString &id) const;
+    void addCodeBlock(CodeBlockInstance block);
+    bool removeCodeBlock(const QString &id);
+    void clearCodeBlocks();
+
     const QList<EmbeddedPlotInstance> &embeddedPlots() const;
     EmbeddedPlotInstance *findEmbeddedPlot(const QString &id);
     const EmbeddedPlotInstance *findEmbeddedPlot(const QString &id) const;
@@ -112,6 +139,7 @@ private:
     QList<WireSegment> m_wires;
     QList<NetLabel> m_labels;
     QStringList m_spiceDirectives;
+    QList<CodeBlockInstance> m_codeBlocks;
     QList<EmbeddedPlotInstance> m_embeddedPlots;
     QList<QJsonObject> m_workspacePlots;
 };

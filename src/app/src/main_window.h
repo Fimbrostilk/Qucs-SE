@@ -1,9 +1,12 @@
 #pragma once
 
 #include "qucsse/core/symbol_library.h"
+#include "qucsse/schematic/code_syntax_highlighter.h"
 #include "qucsse/simulation/ngspice_runner.h"
 
 #include <QMainWindow>
+
+#include <memory>
 
 class QAction;
 class QCheckBox;
@@ -12,6 +15,7 @@ class QLabel;
 
 namespace qucsse::integrations {
 class IFileBrowserHost;
+class ISyntaxHighlightService;
 class ITextEditorHost;
 } // namespace qucsse::integrations
 
@@ -62,6 +66,7 @@ private slots:
     void openSubcktWizard();
     void reloadSymbolLibraries();
     void openComponentPropertiesDialog(const QString &compId);
+    void openCodeBlockPropertiesDialog(const QString &codeBlockId);
     void openLabelRenameDialog(const QString &labelId);
     void showAboutDialog();
 
@@ -84,6 +89,8 @@ private:
     plotting::PlotWorkspace *m_plotWorkspace = nullptr;
     integrations::IFileBrowserHost *m_fileBrowser = nullptr;
     integrations::ITextEditorHost *m_textEditor = nullptr;
+    integrations::ISyntaxHighlightService *m_syntaxService = nullptr;
+    std::unique_ptr<schematic::ICodeSyntaxProvider> m_canvasSyntaxProvider;
 
     ComponentPaletteWidget *m_paletteWidget = nullptr;
     PropertyInspectorWidget *m_inspectorWidget = nullptr;

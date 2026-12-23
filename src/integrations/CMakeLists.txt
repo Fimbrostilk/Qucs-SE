@@ -1,10 +1,13 @@
 set(INTEGRATIONS_SOURCES
     include/qucsse/integrations/text_editor_host.h
     include/qucsse/integrations/file_browser_host.h
+    include/qucsse/integrations/syntax_highlight_service.h
     src/fallback_text_editor_host.h
     src/fallback_text_editor_host.cpp
     src/fallback_file_browser_host.h
     src/fallback_file_browser_host.cpp
+    src/fallback_syntax_highlight_service.h
+    src/fallback_syntax_highlight_service.cpp
     src/integrations_factory.cpp
 )
 
@@ -14,6 +17,8 @@ if(QUCSSE_HAVE_KF6)
         src/ktexteditor_host.cpp
         src/kio_file_browser_host.h
         src/kio_file_browser_host.cpp
+        src/kate_syntax_highlight_service.h
+        src/kate_syntax_highlight_service.cpp
     )
 endif()
 
@@ -40,6 +45,7 @@ if(QUCSSE_HAVE_KF6)
     target_link_libraries(qucsse_integrations
         PRIVATE
             KF6::TextEditor
+            KF6::SyntaxHighlighting
             KF6::KIOFileWidgets
             KF6::KIOGui
     )

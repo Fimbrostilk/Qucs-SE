@@ -39,6 +39,18 @@ KTextEditorHost::KTextEditorHost(KTextEditor::Document *document,
 
     connect(m_document, &KTextEditor::Document::modifiedChanged, this,
             [this](KTextEditor::Document *doc) { emit modifiedChanged(doc->isModified()); });
+
+    connect(m_document, &KTextEditor::Document::textChanged, this,
+            [this](KTextEditor::Document *) {
+                if (!m_settingText) {
+                    emit textChanged();
+                }
+            });
+
+    if (auto *editor = KTextEditor::Editor::instance()) {
+        connect(editor, &KTextEditor::Editor::configChanged, this,
+                [this](KTextEditor::Editor *) { emit editorConfigChanged(); });
+    }
 }
 
 QWidget *KTextEditorHost::widget() {
@@ -54,8 +66,13 @@ QString KTextEditorHost::text() const {
 }
 
 void KTextEditorHost::setText(const QString &content) {
+    if (m_document->text() == content) {
+        return;
+    }
+    m_settingText = true;
     m_document->setText(content);
     m_document->setModified(false);
+    m_settingText = false;
 }
 
 bool KTextEditorHost::openFile(const QString &filePath) {

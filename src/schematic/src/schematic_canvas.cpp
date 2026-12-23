@@ -88,6 +88,20 @@ void SchematicCanvas::setSymbolLibrary(const core::SymbolLibrary *library) {
     rebuildScene();
 }
 
+void SchematicCanvas::setCodeSyntaxProvider(const ICodeSyntaxProvider *provider) {
+    m_codeSyntaxProvider = provider;
+    refreshCodeBlockThemes();
+}
+
+void SchematicCanvas::refreshCodeBlockThemes() {
+    for (QGraphicsItem *item : scene()->items()) {
+        if (item->type() == static_cast<int>(ItemKind::CodeBlock)) {
+            static_cast<CodeBlockGraphicsItem *>(item)->setSyntaxProvider(m_codeSyntaxProvider);
+        }
+    }
+    viewport()->update();
+}
+
 void SchematicCanvas::setDocument(core::SchematicDocument doc) {
     setSelectMode();
     m_document = std::move(doc);
@@ -203,6 +217,11 @@ void SchematicCanvas::clearInteractivePreviews() {
         delete m_ghostLabelAnchor;
         m_ghostLabelAnchor = nullptr;
     }
+    if (m_ghostCodeBlock) {
+        scene()->removeItem(m_ghostCodeBlock);
+        delete m_ghostCodeBlock;
+        m_ghostCodeBlock = nullptr;
+    }
     if (m_wirePreview1) {
         scene()->removeItem(m_wirePreview1);
         delete m_wirePreview1;
@@ -273,6 +292,25 @@ void SchematicCanvas::startPlaceLabel() {
     emit editorModeChanged(m_mode, tr("Mode: Label"));
 }
 
+void SchematicCanvas::startPlaceCodeBlock(const QString &title,
+                                          const QString &initialCode,
+                                          core::CodeBlockPlacement placement) {
+    clearInteractivePreviews();
+    m_mode = EditorMode::PlaceCodeBlock;
+    m_placeCodeBlockTemplate = core::CodeBlockInstance{};
+    m_placeCodeBlockTemplate.id = QStringLiteral("__ghost_code__");
+    m_placeCodeBlockTemplate.title = title;
+    m_placeCodeBlockTemplate.kind = QStringLiteral("spice_code");
+    m_placeCodeBlockTemplate.code = initialCode;
+    m_placeCodeBlockTemplate.showCode = true;
+    m_placeCodeBlockTemplate.enabled = true;
+    m_placeCodeBlockTemplate.placement = placement;
+    setDragMode(QGraphicsView::NoDrag);
+    setCursor(Qt::CrossCursor);
+    setFocus();
+    emit editorModeChanged(m_mode, tr("Mode: Place Code Block"));
+}
+
 void SchematicCanvas::startMoveTextMode() {
     clearInteractivePreviews();
     m_mode = EditorMode::MoveText;
@@ -313,6 +351,16 @@ void SchematicCanvas::addEmbeddedPlot(const QJsonObject &figureJson) {
     m_undoStack->push(new AddEmbeddedPlotCommand(this, std::move(ep)));
 }
 
+void SchematicCanvas::addCodeBlockAtSuggestedPos(core::CodeBlockInstance block) {
+    if (block.id.isEmpty()) {
+        block.id = core::SchematicDocument::generateId(QStringLiteral("code"));
+    }
+    const QRectF used = scene()->itemsBoundingRect();
+    block.position = used.isEmpty() ? QPointF(-120.0, 120.0)
+                                    : snapToGrid(QPointF(used.left(), used.bottom() + 40.0));
+    m_undoStack->push(new AddCodeBlockCommand(this, std::move(block)));
+}
+
 QString SchematicCanvas::selectedComponentId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::Component)) {
@@ -329,6 +377,15 @@ QString SchematicCanvas::selectedLabelId() const {
         }
         if (item->type() == static_cast<int>(ItemKind::NetLabelTag)) {
             return static_cast<NetLabelTagGraphicsItem *>(item)->labelId();
+        }
+    }
+    return {};
+}
+
+QString SchematicCanvas::selectedCodeBlockId() const {
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::CodeBlock)) {
+            return static_cast<CodeBlockGraphicsItem *>(item)->codeBlockId();
         }
     }
     return {};
@@ -385,6 +442,7 @@ void SchematicCanvas::deleteSelected() {
     QList<core::WireSegment> wires;
     QList<core::NetLabel> labels;
     QList<core::EmbeddedPlotInstance> embeddedPlots;
+    QList<core::CodeBlockInstance> codeBlocks;
     QSet<QString> seenLabelIds;
 
     for (QGraphicsItem *item : scene()->selectedItems()) {
@@ -416,15 +474,20 @@ void SchematicCanvas::deleteSelected() {
         case ItemKind::EmbeddedPlot:
             embeddedPlots.push_back(static_cast<EmbeddedPlotGraphicsItem *>(item)->instance());
             break;
+        case ItemKind::CodeBlock:
+            codeBlocks.push_back(static_cast<CodeBlockGraphicsItem *>(item)->instance());
+            break;
         case ItemKind::Junction:
         case ItemKind::ComponentText:
             break;
         }
     }
 
-    if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty() || !embeddedPlots.isEmpty()) {
+    if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty() || !embeddedPlots.isEmpty() ||
+        !codeBlocks.isEmpty()) {
         m_undoStack->push(new DeleteItemsCommand(this, std::move(comps), std::move(wires),
-                                                 std::move(labels), std::move(embeddedPlots)));
+                                                 std::move(labels), std::move(embeddedPlots),
+                                                 std::move(codeBlocks)));
     }
 }
 
@@ -438,10 +501,11 @@ void SchematicCanvas::updateComponentProperties(const QString &compId,
     core::ComponentInstance updated = *comp;
     updated.designator = designator;
     updated.parameters = params;
-    updateComponentInstance(updated);
+    updateComponentInstance(updated, false);
 }
 
-void SchematicCanvas::updateComponentInstance(const core::ComponentInstance &updated) {
+void SchematicCanvas::updateComponentInstance(const core::ComponentInstance &updated,
+                                              bool mergeable) {
     const auto *comp = m_document.findComponent(updated.id);
     if (!comp) {
         return;
@@ -453,25 +517,46 @@ void SchematicCanvas::updateComponentInstance(const core::ComponentInstance &upd
         comp->annotation == updated.annotation && comp->waveformBadge == updated.waveformBadge) {
         return;
     }
-    m_undoStack->push(new EditComponentPropertiesCommand(this, updated.id, *comp, updated));
+    m_undoStack->push(
+        new EditComponentPropertiesCommand(this, updated.id, *comp, updated, mergeable));
 }
 
-void SchematicCanvas::updateLabelName(const QString &labelId, const QString &name) {
+void SchematicCanvas::updateCodeBlockInstance(const core::CodeBlockInstance &updated,
+                                              bool mergeable) {
+    const auto *cb = m_document.findCodeBlock(updated.id);
+    if (!cb) {
+        return;
+    }
+    if (cb->title == updated.title && cb->kind == updated.kind && cb->code == updated.code &&
+        cb->wrapperParams == updated.wrapperParams && cb->showCode == updated.showCode &&
+        cb->enabled == updated.enabled && cb->placement == updated.placement &&
+        cb->order == updated.order) {
+        return;
+    }
+    m_undoStack->push(new EditCodeBlockCommand(this, updated.id, *cb, updated, mergeable));
+}
+
+void SchematicCanvas::updateLabelName(const QString &labelId, const QString &name, bool mergeable) {
     const auto *lbl = m_document.findLabel(labelId);
     if (!lbl || lbl->name == name || name.trimmed().isEmpty()) {
         return;
     }
-    m_undoStack->push(new EditLabelCommand(this, labelId, lbl->name, name.trimmed()));
+    m_undoStack->push(new EditLabelCommand(this, labelId, lbl->name, name.trimmed(), mergeable));
 }
 
 void SchematicCanvas::updateDocumentMetadata(const QString &title,
-                                             const QStringList &directives) {
+                                             const QStringList &directives,
+                                             bool mergeable) {
     if (m_document.title() == title && m_document.spiceDirectives() == directives) {
         return;
     }
     m_undoStack->push(new EditDocumentMetadataCommand(this, m_document.title(),
                                                       m_document.spiceDirectives(), title,
-                                                      directives));
+                                                      directives, mergeable));
+}
+
+void SchematicCanvas::updateDocumentTitle(const QString &title, bool mergeable) {
+    updateDocumentMetadata(title, m_document.spiceDirectives(), mergeable);
 }
 
 void SchematicCanvas::notifyDocumentMutated(const QSet<QString> &preserveSelectionIds) {
@@ -535,6 +620,14 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
         scene()->addItem(epItem);
         if (preserveSelectionIds.contains(ep.id)) {
             epItem->setSelected(true);
+        }
+    }
+
+    for (const auto &cb : m_document.codeBlocks()) {
+        auto *cbItem = new CodeBlockGraphicsItem(cb, m_codeSyntaxProvider, m_gridStep, false);
+        scene()->addItem(cbItem);
+        if (preserveSelectionIds.contains(cb.id)) {
+            cbItem->setSelected(true);
         }
     }
 
@@ -648,6 +741,18 @@ void SchematicCanvas::updateGhostLabel(const QPointF &scenePos) {
             m_ghostLabelTag->setPos(snapped + QPointF(14.0, -14.0));
             m_ghostLabelAnchor->onTagMoved(m_ghostLabelTag->pos());
         }
+    }
+}
+
+void SchematicCanvas::updateGhostCodeBlock(const QPointF &scenePos) {
+    const QPointF snapped = snapToGrid(scenePos);
+    if (!m_ghostCodeBlock) {
+        core::CodeBlockInstance preview = m_placeCodeBlockTemplate;
+        preview.position = snapped;
+        m_ghostCodeBlock = new CodeBlockGraphicsItem(preview, m_codeSyntaxProvider, m_gridStep, true);
+        scene()->addItem(m_ghostCodeBlock);
+    } else {
+        m_ghostCodeBlock->setPos(snapped);
     }
 }
 
@@ -842,6 +947,12 @@ void SchematicCanvas::mouseDoubleClickEvent(QMouseEvent *event) {
                 event->accept();
                 return;
             }
+            if (hit->type() == static_cast<int>(ItemKind::CodeBlock)) {
+                emit codeBlockDoubleClicked(
+                    static_cast<CodeBlockGraphicsItem *>(hit)->codeBlockId());
+                event->accept();
+                return;
+            }
         }
     }
     QGraphicsView::mouseDoubleClickEvent(event);
@@ -891,6 +1002,16 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                 m_undoStack->push(new AddComponentCommand(this, std::move(comp)));
                 updateGhostComponent(snapped);
             }
+            event->accept();
+            return;
+        }
+
+        if (m_mode == EditorMode::PlaceCodeBlock) {
+            core::CodeBlockInstance cb = m_placeCodeBlockTemplate;
+            cb.id = core::SchematicDocument::generateId(QStringLiteral("code"));
+            cb.position = snapped;
+            setSelectMode();
+            m_undoStack->push(new AddCodeBlockCommand(this, std::move(cb)));
             event->accept();
             return;
         }
@@ -1053,6 +1174,9 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             } else if (item->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
                 static_cast<EmbeddedPlotGraphicsItem *>(item)->rememberDragStart();
                 m_trackingMove = true;
+            } else if (item->type() == static_cast<int>(ItemKind::CodeBlock)) {
+                static_cast<CodeBlockGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
             }
         }
     }
@@ -1073,6 +1197,8 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
         updateGhostComponent(scenePos);
     } else if (m_mode == EditorMode::PlaceLabel) {
         updateGhostLabel(scenePos);
+    } else if (m_mode == EditorMode::PlaceCodeBlock) {
+        updateGhostCodeBlock(scenePos);
     } else if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
         updateWirePreview(scenePos);
     } else if (m_mode == EditorMode::MoveText) {
@@ -1153,6 +1279,12 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
                 if (ep->pos() != ep->dragStartPos()) {
                     moved.push_back({ep->plotId(), MoveItemsCommand::TargetKind::EmbeddedPlot,
                                      ep->dragStartPos(), ep->pos()});
+                }
+            } else if (item->type() == static_cast<int>(ItemKind::CodeBlock)) {
+                auto *cb = static_cast<CodeBlockGraphicsItem *>(item);
+                if (cb->pos() != cb->dragStartPos()) {
+                    moved.push_back({cb->codeBlockId(), MoveItemsCommand::TargetKind::CodeBlock,
+                                     cb->dragStartPos(), cb->pos()});
                 }
             }
         }

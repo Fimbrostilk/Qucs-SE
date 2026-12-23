@@ -15,6 +15,11 @@ FallbackTextEditorHost::FallbackTextEditorHost(QWidget *parentWidget, QObject *p
 
     connect(m_editor->document(), &QTextDocument::modificationChanged, this,
             &ITextEditorHost::modifiedChanged);
+    connect(m_editor, &QPlainTextEdit::textChanged, this, [this]() {
+        if (!m_settingText) {
+            emit textChanged();
+        }
+    });
 }
 
 QWidget *FallbackTextEditorHost::widget() {
@@ -30,8 +35,13 @@ QString FallbackTextEditorHost::text() const {
 }
 
 void FallbackTextEditorHost::setText(const QString &content) {
+    if (m_editor->toPlainText() == content) {
+        return;
+    }
+    m_settingText = true;
     m_editor->setPlainText(content);
     m_editor->document()->setModified(false);
+    m_settingText = false;
 }
 
 bool FallbackTextEditorHost::openFile(const QString &filePath) {

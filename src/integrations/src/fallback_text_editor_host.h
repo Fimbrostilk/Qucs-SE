@@ -28,6 +28,7 @@ public:
 private:
     QPlainTextEdit *m_editor = nullptr;
     QString m_currentFilePath;
+    bool m_settingText = false;
 };
 
 } // namespace qucsse::integrations

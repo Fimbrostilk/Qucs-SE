@@ -116,7 +116,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     m_showFilesCheck->setChecked(current.showFilesOnStart);
     m_showEditorCheck = new QCheckBox(tr("SPICE Netlist && Editor"), startupGroup);
     m_showEditorCheck->setChecked(current.showEditorOnStart);
-    m_showInspectorCheck = new QCheckBox(tr("Properties && Directives"), startupGroup);
+    m_showInspectorCheck = new QCheckBox(tr("Properties"), startupGroup);
     m_showInspectorCheck->setChecked(current.showInspectorOnStart);
     m_showSimOutputCheck = new QCheckBox(tr("Simulation Output (NGSpice)"), startupGroup);
     m_showSimOutputCheck->setChecked(current.showSimOutputOnStart);

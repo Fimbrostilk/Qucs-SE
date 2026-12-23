@@ -13,6 +13,10 @@ void ComponentInstance::setValue(const QString &val) {
     parameters.insert(QStringLiteral("value"), val);
 }
 
+QString CodeBlockInstance::effectiveSpiceCode() const {
+    return code;
+}
+
 SchematicDocument::SchematicDocument(QString title) : m_title(std::move(title)) {}
 
 const QString &SchematicDocument::title() const {
@@ -186,6 +190,49 @@ void SchematicDocument::clearSpiceDirectives() {
     m_spiceDirectives.clear();
 }
 
+const QList<CodeBlockInstance> &SchematicDocument::codeBlocks() const {
+    return m_codeBlocks;
+}
+
+CodeBlockInstance *SchematicDocument::findCodeBlock(const QString &id) {
+    for (auto &cb : m_codeBlocks) {
+        if (cb.id == id) {
+            return &cb;
+        }
+    }
+    return nullptr;
+}
+
+const CodeBlockInstance *SchematicDocument::findCodeBlock(const QString &id) const {
+    for (const auto &cb : m_codeBlocks) {
+        if (cb.id == id) {
+            return &cb;
+        }
+    }
+    return nullptr;
+}
+
+void SchematicDocument::addCodeBlock(CodeBlockInstance block) {
+    if (block.id.isEmpty()) {
+        block.id = generateId(QStringLiteral("code"));
+    }
+    m_codeBlocks.push_back(std::move(block));
+}
+
+bool SchematicDocument::removeCodeBlock(const QString &id) {
+    for (int i = 0; i < m_codeBlocks.size(); ++i) {
+        if (m_codeBlocks.at(i).id == id) {
+            m_codeBlocks.removeAt(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void SchematicDocument::clearCodeBlocks() {
+    m_codeBlocks.clear();
+}
+
 const QList<EmbeddedPlotInstance> &SchematicDocument::embeddedPlots() const {
     return m_embeddedPlots;
 }
@@ -305,8 +352,17 @@ SchematicDocument SchematicDocument::createStarterRcFilter() {
     doc.addLabel({QStringLiteral("lbl-out"), QStringLiteral("out"), QPointF(60.0, -40.0),
                   QPointF(14.0, -18.0)});
 
-    doc.addSpiceDirective(QStringLiteral(".ac dec 20 10 1Meg"));
-    doc.addSpiceDirective(QStringLiteral(".tran 5u 2m"));
+    CodeBlockInstance simBlock;
+    simBlock.id = QStringLiteral("code-sim");
+    simBlock.title = QStringLiteral("Simulation");
+    simBlock.kind = QStringLiteral("spice_code");
+    simBlock.code = QStringLiteral(".ac dec 20 10 1Meg\n.tran 5u 2m");
+    simBlock.position = QPointF(-140.0, 120.0);
+    simBlock.showCode = true;
+    simBlock.enabled = true;
+    simBlock.placement = CodeBlockPlacement::Footer;
+    simBlock.order = 0;
+    doc.addCodeBlock(std::move(simBlock));
 
     return doc;
 }

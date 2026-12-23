@@ -38,9 +38,15 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
     labelBtn->setToolTip(tr("Place Net Label (L)"));
     connect(labelBtn, &QPushButton::clicked, this, &ComponentPaletteWidget::labelModeRequested);
 
+    auto *codeBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("code-context")),
+                                    tr("Code"), this);
+    codeBtn->setToolTip(tr("Place SPICE Code / Directives Block on Schematic"));
+    connect(codeBtn, &QPushButton::clicked, this, &ComponentPaletteWidget::codeBlockModeRequested);
+
     toolsRow->addWidget(selectBtn);
     toolsRow->addWidget(wireBtn);
     toolsRow->addWidget(labelBtn);
+    toolsRow->addWidget(codeBtn);
     layout->addLayout(toolsRow);
 
     // Search + Library authoring actions row
@@ -82,6 +88,10 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
             return;
         }
         const QString symbolId = item->data(0, Qt::UserRole).toString();
+        if (symbolId == QStringLiteral("__special:spice_code_block__")) {
+            emit codeBlockModeRequested();
+            return;
+        }
         if (!symbolId.isEmpty()) {
             emit symbolChosen(symbolId);
         }
@@ -162,6 +172,29 @@ void ComponentPaletteWidget::populate() {
             symItem->setIcon(0, schematic::SymbolRenderer::renderIcon(sym, pal, 32));
         }
         catItem->setExpanded(true);
+    }
+
+    // Built-in Simulation / Code Blocks entry (matches Qucs-S / Xschem workflow)
+    const QString blockLabel = tr("SPICE Code Block");
+    if (query.isEmpty() || blockLabel.contains(query, Qt::CaseInsensitive) ||
+        QStringLiteral("simulation directives tran ac dc param").contains(query, Qt::CaseInsensitive)) {
+        auto *simCat = new QTreeWidgetItem(m_tree, {tr("Simulation (1)")});
+        simCat->setFlags(Qt::ItemIsEnabled);
+        QFont f = simCat->font(0);
+        f.setBold(true);
+        simCat->setFont(0, f);
+
+        auto *cbItem = new QTreeWidgetItem(simCat, {blockLabel});
+        cbItem->setData(0, Qt::UserRole, QStringLiteral("__special:spice_code_block__"));
+        cbItem->setToolTip(
+            0, tr("Place an editable SPICE directives / code block on the schematic.\n"
+                  "Supports showing/hiding code, Kate syntax theme, and Header/Footer ordering."));
+        QIcon codeIcon = QIcon::fromTheme(QStringLiteral("code-context"));
+        if (codeIcon.isNull()) {
+            codeIcon = QIcon::fromTheme(QStringLiteral("text-x-script"));
+        }
+        cbItem->setIcon(0, codeIcon);
+        simCat->setExpanded(true);
     }
 }
 

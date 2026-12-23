@@ -1,17 +1,26 @@
 #pragma once
 
 #include "qucsse/core/schematic_document.h"
+#include "qucsse/core/symbol_definition.h"
 
-#include <QMap>
 #include <QString>
-#include <QStringList>
 #include <QWidget>
 
-class QGroupBox;
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollArea;
+class QSpinBox;
+class QStackedWidget;
+class QTableWidget;
+class QTimer;
+
+namespace qucsse::integrations {
+class ITextEditorHost;
+} // namespace qucsse::integrations
 
 namespace qucsse::app {
 
@@ -21,37 +30,99 @@ class PropertyInspectorWidget : public QWidget {
 public:
     explicit PropertyInspectorWidget(QWidget *parent = nullptr);
 
-    void showComponent(const core::ComponentInstance &comp);
+    void setScrollBarsVisible(bool visible);
+    void setKateViMode(bool enabled);
+
+    void showComponent(const core::ComponentInstance &comp, const core::SymbolDefinition *symbol);
+    void showCodeBlock(const core::CodeBlockInstance &block);
     void showLabel(const core::NetLabel &label);
-    void clearSelection();
-    void setDocumentMetadata(const QString &title, const QStringList &directives);
+    void showDocument(const QString &title, int codeBlockCount);
+
+    bool isSelfUpdating() const { return m_selfUpdating; }
 
 signals:
-    void componentEdited(const QString &compId,
-                         const QString &designator,
-                         const QMap<QString, QString> &params);
-    void labelEdited(const QString &labelId, const QString &name);
-    void documentMetadataEdited(const QString &title, const QStringList &directives);
+    void componentInstanceEdited(const core::ComponentInstance &updated, bool mergeable);
+    void codeBlockEdited(const core::CodeBlockInstance &updated, bool mergeable);
+    void labelEdited(const QString &labelId, const QString &name, bool mergeable);
+    void documentTitleEdited(const QString &title, bool mergeable);
+    void addCodeBlockRequested(const QString &title,
+                               const QString &initialCode,
+                               core::CodeBlockPlacement placement);
 
 private slots:
-    void onApplySelection();
-    void onApplyDirectives();
+    void flushComponentEdit();
+    void flushCodeBlockEdit();
+    void flushLabelEdit();
+    void flushDocumentEdit();
 
 private:
-    enum class SelectionKind { None, Component, Label };
+    enum PageIndex {
+        PageDocument = 0,
+        PageComponent = 1,
+        PageCodeBlock = 2,
+        PageLabel = 3,
+    };
 
-    SelectionKind m_selectionKind = SelectionKind::None;
-    QString m_activeId;
-    QMap<QString, QString> m_activeParams;
+    void setupDocumentPage();
+    void setupComponentPage();
+    void setupCodeBlockPage();
+    void setupLabelPage();
 
-    QGroupBox *m_selectionGroup = nullptr;
-    QLabel *m_selectionInfoLabel = nullptr;
-    QLineEdit *m_designatorEdit = nullptr;
-    QLineEdit *m_valueEdit = nullptr;
-    QPushButton *m_applySelectionBtn = nullptr;
+    void scheduleComponentEdit(bool immediate = false);
+    void scheduleCodeBlockEdit(bool immediate = false);
+    void scheduleLabelEdit(bool immediate = false);
+    void scheduleDocumentEdit(bool immediate = false);
 
-    QLineEdit *m_titleEdit = nullptr;
-    QPlainTextEdit *m_directivesEdit = nullptr;
+    core::ComponentInstance collectComponentState() const;
+    core::CodeBlockInstance collectCodeBlockState() const;
+
+    bool m_loadingUi = false;
+    bool m_selfUpdating = false;
+    bool m_showScrollBars = true;
+
+    QScrollArea *m_scrollArea = nullptr;
+    QStackedWidget *m_stack = nullptr;
+
+    // Document page
+    QLineEdit *m_docTitleEdit = nullptr;
+    QLabel *m_docSummaryLabel = nullptr;
+    QComboBox *m_docNewBlockTplCombo = nullptr;
+    QTimer *m_docTimer = nullptr;
+
+    // Component page (full parity with ComponentPropertiesDialog)
+    core::ComponentInstance m_activeComponent;
+    const core::SymbolDefinition *m_activeSymbol = nullptr;
+    QLabel *m_compSymNameLabel = nullptr;
+    QLabel *m_compSymMetaLabel = nullptr;
+    QLineEdit *m_compDesignatorEdit = nullptr;
+    QComboBox *m_compRotationCombo = nullptr;
+    QCheckBox *m_compMirrorCheck = nullptr;
+    QPushButton *m_compResetLabelBtn = nullptr;
+    QCheckBox *m_compShowDesignatorCheck = nullptr;
+    QCheckBox *m_compShowValueCheck = nullptr;
+    QCheckBox *m_compShowAnnotationCheck = nullptr;
+    QPlainTextEdit *m_compAnnotationEdit = nullptr;
+    QLabel *m_compBadgeLabel = nullptr;
+    QComboBox *m_compBadgeCombo = nullptr;
+    QTableWidget *m_compParamsTable = nullptr;
+    QLabel *m_compSpiceTemplateLabel = nullptr;
+    QTimer *m_compTimer = nullptr;
+
+    // Code block page (full parity with CodeBlockPropertiesDialog + embedded Kate)
+    core::CodeBlockInstance m_activeCodeBlock;
+    QLineEdit *m_cbTitleEdit = nullptr;
+    QCheckBox *m_cbShowCodeCheck = nullptr;
+    QCheckBox *m_cbEnabledCheck = nullptr;
+    QComboBox *m_cbPlacementCombo = nullptr;
+    QSpinBox *m_cbOrderSpin = nullptr;
+    QComboBox *m_cbTemplateCombo = nullptr;
+    integrations::ITextEditorHost *m_cbCodeEditor = nullptr;
+    QTimer *m_cbTimer = nullptr;
+
+    // Net label page
+    QString m_activeLabelId;
+    QLineEdit *m_labelNameEdit = nullptr;
+    QTimer *m_labelTimer = nullptr;
 };
 
 } // namespace qucsse::app

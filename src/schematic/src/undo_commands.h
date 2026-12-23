@@ -54,13 +54,25 @@ private:
     core::EmbeddedPlotInstance m_plot;
 };
 
+class AddCodeBlockCommand final : public QUndoCommand {
+public:
+    AddCodeBlockCommand(SchematicCanvas *canvas, core::CodeBlockInstance block);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    core::CodeBlockInstance m_block;
+};
+
 class DeleteItemsCommand final : public QUndoCommand {
 public:
     DeleteItemsCommand(SchematicCanvas *canvas,
                        QList<core::ComponentInstance> components,
                        QList<core::WireSegment> wires,
                        QList<core::NetLabel> labels,
-                       QList<core::EmbeddedPlotInstance> embeddedPlots = {});
+                       QList<core::EmbeddedPlotInstance> embeddedPlots = {},
+                       QList<core::CodeBlockInstance> codeBlocks = {});
     void undo() override;
     void redo() override;
 
@@ -70,11 +82,12 @@ private:
     QList<core::WireSegment> m_wires;
     QList<core::NetLabel> m_labels;
     QList<core::EmbeddedPlotInstance> m_embeddedPlots;
+    QList<core::CodeBlockInstance> m_codeBlocks;
 };
 
 class MoveItemsCommand final : public QUndoCommand {
 public:
-    enum class TargetKind { Component, Label, Wire, ComponentText, LabelTag, EmbeddedPlot };
+    enum class TargetKind { Component, Label, Wire, ComponentText, LabelTag, EmbeddedPlot, CodeBlock };
 
     struct Entry {
         QString id;
@@ -150,15 +163,39 @@ public:
     EditComponentPropertiesCommand(SchematicCanvas *canvas,
                                    QString compId,
                                    core::ComponentInstance oldState,
-                                   core::ComponentInstance newState);
+                                   core::ComponentInstance newState,
+                                   bool mergeable = false);
     void undo() override;
     void redo() override;
+    int id() const override;
+    bool mergeWith(const QUndoCommand *other) override;
 
 private:
     SchematicCanvas *m_canvas = nullptr;
     QString m_compId;
     core::ComponentInstance m_oldState;
     core::ComponentInstance m_newState;
+    bool m_mergeable = false;
+};
+
+class EditCodeBlockCommand final : public QUndoCommand {
+public:
+    EditCodeBlockCommand(SchematicCanvas *canvas,
+                         QString blockId,
+                         core::CodeBlockInstance oldState,
+                         core::CodeBlockInstance newState,
+                         bool mergeable = false);
+    void undo() override;
+    void redo() override;
+    int id() const override;
+    bool mergeWith(const QUndoCommand *other) override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    QString m_blockId;
+    core::CodeBlockInstance m_oldState;
+    core::CodeBlockInstance m_newState;
+    bool m_mergeable = false;
 };
 
 class EditLabelCommand final : public QUndoCommand {
@@ -166,15 +203,19 @@ public:
     EditLabelCommand(SchematicCanvas *canvas,
                      QString labelId,
                      QString oldName,
-                     QString newName);
+                     QString newName,
+                     bool mergeable = false);
     void undo() override;
     void redo() override;
+    int id() const override;
+    bool mergeWith(const QUndoCommand *other) override;
 
 private:
     SchematicCanvas *m_canvas = nullptr;
     QString m_labelId;
     QString m_oldName;
     QString m_newName;
+    bool m_mergeable = false;
 };
 
 class EditDocumentMetadataCommand final : public QUndoCommand {
@@ -183,9 +224,12 @@ public:
                                 QString oldTitle,
                                 QStringList oldDirectives,
                                 QString newTitle,
-                                QStringList newDirectives);
+                                QStringList newDirectives,
+                                bool mergeable = false);
     void undo() override;
     void redo() override;
+    int id() const override;
+    bool mergeWith(const QUndoCommand *other) override;
 
 private:
     SchematicCanvas *m_canvas = nullptr;
@@ -193,6 +237,7 @@ private:
     QStringList m_oldDirectives;
     QString m_newTitle;
     QStringList m_newDirectives;
+    bool m_mergeable = false;
 };
 
 } // namespace qucsse::schematic

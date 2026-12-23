@@ -58,6 +58,8 @@ private slots:
         QCOMPARE(restored->wires().size(), original.wires().size());
         QCOMPARE(restored->labels().size(), original.labels().size());
         QCOMPARE(restored->labels().first().textOffset, original.labels().first().textOffset);
+        QCOMPARE(restored->codeBlocks().size(), original.codeBlocks().size());
+        QCOMPARE(restored->codeBlocks().first().code, original.codeBlocks().first().code);
         QCOMPARE(restored->spiceDirectives(), original.spiceDirectives());
     }
 
@@ -249,6 +251,84 @@ private slots:
         QVERIFY2(net.warnings.isEmpty(), qPrintable(net.warnings.join(QStringLiteral("; "))));
         QVERIFY(net.netlist.contains(QStringLiteral("D1 V5 0 D_STD")));
         QVERIFY(net.netlist.contains(QStringLiteral(".model D_STD D(")));
+    }
+
+    void codeBlocksOrderingEnabledToggleAndLegacyMigration() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+
+        // 1. Legacy .qse.json with only `directives` auto-migrates into a visible CodeBlockInstance
+        const QByteArray legacyJson = R"({
+            "schemaVersion": 1,
+            "title": "Legacy Circuit",
+            "gridStep": 20,
+            "components": [],
+            "wires": [],
+            "labels": [],
+            "directives": [".ac dec 10 1 1Meg", ".tran 1u 1m"]
+        })";
+        QString err;
+        const auto migrated = qucsse::core::SchematicSerializer::fromJsonBytes(legacyJson, &err);
+        QVERIFY2(migrated.has_value(), qPrintable(err));
+        QCOMPARE(migrated->codeBlocks().size(), 1);
+        QVERIFY(migrated->codeBlocks().first().showCode);
+        QVERIFY(migrated->codeBlocks().first().enabled);
+        QVERIFY(migrated->codeBlocks().first().code.contains(QStringLiteral(".ac dec 10 1 1Meg")));
+        QVERIFY(migrated->spiceDirectives().isEmpty());
+
+        // 2. Header/Footer ordering + disabled block exclusion + round-trip
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        doc.clearCodeBlocks();
+
+        qucsse::core::CodeBlockInstance hdr;
+        hdr.id = QStringLiteral("cb-hdr");
+        hdr.title = QStringLiteral("Params");
+        hdr.code = QStringLiteral(".param RVAL=1k");
+        hdr.placement = qucsse::core::CodeBlockPlacement::Header;
+        hdr.order = 0;
+        hdr.showCode = false;
+        doc.addCodeBlock(hdr);
+
+        qucsse::core::CodeBlockInstance ftr2;
+        ftr2.id = QStringLiteral("cb-ftr2");
+        ftr2.title = QStringLiteral("Tran");
+        ftr2.code = QStringLiteral(".tran 1u 1m");
+        ftr2.placement = qucsse::core::CodeBlockPlacement::Footer;
+        ftr2.order = 10;
+        doc.addCodeBlock(ftr2);
+
+        qucsse::core::CodeBlockInstance ftr1;
+        ftr1.id = QStringLiteral("cb-ftr1");
+        ftr1.title = QStringLiteral("AC");
+        ftr1.code = QStringLiteral(".ac dec 10 10 1Meg");
+        ftr1.placement = qucsse::core::CodeBlockPlacement::Footer;
+        ftr1.order = 1;
+        doc.addCodeBlock(ftr1);
+
+        qucsse::core::CodeBlockInstance disabled;
+        disabled.id = QStringLiteral("cb-off");
+        disabled.title = QStringLiteral("Disabled");
+        disabled.code = QStringLiteral(".op");
+        disabled.enabled = false;
+        doc.addCodeBlock(disabled);
+
+        const QByteArray saved = qucsse::core::SchematicSerializer::toJsonBytes(doc);
+        const auto reloaded = qucsse::core::SchematicSerializer::fromJsonBytes(saved, &err);
+        QVERIFY2(reloaded.has_value(), qPrintable(err));
+        QCOMPARE(reloaded->codeBlocks().size(), 4);
+        QCOMPARE(reloaded->findCodeBlock(QStringLiteral("cb-hdr"))->showCode, false);
+        QCOMPARE(reloaded->findCodeBlock(QStringLiteral("cb-hdr"))->placement,
+                 qucsse::core::CodeBlockPlacement::Header);
+        QCOMPARE(reloaded->findCodeBlock(QStringLiteral("cb-off"))->enabled, false);
+
+        const auto net = qucsse::core::NetlistGenerator::generate(*reloaded, lib);
+        const qsizetype idxParam = net.netlist.indexOf(QStringLiteral(".param RVAL=1k"));
+        const qsizetype idxR1 = net.netlist.indexOf(QStringLiteral("R1 in out 1k"));
+        const qsizetype idxAc = net.netlist.indexOf(QStringLiteral(".ac dec 10 10 1Meg"));
+        const qsizetype idxTran = net.netlist.indexOf(QStringLiteral(".tran 1u 1m"));
+        QVERIFY(idxParam >= 0 && idxR1 > idxParam);
+        QVERIFY(idxAc > idxR1 && idxTran > idxAc);
+        QVERIFY(!net.netlist.contains(QStringLiteral(".op")));
     }
 };
 
