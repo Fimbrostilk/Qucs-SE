@@ -67,6 +67,7 @@ private slots:
     void reloadSymbolLibraries();
     void openComponentPropertiesDialog(const QString &compId);
     void openCodeBlockPropertiesDialog(const QString &codeBlockId);
+    void openResultTablePropertiesDialog(const QString &tableId);
     void openLabelRenameDialog(const QString &labelId);
     void showAboutDialog();
 

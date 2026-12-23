@@ -277,7 +277,9 @@ PlotFigureConfig PlotFigureConfig::createDefaultForPlot(const simulation::Simula
 }
 
 EvaluatedFigure EvaluatedFigure::evaluate(const PlotFigureConfig &config,
-                                          const simulation::SimulationPlot *plot) {
+                                          const simulation::SimulationPlot *plot,
+                                          const simulation::SimulationDataset *dataset,
+                                          const QMap<QString, EvaluatedTrace> *extraVars) {
     EvaluatedFigure out;
     out.panes.resize(config.panes.size());
     if (!plot) {
@@ -288,8 +290,8 @@ EvaluatedFigure EvaluatedFigure::evaluate(const PlotFigureConfig &config,
         const auto &paneCfg = config.panes.at(p);
         out.panes[p].traces.reserve(paneCfg.traces.size());
         for (const auto &tr : paneCfg.traces) {
-            EvaluatedTrace eval =
-                ExpressionEngine::evaluate(*plot, tr.expression, config.xExpression);
+            EvaluatedTrace eval = ExpressionEngine::evaluate(
+                *plot, tr.expression, config.xExpression, dataset, extraVars);
             if (config.plotType == PlotType::Fft && eval.valid) {
                 eval = FftEngine::computeSpectrum(eval, FftWindow::Hann, true);
             }

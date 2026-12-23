@@ -847,17 +847,20 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
     }
     painter->restore();
 
-    // Header left icon badge ("</>")
+    // Header left icon badge ("</>" for SPICE code, "fx" for Equations)
     const QFont badgeFont = codeBlockBadgeFont();
     painter->setFont(badgeFont);
     const QRectF iconRect(m_cardRect.left() + 7.0, m_cardRect.top() + 4.5, 22.0, 15.0);
-    QColor iconFill = theme.accent;
+    const QColor badgeCol =
+        m_instance.isEquationsBlock() ? QColor(126, 206, 134) : theme.accent;
+    QColor iconFill = badgeCol;
     iconFill.setAlphaF(0.18);
-    painter->setPen(QPen(theme.accent, 0.9));
+    painter->setPen(QPen(badgeCol, 0.9));
     painter->setBrush(iconFill);
     painter->drawRoundedRect(iconRect, 3.0, 3.0);
-    painter->setPen(theme.accent);
-    painter->drawText(iconRect, Qt::AlignCenter, QStringLiteral("</>"));
+    painter->setPen(badgeCol);
+    painter->drawText(iconRect, Qt::AlignCenter,
+                      m_instance.isEquationsBlock() ? QStringLiteral("fx") : QStringLiteral("</>"));
 
     // Right-side status pills
     qreal pillRight = m_cardRect.right() - 6.0;
@@ -881,7 +884,7 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
     if (!m_instance.showCode) {
         drawPill(QStringLiteral("HIDDEN"), theme.muted);
     }
-    if (m_instance.placement == core::CodeBlockPlacement::Header) {
+    if (!m_instance.isEquationsBlock() && m_instance.placement == core::CodeBlockPlacement::Header) {
         drawPill(QStringLiteral("HDR"), theme.accent);
     }
 
@@ -980,6 +983,210 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
 }
 
 QVariant CodeBlockGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange && !m_ghost) {
+        return snapToStep(value.toPointF(), m_gridStep);
+    }
+    return QGraphicsItem::itemChange(change, value);
+}
+
+ResultTableGraphicsItem::ResultTableGraphicsItem(core::ResultTableInstance instance,
+                                                 const simulation::SimulationDataset *dataset,
+                                                 const plotting::CalculationContext *context,
+                                                 int gridStep,
+                                                 bool ghost)
+    : m_instance(std::move(instance)), m_gridStep(gridStep), m_ghost(ghost) {
+    refreshResults(dataset, context);
+    setPos(m_instance.position);
+    m_dragStartPos = pos();
+    if (!m_ghost) {
+        setFlag(QGraphicsItem::ItemIsSelectable, true);
+        setFlag(QGraphicsItem::ItemIsMovable, true);
+        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
+    }
+    setZValue(m_ghost ? 10.0 : 1.6);
+}
+
+void ResultTableGraphicsItem::refreshResults(const simulation::SimulationDataset *dataset,
+                                             const plotting::CalculationContext *context) {
+    static const simulation::SimulationDataset kEmptyDs;
+    static const plotting::CalculationContext kEmptyCtx;
+    m_evaluated = plotting::CalculationEngine::evaluateResultTable(
+        m_instance, dataset ? *dataset : kEmptyDs, context ? *context : kEmptyCtx,
+        /*clampSweepRows=*/true);
+    computeLayout();
+    update();
+}
+
+void ResultTableGraphicsItem::computeLayout() {
+    prepareGeometryChange();
+    const QFontMetricsF titleFm(codeBlockTitleFont());
+    const QFontMetricsF cellFm(codeBlockBodyFont());
+
+    const int cols = std::max(1, static_cast<int>(m_evaluated.columnHeaders.size()));
+    m_colWidths.fill(70.0, cols);
+    for (int c = 0; c < m_evaluated.columnHeaders.size(); ++c) {
+        m_colWidths[c] =
+            std::max<qreal>(m_colWidths[c], cellFm.horizontalAdvance(m_evaluated.columnHeaders.at(c)) + 18.0);
+    }
+    for (const auto &row : m_evaluated.rows) {
+        for (int c = 0; c < row.size() && c < cols; ++c) {
+            m_colWidths[c] =
+                std::max<qreal>(m_colWidths[c], cellFm.horizontalAdvance(row.at(c)) + 18.0);
+        }
+    }
+
+    qreal totalW = 0.0;
+    for (qreal w : m_colWidths) totalW += w;
+    const QString dispTitle =
+        m_instance.title.trimmed().isEmpty() ? QStringLiteral("Calculations") : m_instance.title.trimmed();
+    totalW = std::max({220.0, totalW, titleFm.horizontalAdvance(dispTitle) + 90.0});
+    if (cols > 0) {
+        qreal sumW = 0.0;
+        for (qreal w : m_colWidths) sumW += w;
+        if (totalW > sumW) {
+            m_colWidths.last() += (totalW - sumW);
+        }
+    }
+
+    constexpr qreal kTitleH = 24.0;
+    constexpr qreal kColHdrH = 20.0;
+    const qreal rowH = std::max<qreal>(18.0, cellFm.lineSpacing() + 4.0);
+    const int nRows = std::max(1, static_cast<int>(m_evaluated.rows.size()));
+    const qreal totalH = kTitleH + kColHdrH + nRows * rowH + 6.0;
+    m_cardRect = QRectF(0.0, 0.0, std::ceil(totalW), std::ceil(totalH));
+}
+
+QRectF ResultTableGraphicsItem::boundingRect() const {
+    return m_cardRect.adjusted(-2.5, -2.5, 2.5, 2.5);
+}
+
+void ResultTableGraphicsItem::paint(QPainter *painter,
+                                    const QStyleOptionGraphicsItem *option,
+                                    QWidget *widget) {
+    const QPalette pal = activePalette(widget);
+    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
+    const CodeCardTheme theme = fallbackCodeTheme(pal);
+
+    painter->save();
+    if (m_ghost) {
+        painter->setOpacity(0.58);
+    }
+
+    constexpr qreal kRadius = 6.0;
+    constexpr qreal kTitleH = 24.0;
+    constexpr qreal kColHdrH = 20.0;
+
+    QPainterPath cardPath;
+    cardPath.addRoundedRect(m_cardRect, kRadius, kRadius);
+
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(theme.background);
+    painter->drawPath(cardPath);
+
+    painter->save();
+    painter->setClipPath(cardPath);
+
+    // Title bar
+    painter->setBrush(theme.headerBackground);
+    painter->drawRect(QRectF(0.0, 0.0, m_cardRect.width(), kTitleH));
+
+    // Σ badge
+    const QFont badgeFont = codeBlockBadgeFont();
+    painter->setFont(badgeFont);
+    const QRectF iconRect(7.0, 4.5, 20.0, 15.0);
+    QColor badgeBg = theme.accent;
+    badgeBg.setAlphaF(0.18);
+    painter->setPen(QPen(theme.accent, 0.9));
+    painter->setBrush(badgeBg);
+    painter->drawRoundedRect(iconRect, 3.0, 3.0);
+    painter->setPen(theme.accent);
+    painter->drawText(iconRect, Qt::AlignCenter, QStringLiteral("Σ"));
+
+    // Title text
+    painter->setFont(codeBlockTitleFont());
+    painter->setPen(theme.foreground);
+    const QString dispTitle =
+        m_instance.title.trimmed().isEmpty() ? QStringLiteral("Calculations") : m_instance.title.trimmed();
+    painter->drawText(QRectF(iconRect.right() + 6.0, 0.0, m_cardRect.width() - 40.0, kTitleH),
+                      Qt::AlignVCenter | Qt::AlignLeft, dispTitle);
+
+    // Column header strip
+    QColor colHdrBg = theme.headerBackground;
+    colHdrBg.setAlphaF(0.55);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(colHdrBg);
+    painter->drawRect(QRectF(0.0, kTitleH, m_cardRect.width(), kColHdrH));
+
+    QFont hdrFont = codeBlockBodyFont();
+    hdrFont.setBold(true);
+    painter->setFont(hdrFont);
+    painter->setPen(theme.muted);
+    qreal x = 0.0;
+    for (int c = 0; c < m_evaluated.columnHeaders.size() && c < m_colWidths.size(); ++c) {
+        const qreal w = m_colWidths.at(c);
+        const int align = (c == 0) ? (Qt::AlignLeft | Qt::AlignVCenter)
+                                   : (Qt::AlignRight | Qt::AlignVCenter);
+        painter->drawText(QRectF(x + 8.0, kTitleH, w - 16.0, kColHdrH), align,
+                          m_evaluated.columnHeaders.at(c));
+        x += w;
+    }
+
+    // Divider line
+    QColor divCol = theme.border;
+    divCol.setAlphaF(0.5);
+    painter->setPen(QPen(divCol, 1.0));
+    painter->drawLine(QPointF(0.0, kTitleH + kColHdrH),
+                      QPointF(m_cardRect.width(), kTitleH + kColHdrH));
+
+    // Data rows
+    const QFont cellFont = codeBlockBodyFont();
+    const QFontMetricsF cellFm(cellFont);
+    const qreal rowH = std::max<qreal>(18.0, cellFm.lineSpacing() + 4.0);
+    qreal y = kTitleH + kColHdrH + 2.0;
+
+    if (m_evaluated.rows.isEmpty()) {
+        QFont italicF = cellFont;
+        italicF.setItalic(true);
+        painter->setFont(italicF);
+        painter->setPen(theme.muted);
+        painter->drawText(QRectF(8.0, y, m_cardRect.width() - 16.0, rowH),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          QStringLiteral("Run F5 or double-click to add expressions..."));
+    } else {
+        QColor zebra = theme.headerBackground;
+        zebra.setAlphaF(0.32);
+        painter->setFont(cellFont);
+        for (int r = 0; r < m_evaluated.rows.size(); ++r) {
+            if (r % 2 == 1) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(zebra);
+                painter->drawRect(QRectF(0.0, y, m_cardRect.width(), rowH));
+            }
+            const auto &row = m_evaluated.rows.at(r);
+            qreal cx = 0.0;
+            for (int c = 0; c < row.size() && c < m_colWidths.size(); ++c) {
+                const qreal w = m_colWidths.at(c);
+                const int align = (c == 0) ? (Qt::AlignLeft | Qt::AlignVCenter)
+                                           : (Qt::AlignRight | Qt::AlignVCenter);
+                painter->setPen(c == 0 ? theme.accent : theme.foreground);
+                painter->drawText(QRectF(cx + 8.0, y, w - 16.0, rowH), align, row.at(c));
+                cx += w;
+            }
+            y += rowH;
+        }
+    }
+
+    painter->restore();
+
+    // Outer border
+    painter->setPen(QPen(selected ? pal.color(QPalette::Highlight) : theme.border,
+                         selected ? 2.0 : 1.15));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawPath(cardPath);
+    painter->restore();
+}
+
+QVariant ResultTableGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
     if (change == ItemPositionChange && !m_ghost) {
         return snapToStep(value.toPointF(), m_gridStep);
     }

@@ -914,6 +914,17 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
 
         // X axis tick labels on bottom pane
         if (p == paneCount - 1) {
+            // Detect narrow offset window (e.g. t = 1.0000 s .. 1.0002 s) so ticks don't collapse to "1, 1, 1"
+            double xOffset = 0.0;
+            if (!layout.xLog) {
+                const double xSpan = layout.xMax - layout.xMin;
+                const double xRef = std::max(std::abs(layout.xMin), std::abs(layout.xMax));
+                if (xRef > 1e-12 && xSpan > 0.0 && (xSpan / xRef) < 0.02) {
+                    const double stepPow = std::pow(10.0, std::ceil(std::log10(xSpan)));
+                    xOffset = std::floor(layout.xMin / stepPow) * stepPow;
+                }
+            }
+
             painter->setFont(tickFont);
             painter->setPen(colors.text);
             for (double xv : xMajorTicks) {
@@ -921,16 +932,21 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
                 if (sx < pr.left() - 2.0 || sx > pr.right() + 2.0) {
                     continue;
                 }
-                const QString txt = SiFormatter::formatTick(xv, layout.xLog);
+                const QString txt = SiFormatter::formatTick(xv - xOffset, layout.xLog);
                 const QRectF tr(sx - 34.0, pr.bottom() + 4.0, 68.0, 16.0);
                 painter->drawText(tr, Qt::AlignCenter, txt);
             }
 
-            if (!config.xAxis.label.isEmpty() || !config.xAxis.unit.isEmpty()) {
-                const QString xTitle =
+            if (!config.xAxis.label.isEmpty() || !config.xAxis.unit.isEmpty() ||
+                std::abs(xOffset) > 1e-18) {
+                QString xTitle =
                     config.xAxis.unit.isEmpty()
                         ? config.xAxis.label
                         : QStringLiteral("%1 (%2)").arg(config.xAxis.label, config.xAxis.unit);
+                if (std::abs(xOffset) > 1e-18) {
+                    const QString offStr = SiFormatter::format(xOffset, config.xAxis.unit, 4);
+                    xTitle += QStringLiteral("  [+%1]").arg(offStr);
+                }
                 painter->setFont(labelFont);
                 const QRectF xLabelRect(pr.left(), pr.bottom() + 21.0, pr.width(), 18.0);
                 painter->drawText(xLabelRect, Qt::AlignCenter, xTitle);

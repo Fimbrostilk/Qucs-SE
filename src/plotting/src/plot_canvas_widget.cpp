@@ -40,8 +40,15 @@ void PlotCanvasWidget::setSourcePlot(const simulation::SimulationPlot *plot) {
     reevaluate();
 }
 
+void PlotCanvasWidget::setEvaluationContext(const simulation::SimulationDataset *dataset,
+                                            const QMap<QString, EvaluatedTrace> *extraVars) {
+    m_dataset = dataset;
+    m_extraVars = extraVars;
+    reevaluate();
+}
+
 void PlotCanvasWidget::reevaluate() {
-    m_evaluated = EvaluatedFigure::evaluate(m_config, m_sourcePlot);
+    m_evaluated = EvaluatedFigure::evaluate(m_config, m_sourcePlot, m_dataset, m_extraVars);
     if (m_cursors.activePaneIndex >= m_config.panes.size()) {
         m_cursors.activePaneIndex = std::max(0, static_cast<int>(m_config.panes.size()) - 1);
     }

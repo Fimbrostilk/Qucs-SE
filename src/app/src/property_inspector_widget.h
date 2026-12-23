@@ -35,6 +35,7 @@ public:
 
     void showComponent(const core::ComponentInstance &comp, const core::SymbolDefinition *symbol);
     void showCodeBlock(const core::CodeBlockInstance &block);
+    void showResultTable(const core::ResultTableInstance &table);
     void showLabel(const core::NetLabel &label);
     void showDocument(const QString &title, int codeBlockCount);
 
@@ -43,6 +44,7 @@ public:
 signals:
     void componentInstanceEdited(const core::ComponentInstance &updated, bool mergeable);
     void codeBlockEdited(const core::CodeBlockInstance &updated, bool mergeable);
+    void resultTableEdited(const core::ResultTableInstance &updated, bool mergeable);
     void labelEdited(const QString &labelId, const QString &name, bool mergeable);
     void documentTitleEdited(const QString &title, bool mergeable);
     void addCodeBlockRequested(const QString &title,
@@ -52,6 +54,7 @@ signals:
 private slots:
     void flushComponentEdit();
     void flushCodeBlockEdit();
+    void flushResultTableEdit();
     void flushLabelEdit();
     void flushDocumentEdit();
 
@@ -61,20 +64,24 @@ private:
         PageComponent = 1,
         PageCodeBlock = 2,
         PageLabel = 3,
+        PageResultTable = 4,
     };
 
     void setupDocumentPage();
     void setupComponentPage();
     void setupCodeBlockPage();
     void setupLabelPage();
+    void setupResultTablePage();
 
     void scheduleComponentEdit(bool immediate = false);
     void scheduleCodeBlockEdit(bool immediate = false);
+    void scheduleResultTableEdit(bool immediate = false);
     void scheduleLabelEdit(bool immediate = false);
     void scheduleDocumentEdit(bool immediate = false);
 
     core::ComponentInstance collectComponentState() const;
     core::CodeBlockInstance collectCodeBlockState() const;
+    core::ResultTableInstance collectResultTableState() const;
 
     bool m_loadingUi = false;
     bool m_selfUpdating = false;
@@ -111,6 +118,7 @@ private:
     // Code block page (full parity with CodeBlockPropertiesDialog + embedded Kate)
     core::CodeBlockInstance m_activeCodeBlock;
     QLineEdit *m_cbTitleEdit = nullptr;
+    QComboBox *m_cbKindCombo = nullptr;
     QCheckBox *m_cbShowCodeCheck = nullptr;
     QCheckBox *m_cbEnabledCheck = nullptr;
     QComboBox *m_cbPlacementCombo = nullptr;
@@ -123,6 +131,16 @@ private:
     QString m_activeLabelId;
     QLineEdit *m_labelNameEdit = nullptr;
     QTimer *m_labelTimer = nullptr;
+
+    // Results Table page (full live parity with ResultTablePropertiesDialog)
+    core::ResultTableInstance m_activeResultTable;
+    QLineEdit *m_rtTitleEdit = nullptr;
+    QComboBox *m_rtAnalysisCombo = nullptr;
+    QComboBox *m_rtComplexCombo = nullptr;
+    QSpinBox *m_rtPrecisionSpin = nullptr;
+    QSpinBox *m_rtMaxRowsSpin = nullptr;
+    QTableWidget *m_rtRowsTable = nullptr;
+    QTimer *m_rtTimer = nullptr;
 };
 
 } // namespace qucsse::app

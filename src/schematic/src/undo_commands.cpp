@@ -78,51 +78,50 @@ void AddCodeBlockCommand::redo() {
     m_canvas->notifyDocumentMutated({m_block.id});
 }
 
+AddResultTableCommand::AddResultTableCommand(SchematicCanvas *canvas,
+                                             core::ResultTableInstance table)
+    : QUndoCommand(QObject::tr("Add Results Table '%1'").arg(table.title)), m_canvas(canvas),
+      m_table(std::move(table)) {}
+
+void AddResultTableCommand::undo() {
+    m_canvas->mutableDocument().removeResultTable(m_table.id);
+    m_canvas->notifyDocumentMutated();
+}
+
+void AddResultTableCommand::redo() {
+    m_canvas->mutableDocument().addResultTable(m_table);
+    m_canvas->notifyDocumentMutated({m_table.id});
+}
+
 DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,
                                        QList<core::ComponentInstance> components,
                                        QList<core::WireSegment> wires,
                                        QList<core::NetLabel> labels,
                                        QList<core::EmbeddedPlotInstance> embeddedPlots,
-                                       QList<core::CodeBlockInstance> codeBlocks)
+                                       QList<core::CodeBlockInstance> codeBlocks,
+                                       QList<core::ResultTableInstance> resultTables)
     : QUndoCommand(QObject::tr("Delete Selection")), m_canvas(canvas),
       m_components(std::move(components)), m_wires(std::move(wires)), m_labels(std::move(labels)),
-      m_embeddedPlots(std::move(embeddedPlots)), m_codeBlocks(std::move(codeBlocks)) {}
+      m_embeddedPlots(std::move(embeddedPlots)), m_codeBlocks(std::move(codeBlocks)),
+      m_resultTables(std::move(resultTables)) {}
 
 void DeleteItemsCommand::undo() {
-    for (const auto &c : m_components) {
-        m_canvas->mutableDocument().addComponent(c);
-    }
-    for (const auto &w : m_wires) {
-        m_canvas->mutableDocument().addWire(w);
-    }
-    for (const auto &l : m_labels) {
-        m_canvas->mutableDocument().addLabel(l);
-    }
-    for (const auto &ep : m_embeddedPlots) {
-        m_canvas->mutableDocument().addEmbeddedPlot(ep);
-    }
-    for (const auto &cb : m_codeBlocks) {
-        m_canvas->mutableDocument().addCodeBlock(cb);
-    }
+    for (const auto &c : m_components) m_canvas->mutableDocument().addComponent(c);
+    for (const auto &w : m_wires) m_canvas->mutableDocument().addWire(w);
+    for (const auto &l : m_labels) m_canvas->mutableDocument().addLabel(l);
+    for (const auto &ep : m_embeddedPlots) m_canvas->mutableDocument().addEmbeddedPlot(ep);
+    for (const auto &cb : m_codeBlocks) m_canvas->mutableDocument().addCodeBlock(cb);
+    for (const auto &rt : m_resultTables) m_canvas->mutableDocument().addResultTable(rt);
     m_canvas->notifyDocumentMutated();
 }
 
 void DeleteItemsCommand::redo() {
-    for (const auto &c : m_components) {
-        m_canvas->mutableDocument().removeComponent(c.id);
-    }
-    for (const auto &w : m_wires) {
-        m_canvas->mutableDocument().removeWire(w.id);
-    }
-    for (const auto &l : m_labels) {
-        m_canvas->mutableDocument().removeLabel(l.id);
-    }
-    for (const auto &ep : m_embeddedPlots) {
-        m_canvas->mutableDocument().removeEmbeddedPlot(ep.id);
-    }
-    for (const auto &cb : m_codeBlocks) {
-        m_canvas->mutableDocument().removeCodeBlock(cb.id);
-    }
+    for (const auto &c : m_components) m_canvas->mutableDocument().removeComponent(c.id);
+    for (const auto &w : m_wires) m_canvas->mutableDocument().removeWire(w.id);
+    for (const auto &l : m_labels) m_canvas->mutableDocument().removeLabel(l.id);
+    for (const auto &ep : m_embeddedPlots) m_canvas->mutableDocument().removeEmbeddedPlot(ep.id);
+    for (const auto &cb : m_codeBlocks) m_canvas->mutableDocument().removeCodeBlock(cb.id);
+    for (const auto &rt : m_resultTables) m_canvas->mutableDocument().removeResultTable(rt.id);
     m_canvas->notifyDocumentMutated();
 }
 
@@ -171,6 +170,11 @@ void MoveItemsCommand::undo() {
                 cb->position = e.oldPos;
             }
             break;
+        case TargetKind::ResultTable:
+            if (auto *rt = m_canvas->mutableDocument().findResultTable(e.id)) {
+                rt->position = e.oldPos;
+            }
+            break;
         }
     }
     m_canvas->notifyDocumentMutated(ids);
@@ -216,6 +220,11 @@ void MoveItemsCommand::redo() {
         case TargetKind::CodeBlock:
             if (auto *cb = m_canvas->mutableDocument().findCodeBlock(e.id)) {
                 cb->position = e.newPos;
+            }
+            break;
+        case TargetKind::ResultTable:
+            if (auto *rt = m_canvas->mutableDocument().findResultTable(e.id)) {
+                rt->position = e.newPos;
             }
             break;
         }
@@ -371,6 +380,46 @@ bool EditCodeBlockCommand::mergeWith(const QUndoCommand *other) {
     }
     m_newState = next->m_newState;
     setText(QObject::tr("Edit Code Block '%1'").arg(m_newState.title));
+    return true;
+}
+
+EditResultTableCommand::EditResultTableCommand(SchematicCanvas *canvas,
+                                               QString tableId,
+                                               core::ResultTableInstance oldState,
+                                               core::ResultTableInstance newState,
+                                               bool mergeable)
+    : QUndoCommand(QObject::tr("Edit Results Table '%1'").arg(newState.title)), m_canvas(canvas),
+      m_tableId(std::move(tableId)), m_oldState(std::move(oldState)),
+      m_newState(std::move(newState)), m_mergeable(mergeable) {}
+
+void EditResultTableCommand::undo() {
+    if (auto *rt = m_canvas->mutableDocument().findResultTable(m_tableId)) {
+        *rt = m_oldState;
+    }
+    m_canvas->notifyDocumentMutated({m_tableId});
+}
+
+void EditResultTableCommand::redo() {
+    if (auto *rt = m_canvas->mutableDocument().findResultTable(m_tableId)) {
+        *rt = m_newState;
+    }
+    m_canvas->notifyDocumentMutated({m_tableId});
+}
+
+int EditResultTableCommand::id() const {
+    return m_mergeable ? 1005 : -1;
+}
+
+bool EditResultTableCommand::mergeWith(const QUndoCommand *other) {
+    if (!m_mergeable || other->id() != id()) {
+        return false;
+    }
+    const auto *next = static_cast<const EditResultTableCommand *>(other);
+    if (!next->m_mergeable || next->m_tableId != m_tableId) {
+        return false;
+    }
+    m_newState = next->m_newState;
+    setText(QObject::tr("Edit Results Table '%1'").arg(m_newState.title));
     return true;
 }
 

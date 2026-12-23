@@ -39,6 +39,8 @@ public:
 
     void setFigureConfig(PlotFigureConfig config);
     void setSourcePlot(const simulation::SimulationPlot *plot);
+    void setEvaluationContext(const simulation::SimulationDataset *dataset,
+                              const QMap<QString, EvaluatedTrace> *extraVars);
     void reevaluate();
 
     bool cursorsEnabled() const { return m_cursors.enabled; }
@@ -81,6 +83,8 @@ private:
 
     PlotFigureConfig m_config;
     const simulation::SimulationPlot *m_sourcePlot = nullptr;
+    const simulation::SimulationDataset *m_dataset = nullptr;
+    const QMap<QString, EvaluatedTrace> *m_extraVars = nullptr;
     EvaluatedFigure m_evaluated;
     PlotRenderLayout m_lastLayout;
     CursorOverlayState m_cursors;

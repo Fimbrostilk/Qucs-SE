@@ -26,6 +26,8 @@ signals:
     void wireModeRequested();
     void labelModeRequested();
     void codeBlockModeRequested();
+    void equationsBlockModeRequested();
+    void resultTableModeRequested();
     void symbolEditorRequested(const QString &symbolIdToEdit);
     void subcktWizardRequested();
     void reloadLibrariesRequested();

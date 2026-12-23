@@ -1,3 +1,4 @@
+#include "qucsse/plotting/calculation_engine.h"
 #include "qucsse/plotting/expression_engine.h"
 #include "qucsse/plotting/fft_engine.h"
 #include "qucsse/plotting/plot_exporter.h"
@@ -267,6 +268,72 @@ private slots:
         QCOMPARE(restored->smithZ0, 50.0);
         QCOMPARE(restored->panes.size(), 1);
         QCOMPARE(restored->panes.first().traces.first().expression, QStringLiteral("v(out)"));
+    }
+
+    void equationsCrossAnalysisComplexImpedanceAndResultTable() {
+        qucsse::simulation::SimulationDataset ds;
+
+        qucsse::simulation::SimulationPlot ac;
+        ac.plotName = QStringLiteral("AC Analysis");
+        ac.isComplex = true;
+        qucsse::simulation::SimulationVector fVec;
+        fVec.name = QStringLiteral("frequency");
+        fVec.type = QStringLiteral("frequency");
+        fVec.isComplex = true;
+        fVec.complexValues = {{5000.0, 0.0}};
+        qucsse::simulation::SimulationVector vCh1;
+        vCh1.name = QStringLiteral("v(ch1)");
+        vCh1.type = QStringLiteral("voltage");
+        vCh1.isComplex = true;
+        vCh1.complexValues = {{1.0, 0.0}};
+        qucsse::simulation::SimulationVector vCh2;
+        vCh2.name = QStringLiteral("v(ch2)");
+        vCh2.type = QStringLiteral("voltage");
+        vCh2.isComplex = true;
+        const std::complex<double> targetZ(300.0, -400.0);
+        vCh2.complexValues = {(std::complex<double>(1.0, 0.0) / targetZ) * 100.0};
+        ac.vectors = {fVec, vCh1, vCh2};
+
+        ds.plots = {makeSyntheticTransientPlot(), ac};
+        ds.measurements.push_back(
+            {QStringLiteral("meas_v"), false, 2.5, {2.5, 0.0}, QStringLiteral("ngspice")});
+
+        qucsse::core::CodeBlockInstance eq;
+        eq.id = QStringLiteral("eq-1");
+        eq.kind = QStringLiteral("equations");
+        eq.code = QStringLiteral(
+            "I_tot = ac.v(ch2) / 100\n"
+            "Z = ac.v(ch1) / I_tot\n"
+            "V_rms = rms(tran.v(out))\n");
+
+        const auto ctx = qucsse::plotting::CalculationEngine::evaluateEquations(ds, {eq});
+        QVERIFY2(ctx.errors.isEmpty(), qPrintable(ctx.errors.join(QStringLiteral("; "))));
+        QVERIFY(ctx.variablesByLowerName.contains(QStringLiteral("z")));
+        const auto zTr = ctx.variablesByLowerName.value(QStringLiteral("z"));
+        QVERIFY(zTr.valid && zTr.isComplex);
+        QVERIFY(std::abs(zTr.complexY.first().real() - 300.0) < 1e-6);
+        QVERIFY(std::abs(zTr.complexY.first().imag() + 400.0) < 1e-6);
+
+        qucsse::core::ResultTableInstance tbl;
+        tbl.title = QStringLiteral("Impedance");
+        tbl.complexFormat = qucsse::core::ComplexFormat::Both;
+        tbl.precision = 4;
+        tbl.rows = {
+            {QStringLiteral("Z"), QStringLiteral("Z"), QStringLiteral("Ω"),
+             qucsse::core::ComplexFormat::Auto},
+            {QStringLiteral("Vrms"), QStringLiteral("V_rms"), QStringLiteral("V"),
+             qucsse::core::ComplexFormat::Auto},
+            {QStringLiteral("Meas"), QStringLiteral("meas_v"), QStringLiteral("V"),
+             qucsse::core::ComplexFormat::Auto},
+        };
+        const auto evalTbl = qucsse::plotting::CalculationEngine::evaluateResultTable(tbl, ds, ctx);
+        QVERIFY(!evalTbl.isSweepTable);
+        QCOMPARE(evalTbl.rows.size(), 3);
+        QVERIFY(evalTbl.rows.at(0).at(1).contains(QStringLiteral("500 Ω")));
+        QVERIFY(evalTbl.rows.at(0).at(1).contains(QStringLiteral("-53.13°")));
+        QVERIFY(evalTbl.rows.at(0).at(1).contains(QStringLiteral("300 - j400")));
+        QVERIFY(qucsse::plotting::CalculationEngine::toLatexTabular(evalTbl, tbl.title)
+                    .contains(QStringLiteral("\\begin{tabular}")));
     }
 };
 

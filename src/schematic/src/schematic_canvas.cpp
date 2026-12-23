@@ -231,6 +231,11 @@ void SchematicCanvas::clearInteractivePreviews() {
         delete m_ghostCodeBlock;
         m_ghostCodeBlock = nullptr;
     }
+    if (m_ghostResultTable) {
+        scene()->removeItem(m_ghostResultTable);
+        delete m_ghostResultTable;
+        m_ghostResultTable = nullptr;
+    }
     if (m_wirePreview1) {
         scene()->removeItem(m_wirePreview1);
         delete m_wirePreview1;
@@ -303,13 +308,14 @@ void SchematicCanvas::startPlaceLabel() {
 
 void SchematicCanvas::startPlaceCodeBlock(const QString &title,
                                           const QString &initialCode,
-                                          core::CodeBlockPlacement placement) {
+                                          core::CodeBlockPlacement placement,
+                                          const QString &kind) {
     clearInteractivePreviews();
     m_mode = EditorMode::PlaceCodeBlock;
     m_placeCodeBlockTemplate = core::CodeBlockInstance{};
     m_placeCodeBlockTemplate.id = QStringLiteral("__ghost_code__");
     m_placeCodeBlockTemplate.title = title;
-    m_placeCodeBlockTemplate.kind = QStringLiteral("spice_code");
+    m_placeCodeBlockTemplate.kind = kind;
     m_placeCodeBlockTemplate.code = initialCode;
     m_placeCodeBlockTemplate.showCode = true;
     m_placeCodeBlockTemplate.enabled = true;
@@ -317,7 +323,29 @@ void SchematicCanvas::startPlaceCodeBlock(const QString &title,
     setDragMode(QGraphicsView::NoDrag);
     setCursor(Qt::CrossCursor);
     setFocus();
-    emit editorModeChanged(m_mode, tr("Mode: Place Code Block"));
+    emit editorModeChanged(m_mode, kind == QStringLiteral("equations")
+                                       ? tr("Mode: Place Equations Block")
+                                       : tr("Mode: Place Code Block"));
+}
+
+void SchematicCanvas::startPlaceEquationsBlock() {
+    startPlaceCodeBlock(QStringLiteral("Equations"),
+                        QStringLiteral("I_tot = ac.v(ch2) / 100\nZ = ac.v(ch1) / I_tot"),
+                        core::CodeBlockPlacement::Footer, QStringLiteral("equations"));
+}
+
+void SchematicCanvas::startPlaceResultTable() {
+    clearInteractivePreviews();
+    m_mode = EditorMode::PlaceResultTable;
+    m_placeResultTableTemplate = core::ResultTableInstance{};
+    m_placeResultTableTemplate.id = QStringLiteral("__ghost_table__");
+    m_placeResultTableTemplate.title = QStringLiteral("Calculations");
+    m_placeResultTableTemplate.complexFormat = core::ComplexFormat::Both;
+    m_placeResultTableTemplate.precision = 4;
+    setDragMode(QGraphicsView::NoDrag);
+    setCursor(Qt::CrossCursor);
+    setFocus();
+    emit editorModeChanged(m_mode, tr("Mode: Place Results Table"));
 }
 
 void SchematicCanvas::startMoveTextMode() {
@@ -340,9 +368,21 @@ void SchematicCanvas::startProbeMode() {
 
 void SchematicCanvas::setSimulationDataset(const simulation::SimulationDataset &dataset) {
     m_simulationDataset = dataset;
+    refreshCalculatedTables();
     for (QGraphicsItem *item : scene()->items()) {
         if (item->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
             static_cast<EmbeddedPlotGraphicsItem *>(item)->refreshDataset(&m_simulationDataset);
+        }
+    }
+}
+
+void SchematicCanvas::refreshCalculatedTables() {
+    m_calcContext =
+        plotting::CalculationEngine::evaluateEquations(m_simulationDataset, m_document.codeBlocks());
+    for (QGraphicsItem *item : scene()->items()) {
+        if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
+            static_cast<ResultTableGraphicsItem *>(item)->refreshResults(&m_simulationDataset,
+                                                                         &m_calcContext);
         }
     }
 }
@@ -370,6 +410,16 @@ void SchematicCanvas::addCodeBlockAtSuggestedPos(core::CodeBlockInstance block) 
     m_undoStack->push(new AddCodeBlockCommand(this, std::move(block)));
 }
 
+void SchematicCanvas::addResultTableAtSuggestedPos(core::ResultTableInstance table) {
+    if (table.id.isEmpty()) {
+        table.id = core::SchematicDocument::generateId(QStringLiteral("table"));
+    }
+    const QRectF used = scene()->itemsBoundingRect();
+    table.position = used.isEmpty() ? QPointF(160.0, 80.0)
+                                    : snapToGrid(QPointF(used.right() + 40.0, used.top()));
+    m_undoStack->push(new AddResultTableCommand(this, std::move(table)));
+}
+
 QString SchematicCanvas::selectedComponentId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::Component)) {
@@ -395,6 +445,15 @@ QString SchematicCanvas::selectedCodeBlockId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::CodeBlock)) {
             return static_cast<CodeBlockGraphicsItem *>(item)->codeBlockId();
+        }
+    }
+    return {};
+}
+
+QString SchematicCanvas::selectedResultTableId() const {
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
+            return static_cast<ResultTableGraphicsItem *>(item)->tableId();
         }
     }
     return {};
@@ -452,6 +511,7 @@ void SchematicCanvas::deleteSelected() {
     QList<core::NetLabel> labels;
     QList<core::EmbeddedPlotInstance> embeddedPlots;
     QList<core::CodeBlockInstance> codeBlocks;
+    QList<core::ResultTableInstance> resultTables;
     QSet<QString> seenLabelIds;
 
     for (QGraphicsItem *item : scene()->selectedItems()) {
@@ -486,6 +546,9 @@ void SchematicCanvas::deleteSelected() {
         case ItemKind::CodeBlock:
             codeBlocks.push_back(static_cast<CodeBlockGraphicsItem *>(item)->instance());
             break;
+        case ItemKind::ResultTable:
+            resultTables.push_back(static_cast<ResultTableGraphicsItem *>(item)->instance());
+            break;
         case ItemKind::Junction:
         case ItemKind::ComponentText:
             break;
@@ -493,10 +556,10 @@ void SchematicCanvas::deleteSelected() {
     }
 
     if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty() || !embeddedPlots.isEmpty() ||
-        !codeBlocks.isEmpty()) {
+        !codeBlocks.isEmpty() || !resultTables.isEmpty()) {
         m_undoStack->push(new DeleteItemsCommand(this, std::move(comps), std::move(wires),
                                                  std::move(labels), std::move(embeddedPlots),
-                                                 std::move(codeBlocks)));
+                                                 std::move(codeBlocks), std::move(resultTables)));
     }
 }
 
@@ -543,6 +606,15 @@ void SchematicCanvas::updateCodeBlockInstance(const core::CodeBlockInstance &upd
         return;
     }
     m_undoStack->push(new EditCodeBlockCommand(this, updated.id, *cb, updated, mergeable));
+}
+
+void SchematicCanvas::updateResultTableInstance(const core::ResultTableInstance &updated,
+                                                bool mergeable) {
+    const auto *rt = m_document.findResultTable(updated.id);
+    if (!rt) {
+        return;
+    }
+    m_undoStack->push(new EditResultTableCommand(this, updated.id, *rt, updated, mergeable));
 }
 
 void SchematicCanvas::updateLabelName(const QString &labelId, const QString &name, bool mergeable) {
@@ -632,11 +704,23 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
         }
     }
 
+    m_calcContext =
+        plotting::CalculationEngine::evaluateEquations(m_simulationDataset, m_document.codeBlocks());
+
     for (const auto &cb : m_document.codeBlocks()) {
         auto *cbItem = new CodeBlockGraphicsItem(cb, m_codeSyntaxProvider, m_gridStep, false);
         scene()->addItem(cbItem);
         if (preserveSelectionIds.contains(cb.id)) {
             cbItem->setSelected(true);
+        }
+    }
+
+    for (const auto &rt : m_document.resultTables()) {
+        auto *rtItem =
+            new ResultTableGraphicsItem(rt, &m_simulationDataset, &m_calcContext, m_gridStep, false);
+        scene()->addItem(rtItem);
+        if (preserveSelectionIds.contains(rt.id)) {
+            rtItem->setSelected(true);
         }
     }
 
@@ -762,6 +846,19 @@ void SchematicCanvas::updateGhostCodeBlock(const QPointF &scenePos) {
         scene()->addItem(m_ghostCodeBlock);
     } else {
         m_ghostCodeBlock->setPos(snapped);
+    }
+}
+
+void SchematicCanvas::updateGhostResultTable(const QPointF &scenePos) {
+    const QPointF snapped = snapToGrid(scenePos);
+    if (!m_ghostResultTable) {
+        core::ResultTableInstance preview = m_placeResultTableTemplate;
+        preview.position = snapped;
+        m_ghostResultTable = new ResultTableGraphicsItem(
+            preview, &m_simulationDataset, &m_calcContext, m_gridStep, true);
+        scene()->addItem(m_ghostResultTable);
+    } else {
+        m_ghostResultTable->setPos(snapped);
     }
 }
 
@@ -962,6 +1059,12 @@ void SchematicCanvas::mouseDoubleClickEvent(QMouseEvent *event) {
                 event->accept();
                 return;
             }
+            if (hit->type() == static_cast<int>(ItemKind::ResultTable)) {
+                emit resultTableDoubleClicked(
+                    static_cast<ResultTableGraphicsItem *>(hit)->tableId());
+                event->accept();
+                return;
+            }
         }
     }
     QGraphicsView::mouseDoubleClickEvent(event);
@@ -1021,6 +1124,16 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             cb.position = snapped;
             setSelectMode();
             m_undoStack->push(new AddCodeBlockCommand(this, std::move(cb)));
+            event->accept();
+            return;
+        }
+
+        if (m_mode == EditorMode::PlaceResultTable) {
+            core::ResultTableInstance rt = m_placeResultTableTemplate;
+            rt.id = core::SchematicDocument::generateId(QStringLiteral("table"));
+            rt.position = snapped;
+            setSelectMode();
+            m_undoStack->push(new AddResultTableCommand(this, std::move(rt)));
             event->accept();
             return;
         }
@@ -1186,6 +1299,9 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             } else if (item->type() == static_cast<int>(ItemKind::CodeBlock)) {
                 static_cast<CodeBlockGraphicsItem *>(item)->rememberDragStart();
                 m_trackingMove = true;
+            } else if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
+                static_cast<ResultTableGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
             }
         }
     }
@@ -1208,6 +1324,8 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
         updateGhostLabel(scenePos);
     } else if (m_mode == EditorMode::PlaceCodeBlock) {
         updateGhostCodeBlock(scenePos);
+    } else if (m_mode == EditorMode::PlaceResultTable) {
+        updateGhostResultTable(scenePos);
     } else if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
         updateWirePreview(scenePos);
     } else if (m_mode == EditorMode::MoveText) {
@@ -1294,6 +1412,12 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
                 if (cb->pos() != cb->dragStartPos()) {
                     moved.push_back({cb->codeBlockId(), MoveItemsCommand::TargetKind::CodeBlock,
                                      cb->dragStartPos(), cb->pos()});
+                }
+            } else if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
+                auto *rt = static_cast<ResultTableGraphicsItem *>(item);
+                if (rt->pos() != rt->dragStartPos()) {
+                    moved.push_back({rt->tableId(), MoveItemsCommand::TargetKind::ResultTable,
+                                     rt->dragStartPos(), rt->pos()});
                 }
             }
         }

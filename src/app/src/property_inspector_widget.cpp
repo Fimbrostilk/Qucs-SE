@@ -61,10 +61,16 @@ PropertyInspectorWidget::PropertyInspectorWidget(QWidget *parent) : QWidget(pare
     m_labelTimer->setInterval(kLiveDebounceMs);
     connect(m_labelTimer, &QTimer::timeout, this, &PropertyInspectorWidget::flushLabelEdit);
 
+    m_rtTimer = new QTimer(this);
+    m_rtTimer->setSingleShot(true);
+    m_rtTimer->setInterval(kLiveDebounceMs);
+    connect(m_rtTimer, &QTimer::timeout, this, &PropertyInspectorWidget::flushResultTableEdit);
+
     setupDocumentPage();
     setupComponentPage();
     setupCodeBlockPage();
     setupLabelPage();
+    setupResultTablePage();
 
     m_stack->setCurrentIndex(PageDocument);
 }
@@ -84,6 +90,10 @@ void PropertyInspectorWidget::setScrollBarsVisible(bool visible) {
     if (m_compParamsTable) {
         m_compParamsTable->setVerticalScrollBarPolicy(policy);
         m_compParamsTable->setHorizontalScrollBarPolicy(policy);
+    }
+    if (m_rtRowsTable) {
+        m_rtRowsTable->setVerticalScrollBarPolicy(policy);
+        m_rtRowsTable->setHorizontalScrollBarPolicy(policy);
     }
 }
 
@@ -320,6 +330,13 @@ void PropertyInspectorWidget::setupCodeBlockPage() {
             [this]() { scheduleCodeBlockEdit(false); });
     form->addRow(tr("Title:"), m_cbTitleEdit);
 
+    m_cbKindCombo = new QComboBox(metaGroup);
+    m_cbKindCombo->addItem(tr("SPICE Directives"), QStringLiteral("spice_code"));
+    m_cbKindCombo->addItem(tr("Equations (Post-Sim)"), QStringLiteral("equations"));
+    connect(m_cbKindCombo, &QComboBox::currentIndexChanged, this,
+            [this]() { scheduleCodeBlockEdit(true); });
+    form->addRow(tr("Type:"), m_cbKindCombo);
+
     m_cbShowCodeCheck = new QCheckBox(tr("Show SPICE directives on schematic"), metaGroup);
     connect(m_cbShowCodeCheck, &QCheckBox::toggled, this,
             [this]() { scheduleCodeBlockEdit(true); });
@@ -413,6 +430,102 @@ void PropertyInspectorWidget::setupLabelPage() {
     layout->addWidget(lblGroup);
     layout->addStretch(1);
 
+    m_stack->addWidget(page);
+}
+
+void PropertyInspectorWidget::setupResultTablePage() {
+    auto *page = new QWidget(m_stack);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setSpacing(8);
+
+    auto *metaGroup = new QGroupBox(tr("Results Table"), page);
+    auto *form = new QFormLayout(metaGroup);
+
+    m_rtTitleEdit = new QLineEdit(metaGroup);
+    connect(m_rtTitleEdit, &QLineEdit::textEdited, this,
+            [this]() { scheduleResultTableEdit(false); });
+    form->addRow(tr("Title:"), m_rtTitleEdit);
+
+    m_rtAnalysisCombo = new QComboBox(metaGroup);
+    m_rtAnalysisCombo->setEditable(true);
+    m_rtAnalysisCombo->addItem(tr("Auto"), QString());
+    m_rtAnalysisCombo->addItem(QStringLiteral("ac"), QStringLiteral("ac"));
+    m_rtAnalysisCombo->addItem(QStringLiteral("tran"), QStringLiteral("tran"));
+    m_rtAnalysisCombo->addItem(QStringLiteral("dc"), QStringLiteral("dc"));
+    m_rtAnalysisCombo->addItem(QStringLiteral("op"), QStringLiteral("op"));
+    connect(m_rtAnalysisCombo, &QComboBox::currentTextChanged, this,
+            [this]() { scheduleResultTableEdit(true); });
+    form->addRow(tr("Analysis:"), m_rtAnalysisCombo);
+
+    m_rtComplexCombo = new QComboBox(metaGroup);
+    m_rtComplexCombo->addItem(tr("Polar (|Z| ∠ θ°)"), static_cast<int>(core::ComplexFormat::Polar));
+    m_rtComplexCombo->addItem(tr("Rectangular (a + jb)"),
+                              static_cast<int>(core::ComplexFormat::Rectangular));
+    m_rtComplexCombo->addItem(tr("Both (Polar + Rect)"), static_cast<int>(core::ComplexFormat::Both));
+    m_rtComplexCombo->addItem(tr("dB ∠ θ°"), static_cast<int>(core::ComplexFormat::DbAngle));
+    connect(m_rtComplexCombo, &QComboBox::currentIndexChanged, this,
+            [this]() { scheduleResultTableEdit(true); });
+    form->addRow(tr("Complex:"), m_rtComplexCombo);
+
+    auto *numRow = new QHBoxLayout();
+    m_rtPrecisionSpin = new QSpinBox(metaGroup);
+    m_rtPrecisionSpin->setRange(2, 8);
+    connect(m_rtPrecisionSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this]() { scheduleResultTableEdit(true); });
+    m_rtMaxRowsSpin = new QSpinBox(metaGroup);
+    m_rtMaxRowsSpin->setRange(1, 50);
+    connect(m_rtMaxRowsSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this]() { scheduleResultTableEdit(true); });
+    numRow->addWidget(new QLabel(tr("Digits:"), metaGroup));
+    numRow->addWidget(m_rtPrecisionSpin);
+    numRow->addWidget(new QLabel(tr("Rows:"), metaGroup));
+    numRow->addWidget(m_rtMaxRowsSpin);
+    form->addRow(tr("Format:"), numRow);
+
+    layout->addWidget(metaGroup);
+
+    auto *rowsGroup = new QGroupBox(tr("Expressions (empty = auto Equations/.meas)"), page);
+    auto *rowsLay = new QVBoxLayout(rowsGroup);
+
+    m_rtRowsTable = new QTableWidget(0, 3, rowsGroup);
+    m_rtRowsTable->setHorizontalHeaderLabels({tr("Label"), tr("Expression"), tr("Unit")});
+    m_rtRowsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_rtRowsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_rtRowsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    m_rtRowsTable->verticalHeader()->setVisible(false);
+    m_rtRowsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_rtRowsTable->setMinimumHeight(120);
+    connect(m_rtRowsTable, &QTableWidget::cellChanged, this,
+            [this]() { scheduleResultTableEdit(false); });
+    rowsLay->addWidget(m_rtRowsTable);
+
+    auto *btnRow = new QHBoxLayout();
+    auto *addBtn = new QPushButton(tr("+ Row"), rowsGroup);
+    auto *remBtn = new QPushButton(tr("- Row"), rowsGroup);
+    connect(addBtn, &QPushButton::clicked, this, [this]() {
+        m_loadingUi = true;
+        const int r = m_rtRowsTable->rowCount();
+        m_rtRowsTable->insertRow(r);
+        m_rtRowsTable->setItem(r, 0, new QTableWidgetItem(QStringLiteral("Z")));
+        m_rtRowsTable->setItem(r, 1, new QTableWidgetItem(QStringLiteral("ac.v(ch1)/(ac.v(ch2)/100)")));
+        m_rtRowsTable->setItem(r, 2, new QTableWidgetItem(QStringLiteral("Ω")));
+        m_loadingUi = false;
+        scheduleResultTableEdit(true);
+    });
+    connect(remBtn, &QPushButton::clicked, this, [this]() {
+        const int r = m_rtRowsTable->currentRow();
+        if (r >= 0) {
+            m_rtRowsTable->removeRow(r);
+            scheduleResultTableEdit(true);
+        }
+    });
+    btnRow->addWidget(addBtn);
+    btnRow->addWidget(remBtn);
+    btnRow->addStretch(1);
+    rowsLay->addLayout(btnRow);
+
+    layout->addWidget(rowsGroup, 1);
     m_stack->addWidget(page);
 }
 
@@ -533,6 +646,10 @@ void PropertyInspectorWidget::showCodeBlock(const core::CodeBlockInstance &block
     m_activeCodeBlock = block;
 
     m_cbTitleEdit->setText(block.title);
+    const int kIdx = m_cbKindCombo->findData(block.kind);
+    if (kIdx >= 0) {
+        m_cbKindCombo->setCurrentIndex(kIdx);
+    }
     m_cbShowCodeCheck->setChecked(block.showCode);
     m_cbEnabledCheck->setChecked(block.enabled);
     const int pIdx = m_cbPlacementCombo->findData(static_cast<int>(block.placement));
@@ -565,6 +682,47 @@ void PropertyInspectorWidget::showLabel(const core::NetLabel &label) {
     m_loadingUi = false;
 }
 
+void PropertyInspectorWidget::showResultTable(const core::ResultTableInstance &table) {
+    if (m_selfUpdating) {
+        return;
+    }
+    m_docTimer->stop();
+    m_compTimer->stop();
+    m_cbTimer->stop();
+    m_labelTimer->stop();
+    m_rtTimer->stop();
+
+    m_loadingUi = true;
+    m_activeResultTable = table;
+
+    m_rtTitleEdit->setText(table.title);
+    if (table.defaultAnalysis.isEmpty()) {
+        m_rtAnalysisCombo->setCurrentIndex(0);
+    } else {
+        const int aIdx = m_rtAnalysisCombo->findData(table.defaultAnalysis);
+        if (aIdx >= 0) m_rtAnalysisCombo->setCurrentIndex(aIdx);
+        else m_rtAnalysisCombo->setCurrentText(table.defaultAnalysis);
+    }
+    const int cIdx = m_rtComplexCombo->findData(static_cast<int>(table.complexFormat));
+    if (cIdx >= 0) {
+        m_rtComplexCombo->setCurrentIndex(cIdx);
+    }
+    m_rtPrecisionSpin->setValue(table.precision);
+    m_rtMaxRowsSpin->setValue(table.maxSweepRows);
+
+    m_rtRowsTable->setRowCount(0);
+    for (const auto &row : table.rows) {
+        const int r = m_rtRowsTable->rowCount();
+        m_rtRowsTable->insertRow(r);
+        m_rtRowsTable->setItem(r, 0, new QTableWidgetItem(row.label));
+        m_rtRowsTable->setItem(r, 1, new QTableWidgetItem(row.expression));
+        m_rtRowsTable->setItem(r, 2, new QTableWidgetItem(row.unit));
+    }
+
+    m_stack->setCurrentIndex(PageResultTable);
+    m_loadingUi = false;
+}
+
 void PropertyInspectorWidget::scheduleComponentEdit(bool immediate) {
     if (m_loadingUi || m_stack->currentIndex() != PageComponent || m_activeComponent.id.isEmpty()) {
         return;
@@ -586,6 +744,19 @@ void PropertyInspectorWidget::scheduleCodeBlockEdit(bool immediate) {
         flushCodeBlockEdit();
     } else {
         m_cbTimer->start();
+    }
+}
+
+void PropertyInspectorWidget::scheduleResultTableEdit(bool immediate) {
+    if (m_loadingUi || m_stack->currentIndex() != PageResultTable ||
+        m_activeResultTable.id.isEmpty()) {
+        return;
+    }
+    if (immediate) {
+        m_rtTimer->stop();
+        flushResultTableEdit();
+    } else {
+        m_rtTimer->start();
     }
 }
 
@@ -646,6 +817,7 @@ core::CodeBlockInstance PropertyInspectorWidget::collectCodeBlockState() const {
     core::CodeBlockInstance out = m_activeCodeBlock;
     const QString title = m_cbTitleEdit->text().trimmed();
     out.title = title.isEmpty() ? QStringLiteral("SPICE Directives") : title;
+    out.kind = m_cbKindCombo ? m_cbKindCombo->currentData().toString() : out.kind;
     out.showCode = m_cbShowCodeCheck->isChecked();
     out.enabled = m_cbEnabledCheck->isChecked();
     out.placement =
@@ -653,6 +825,41 @@ core::CodeBlockInstance PropertyInspectorWidget::collectCodeBlockState() const {
     out.order = m_cbOrderSpin->value();
     if (m_cbCodeEditor) {
         out.code = m_cbCodeEditor->text();
+    }
+    return out;
+}
+
+core::ResultTableInstance PropertyInspectorWidget::collectResultTableState() const {
+    core::ResultTableInstance out = m_activeResultTable;
+    const QString title = m_rtTitleEdit->text().trimmed();
+    out.title = title.isEmpty() ? QStringLiteral("Calculations") : title;
+    if (m_rtAnalysisCombo->currentIndex() == 0) {
+        out.defaultAnalysis.clear();
+    } else if (!m_rtAnalysisCombo->currentData().toString().isEmpty()) {
+        out.defaultAnalysis = m_rtAnalysisCombo->currentData().toString();
+    } else {
+        out.defaultAnalysis = m_rtAnalysisCombo->currentText().trimmed();
+    }
+    out.complexFormat =
+        static_cast<core::ComplexFormat>(m_rtComplexCombo->currentData().toInt());
+    out.precision = m_rtPrecisionSpin->value();
+    out.maxSweepRows = m_rtMaxRowsSpin->value();
+
+    out.rows.clear();
+    for (int r = 0; r < m_rtRowsTable->rowCount(); ++r) {
+        const auto *lItem = m_rtRowsTable->item(r, 0);
+        const auto *eItem = m_rtRowsTable->item(r, 1);
+        const auto *uItem = m_rtRowsTable->item(r, 2);
+        const QString expr = eItem ? eItem->text().trimmed() : QString();
+        if (expr.isEmpty()) {
+            continue;
+        }
+        core::ResultTableRow row;
+        row.label = lItem ? lItem->text().trimmed() : QString();
+        row.expression = expr;
+        row.unit = uItem ? uItem->text().trimmed() : QString();
+        row.complexFormat = core::ComplexFormat::Auto;
+        out.rows.push_back(std::move(row));
     }
     return out;
 }
@@ -674,6 +881,16 @@ void PropertyInspectorWidget::flushCodeBlockEdit() {
     m_activeCodeBlock = collectCodeBlockState();
     m_selfUpdating = true;
     emit codeBlockEdited(m_activeCodeBlock, true);
+    m_selfUpdating = false;
+}
+
+void PropertyInspectorWidget::flushResultTableEdit() {
+    if (m_loadingUi || m_activeResultTable.id.isEmpty()) {
+        return;
+    }
+    m_activeResultTable = collectResultTableState();
+    m_selfUpdating = true;
+    emit resultTableEdited(m_activeResultTable, true);
     m_selfUpdating = false;
 }
 

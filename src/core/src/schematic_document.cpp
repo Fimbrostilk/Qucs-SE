@@ -276,6 +276,49 @@ void SchematicDocument::clearEmbeddedPlots() {
     m_embeddedPlots.clear();
 }
 
+const QList<ResultTableInstance> &SchematicDocument::resultTables() const {
+    return m_resultTables;
+}
+
+ResultTableInstance *SchematicDocument::findResultTable(const QString &id) {
+    for (auto &rt : m_resultTables) {
+        if (rt.id == id) {
+            return &rt;
+        }
+    }
+    return nullptr;
+}
+
+const ResultTableInstance *SchematicDocument::findResultTable(const QString &id) const {
+    for (const auto &rt : m_resultTables) {
+        if (rt.id == id) {
+            return &rt;
+        }
+    }
+    return nullptr;
+}
+
+void SchematicDocument::addResultTable(ResultTableInstance table) {
+    if (table.id.isEmpty()) {
+        table.id = generateId(QStringLiteral("table"));
+    }
+    m_resultTables.push_back(std::move(table));
+}
+
+bool SchematicDocument::removeResultTable(const QString &id) {
+    for (int i = 0; i < m_resultTables.size(); ++i) {
+        if (m_resultTables.at(i).id == id) {
+            m_resultTables.removeAt(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void SchematicDocument::clearResultTables() {
+    m_resultTables.clear();
+}
+
 const QList<QJsonObject> &SchematicDocument::workspacePlots() const {
     return m_workspacePlots;
 }

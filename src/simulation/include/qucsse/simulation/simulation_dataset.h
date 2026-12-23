@@ -31,10 +31,21 @@ struct SimulationPlot {
     const SimulationVector *findVector(const QString &name) const;
 };
 
+struct SimulationMeasurement {
+    QString name;
+    bool isComplex = false;
+    double realValue = 0.0;
+    std::complex<double> complexValue{0.0, 0.0};
+    QString source; // e.g. ".meas" or "print"
+};
+
 struct SimulationDataset {
     QList<SimulationPlot> plots;
+    QList<SimulationMeasurement> measurements;
 
-    bool isEmpty() const { return plots.isEmpty(); }
+    bool isEmpty() const { return plots.isEmpty() && measurements.isEmpty(); }
+    const SimulationMeasurement *findMeasurement(const QString &name) const;
+    const SimulationPlot *findPlotByAlias(const QString &alias) const;
 };
 
 struct SimulationRunResult {

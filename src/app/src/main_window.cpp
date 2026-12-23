@@ -5,6 +5,7 @@
 #include "component_properties_dialog.h"
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
+#include "result_table_properties_dialog.h"
 #include "simulation_panel_widget.h"
 #include "subckt_wizard_dialog.h"
 #include "symbol_editor_dialog.h"
@@ -128,6 +129,7 @@ MainWindow::MainWindow(QWidget *parent)
             [this](schematic::EditorMode, const QString &hint) { m_modeLabel->setText(hint); });
 
     connect(m_canvas, &schematic::SchematicCanvas::documentChanged, this, [this]() {
+        m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
         refreshInspector();
         syncNetlistToEditor(false);
         updateWindowTitle();
@@ -139,6 +141,8 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::openComponentPropertiesDialog);
     connect(m_canvas, &schematic::SchematicCanvas::codeBlockDoubleClicked, this,
             &MainWindow::openCodeBlockPropertiesDialog);
+    connect(m_canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
+            &MainWindow::openResultTablePropertiesDialog);
     connect(m_canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
             &MainWindow::openLabelRenameDialog);
     connect(m_canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
@@ -172,6 +176,11 @@ MainWindow::MainWindow(QWidget *parent)
                 m_canvas->addEmbeddedPlot(figureJson);
                 statusBar()->showMessage(tr("Embedded plot placed on schematic."), 3000);
             });
+    connect(m_plotWorkspace, &plotting::PlotWorkspace::embedResultTableRequested, this,
+            [this](const core::ResultTableInstance &table) {
+                m_canvas->addResultTableAtSuggestedPos(table);
+                statusBar()->showMessage(tr("Embedded results table placed on schematic."), 3000);
+            });
 
     // Palette signals
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, m_canvas,
@@ -184,6 +193,10 @@ MainWindow::MainWindow(QWidget *parent)
             &schematic::SchematicCanvas::startPlaceLabel);
     connect(m_paletteWidget, &ComponentPaletteWidget::codeBlockModeRequested, m_canvas,
             [this]() { m_canvas->startPlaceCodeBlock(); });
+    connect(m_paletteWidget, &ComponentPaletteWidget::equationsBlockModeRequested, m_canvas,
+            &schematic::SchematicCanvas::startPlaceEquationsBlock);
+    connect(m_paletteWidget, &ComponentPaletteWidget::resultTableModeRequested, m_canvas,
+            &schematic::SchematicCanvas::startPlaceResultTable);
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolEditorRequested, this,
             &MainWindow::openSymbolEditor);
     connect(m_paletteWidget, &ComponentPaletteWidget::subcktWizardRequested, this,
@@ -196,6 +209,8 @@ MainWindow::MainWindow(QWidget *parent)
             &schematic::SchematicCanvas::updateComponentInstance);
     connect(m_inspectorWidget, &PropertyInspectorWidget::codeBlockEdited, m_canvas,
             &schematic::SchematicCanvas::updateCodeBlockInstance);
+    connect(m_inspectorWidget, &PropertyInspectorWidget::resultTableEdited, m_canvas,
+            &schematic::SchematicCanvas::updateResultTableInstance);
     connect(m_inspectorWidget, &PropertyInspectorWidget::labelEdited, m_canvas,
             &schematic::SchematicCanvas::updateLabelName);
     connect(m_inspectorWidget, &PropertyInspectorWidget::documentTitleEdited, m_canvas,
@@ -464,6 +479,12 @@ void MainWindow::setupMenusAndToolbars() {
     auto *codeBlockAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("code-context")),
                                             tr("Place SPICE &Code Block"), this,
                                             [this]() { m_canvas->startPlaceCodeBlock(); });
+    schMenu->addAction(QIcon::fromTheme(QStringLiteral("accessories-calculator")),
+                       tr("Place &Equations Block (fx)"), m_canvas,
+                       &schematic::SchematicCanvas::startPlaceEquationsBlock);
+    schMenu->addAction(QIcon::fromTheme(QStringLiteral("view-form-table")),
+                       tr("Place Results &Table (Σ)"), m_canvas,
+                       &schematic::SchematicCanvas::startPlaceResultTable);
     auto *probeAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("crosshairs")),
                                         tr("&Probe Net / Current (P)"), m_canvas,
                                         &schematic::SchematicCanvas::startProbeMode);
@@ -950,6 +971,17 @@ void MainWindow::openCodeBlockPropertiesDialog(const QString &codeBlockId) {
     }
 }
 
+void MainWindow::openResultTablePropertiesDialog(const QString &tableId) {
+    const auto *rt = m_canvas->document().findResultTable(tableId);
+    if (!rt) {
+        return;
+    }
+    ResultTablePropertiesDialog dialog(*rt, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        m_canvas->updateResultTableInstance(dialog.resultInstance());
+    }
+}
+
 void MainWindow::openLabelRenameDialog(const QString &labelId) {
     const auto *lbl = m_canvas->document().findLabel(labelId);
     if (!lbl) {
@@ -1088,6 +1120,14 @@ void MainWindow::showAboutDialog() {
 void MainWindow::refreshInspector() {
     if (m_inspectorWidget->isSelfUpdating()) {
         return;
+    }
+
+    const QString rtId = m_canvas->selectedResultTableId();
+    if (!rtId.isEmpty()) {
+        if (const auto *rt = m_canvas->document().findResultTable(rtId)) {
+            m_inspectorWidget->showResultTable(*rt);
+            return;
+        }
     }
 
     const QString cbId = m_canvas->selectedCodeBlockId();

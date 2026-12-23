@@ -92,6 +92,14 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
             emit codeBlockModeRequested();
             return;
         }
+        if (symbolId == QStringLiteral("__special:equations_block__")) {
+            emit equationsBlockModeRequested();
+            return;
+        }
+        if (symbolId == QStringLiteral("__special:result_table__")) {
+            emit resultTableModeRequested();
+            return;
+        }
         if (!symbolId.isEmpty()) {
             emit symbolChosen(symbolId);
         }
@@ -174,26 +182,54 @@ void ComponentPaletteWidget::populate() {
         catItem->setExpanded(true);
     }
 
-    // Built-in Simulation / Code Blocks entry (matches Qucs-S / Xschem workflow)
-    const QString blockLabel = tr("SPICE Code Block");
-    if (query.isEmpty() || blockLabel.contains(query, Qt::CaseInsensitive) ||
-        QStringLiteral("simulation directives tran ac dc param").contains(query, Qt::CaseInsensitive)) {
-        auto *simCat = new QTreeWidgetItem(m_tree, {tr("Simulation (1)")});
+    // Built-in Simulation / Equations / Results Table entries (Qucs-S & Xschem workflow)
+    struct SpecialItem {
+        QString label;
+        QString id;
+        QString keywords;
+        QString tip;
+        QString icon;
+    };
+    const QList<SpecialItem> specials = {
+        {tr("SPICE Code Block"), QStringLiteral("__special:spice_code_block__"),
+         QStringLiteral("simulation directives spice tran ac dc param control"),
+         tr("Editable SPICE directives block emitted to NGSpice (supports Header/Footer & Kate theme)."),
+         QStringLiteral("code-context")},
+        {tr("Equations Block (fx)"), QStringLiteral("__special:equations_block__"),
+         QStringLiteral("simulation equations math calc formula impedance z"),
+         tr("Post-simulation equations block (Qucs-S style: e.g. Z = ac.v(ch1)/(ac.v(ch2)/100))."),
+         QStringLiteral("accessories-calculator")},
+        {tr("Results Table (Σ)"), QStringLiteral("__special:result_table__"),
+         QStringLiteral("simulation table tabular results calculations impedance complex"),
+         tr("On-canvas calculations table showing Polar/Rectangular complex values, scalars, or sweeps."),
+         QStringLiteral("view-form-table")},
+    };
+
+    QList<SpecialItem> matchedSpecials;
+    for (const auto &s : specials) {
+        if (query.isEmpty() || s.label.contains(query, Qt::CaseInsensitive) ||
+            s.keywords.contains(query, Qt::CaseInsensitive)) {
+            matchedSpecials.push_back(s);
+        }
+    }
+    if (!matchedSpecials.isEmpty()) {
+        auto *simCat = new QTreeWidgetItem(
+            m_tree, {tr("Simulation (%1)").arg(matchedSpecials.size())});
         simCat->setFlags(Qt::ItemIsEnabled);
         QFont f = simCat->font(0);
         f.setBold(true);
         simCat->setFont(0, f);
 
-        auto *cbItem = new QTreeWidgetItem(simCat, {blockLabel});
-        cbItem->setData(0, Qt::UserRole, QStringLiteral("__special:spice_code_block__"));
-        cbItem->setToolTip(
-            0, tr("Place an editable SPICE directives / code block on the schematic.\n"
-                  "Supports showing/hiding code, Kate syntax theme, and Header/Footer ordering."));
-        QIcon codeIcon = QIcon::fromTheme(QStringLiteral("code-context"));
-        if (codeIcon.isNull()) {
-            codeIcon = QIcon::fromTheme(QStringLiteral("text-x-script"));
+        for (const auto &s : matchedSpecials) {
+            auto *item = new QTreeWidgetItem(simCat, {s.label});
+            item->setData(0, Qt::UserRole, s.id);
+            item->setToolTip(0, s.tip);
+            QIcon ic = QIcon::fromTheme(s.icon);
+            if (ic.isNull()) {
+                ic = QIcon::fromTheme(QStringLiteral("text-x-script"));
+            }
+            item->setIcon(0, ic);
         }
-        cbItem->setIcon(0, codeIcon);
         simCat->setExpanded(true);
     }
 }

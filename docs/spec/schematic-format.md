@@ -70,12 +70,13 @@
 - `codeBlocks` (array): Selectable on-canvas SPICE code / directive blocks (extensible to future Qucs-S style simulation wrappers):
   - `id` (string): Stable unique identifier.
   - `title` (string): Display header shown on the schematic card.
-  - `kind` (string, default `"spice_code"`): Block type (`"spice_code"`, reserved for future structured simulation wrappers).
-  - `code` (string): Multi-line SPICE directives or script.
+  - `kind` (string, default `"spice_code"`): Block type (`"spice_code"` emitted to SPICE netlist, or `"equations"` evaluated post-simulation by Qucs-SE).
+  - `code` (string): Multi-line SPICE directives or post-simulation equations (`name = expr`).
   - `wrapperParams` (object, optional): Structured parameters for future simulation wrappers.
   - `x`, `y` (number): Card top-left position in scene coordinates.
   - `showCode` (boolean, default `true`): When `false`, collapses the card on the schematic to a compact title pill.
   - `enabled` (boolean, default `true`): When `false`, dims the card and excludes it from the generated SPICE netlist.
   - `placement` (`"header"` | `"footer"`, default `"footer"`): Controls whether the block is emitted before (`header`, e.g. `.param`/`.include`/`.model`) or after (`footer`, e.g. `.tran`/`.ac`/`.dc`/`.control`) component instances.
   - `order` (integer, default `0`): Deterministic emission ordering within `header` or `footer` (smaller first).
+- `resultTables` (array): Selectable on-canvas calculation / tabular result cards (`id`, `title`, `x`, `y`, `defaultAnalysis`, `complexFormat` `"polar"`/`"rect"`/`"both"`/`"db_angle"`, `precision`, `maxSweepRows`, `rows: [{ label, expression, unit, complexFormat }]`).
 - `directives` (array of strings, legacy): Automatically migrated into a visible `codeBlocks` entry on load when `codeBlocks` is absent.

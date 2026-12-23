@@ -5,8 +5,78 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 namespace qucsse::simulation {
+
+namespace {
+
+// Parses NGSpice `.meas` results (e.g. `zmag = 1.2345e+03`) and `.control` `print` lines
+// (including complex `name = 1.23e+03,-4.56e+02` or `name = (1.23e+03, -4.56e+02)`).
+QList<SimulationMeasurement> parseLogMeasurements(const QString &logText) {
+    QList<SimulationMeasurement> out;
+    static const QRegularExpression complexRe(
+        QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_\\.\\(\\)]*)\\s*=\\s*\\(?\\s*"
+                       "([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)\\s*,\\s*"
+                       "([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)\\s*\\)?\\s*$"));
+    static const QRegularExpression realRe(
+        QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_\\.\\(\\)]*)\\s*=\\s*"
+                       "([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)(?:\\s+from=.*)?\\s*$"));
+
+    const QStringList lines = logText.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('*')) ||
+            trimmed.startsWith(QStringLiteral("No."))) {
+            continue;
+        }
+        const auto cm = complexRe.match(trimmed);
+        if (cm.hasMatch()) {
+            const QString name = cm.captured(1).trimmed();
+            if (name.compare(QStringLiteral("temperature"), Qt::CaseInsensitive) == 0 ||
+                name.compare(QStringLiteral("tnom"), Qt::CaseInsensitive) == 0 ||
+                name.compare(QStringLiteral("temp"), Qt::CaseInsensitive) == 0) {
+                continue;
+            }
+            bool ok1 = false, ok2 = false;
+            const double re = cm.captured(2).toDouble(&ok1);
+            const double im = cm.captured(3).toDouble(&ok2);
+            if (ok1 && ok2) {
+                SimulationMeasurement m;
+                m.name = name;
+                m.isComplex = true;
+                m.complexValue = {re, im};
+                m.realValue = std::abs(m.complexValue);
+                m.source = QStringLiteral("ngspice");
+                out.push_back(std::move(m));
+            }
+            continue;
+        }
+        const auto rm = realRe.match(trimmed);
+        if (rm.hasMatch()) {
+            const QString name = rm.captured(1).trimmed();
+            if (name.compare(QStringLiteral("temperature"), Qt::CaseInsensitive) == 0 ||
+                name.compare(QStringLiteral("tnom"), Qt::CaseInsensitive) == 0 ||
+                name.compare(QStringLiteral("temp"), Qt::CaseInsensitive) == 0) {
+                continue;
+            }
+            bool ok = false;
+            const double val = rm.captured(2).toDouble(&ok);
+            if (ok) {
+                SimulationMeasurement m;
+                m.name = name;
+                m.isComplex = false;
+                m.realValue = val;
+                m.complexValue = {val, 0.0};
+                m.source = QStringLiteral("ngspice");
+                out.push_back(std::move(m));
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
 
 NgspiceRunner::NgspiceRunner(QObject *parent, QString executableOverride)
     : QObject(parent), m_backend(std::move(executableOverride)), m_process(new QProcess(this)) {
@@ -135,11 +205,14 @@ void NgspiceRunner::onProcessFinished(int exitCode, QProcess::ExitStatus exitSta
         return;
     }
 
+    const QList<SimulationMeasurement> logMeas = parseLogMeasurements(m_accumulatedLog);
+
     if (QFileInfo::exists(m_activeRawPath) && QFileInfo(m_activeRawPath).size() > 0) {
         QString parseErr;
         auto parsed = RawFileParser::parseFile(m_activeRawPath, &parseErr);
         if (parsed.has_value()) {
             res.dataset = std::move(*parsed);
+            res.dataset.measurements = logMeas;
             res.success = true;
         } else {
             res.success = false;
@@ -147,9 +220,24 @@ void NgspiceRunner::onProcessFinished(int exitCode, QProcess::ExitStatus exitSta
                 QStringLiteral("Simulation ran, but failed to parse .raw file: %1").arg(parseErr);
         }
     } else {
+        res.dataset.measurements = logMeas;
         res.success = true;
-        res.errorMessage = QStringLiteral(
-            "NGSpice finished with exit code 0, but no .raw data file was produced (check analysis directives like .tran or .ac).");
+        QFile nf(m_activeNetlistPath);
+        bool hasControl = false;
+        if (nf.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            hasControl = QString::fromUtf8(nf.readAll())
+                             .contains(QStringLiteral(".control"), Qt::CaseInsensitive);
+        }
+        if (hasControl) {
+            res.errorMessage = QStringLiteral(
+                "NGSpice finished with a .control block and wrote no .raw file. "
+                "For post-simulation math use an Equations block (Simulation → Equations Block), "
+                "or add 'run' and 'write' inside .control.");
+        } else {
+            res.errorMessage = QStringLiteral(
+                "NGSpice finished with exit code 0, but no .raw data file was produced "
+                "(check analysis directives like .tran or .ac).");
+        }
     }
 
     emit finished(res);

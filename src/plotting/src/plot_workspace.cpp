@@ -2,6 +2,7 @@
 
 #include "qucsse/plotting/plot_exporter.h"
 #include "qucsse/plotting/plot_serializer.h"
+#include "qucsse/plotting/result_table_widget.h"
 #include "qucsse/plotting/si_formatter.h"
 
 #include <QCheckBox>
@@ -57,6 +58,8 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     toolbar->addAction(tr("+ Polar"), this, &PlotWorkspace::onNewPolarTab);
     toolbar->addAction(tr("+ Smith"), this, &PlotWorkspace::onNewSmithTab);
     toolbar->addAction(tr("+ FFT"), this, &PlotWorkspace::onNewFftTab);
+    toolbar->addAction(QIcon::fromTheme(QStringLiteral("view-form-table")), tr("+ Table"), this,
+                       &PlotWorkspace::onNewTableTab);
     toolbar->addAction(QIcon::fromTheme(QStringLiteral("view-split-top-bottom")), tr("+ Pane"),
                        this, &PlotWorkspace::onAddStackedPane);
     toolbar->addAction(QIcon::fromTheme(QStringLiteral("insert-image")), tr("Embed"), this,
@@ -319,8 +322,22 @@ void PlotWorkspace::setScrollBarsVisible(bool visible) {
     m_tracesList->setHorizontalScrollBarPolicy(policy);
 }
 
+void PlotWorkspace::setEquationBlocks(const QList<core::CodeBlockInstance> &codeBlocks) {
+    m_equationBlocks = codeBlocks;
+    m_calcContext = CalculationEngine::evaluateEquations(m_dataset, m_equationBlocks);
+    refreshVectorsList();
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
+            c->setEvaluationContext(&m_dataset, &m_calcContext.variablesByLowerName);
+        } else if (auto *rt = qobject_cast<ResultTableTabWidget *>(m_tabs->widget(i))) {
+            rt->refresh(m_dataset, m_calcContext);
+        }
+    }
+}
+
 void PlotWorkspace::setDataset(const simulation::SimulationDataset &dataset) {
     m_dataset = dataset;
+    m_calcContext = CalculationEngine::evaluateEquations(m_dataset, m_equationBlocks);
 
     m_syncingUi = true;
     m_analysisCombo->clear();
@@ -338,6 +355,8 @@ void PlotWorkspace::setDataset(const simulation::SimulationDataset &dataset) {
         for (int i = 0; i < m_tabs->count(); ++i) {
             if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
                 c->setSourcePlot(nullptr);
+            } else if (auto *rt = qobject_cast<ResultTableTabWidget *>(m_tabs->widget(i))) {
+                rt->refresh(m_dataset, m_calcContext);
             }
         }
         return;
@@ -357,7 +376,10 @@ void PlotWorkspace::setDataset(const simulation::SimulationDataset &dataset) {
                 if (!src && !m_dataset.plots.isEmpty()) {
                     src = &m_dataset.plots.first();
                 }
+                c->setEvaluationContext(&m_dataset, &m_calcContext.variablesByLowerName);
                 c->setSourcePlot(src);
+            } else if (auto *rt = qobject_cast<ResultTableTabWidget *>(m_tabs->widget(i))) {
+                rt->refresh(m_dataset, m_calcContext);
             }
         }
     }
@@ -390,6 +412,7 @@ void PlotWorkspace::addFigureTab(PlotFigureConfig config,
                                  const simulation::SimulationPlot *sourcePlot) {
     auto *canvas = new PlotCanvasWidget(m_tabs);
     canvas->setFigureConfig(std::move(config));
+    canvas->setEvaluationContext(&m_dataset, &m_calcContext.variablesByLowerName);
     canvas->setSourcePlot(sourcePlot);
 
     connect(canvas, &PlotCanvasWidget::activePaneChanged, this, [this, canvas](int) {
@@ -421,16 +444,35 @@ void PlotWorkspace::addFigureTab(PlotFigureConfig config,
 
 void PlotWorkspace::refreshVectorsList() {
     m_vectorsList->clear();
-    const auto *plot = selectedAnalysisPlot();
-    if (!plot) {
-        return;
+    if (const auto *plot = selectedAnalysisPlot()) {
+        for (int i = 1; i < plot->vectors.size(); ++i) {
+            const auto &v = plot->vectors.at(i);
+            auto *item = new QListWidgetItem(
+                QStringLiteral("%1  [%2]").arg(v.name, v.type), m_vectorsList);
+            item->setData(Qt::UserRole, v.name);
+        }
     }
-    for (int i = 1; i < plot->vectors.size(); ++i) {
-        const auto &v = plot->vectors.at(i);
+    for (const auto &ov : m_calcContext.orderedVariables) {
         auto *item = new QListWidgetItem(
-            QStringLiteral("%1  [%2]").arg(v.name, v.type), m_vectorsList);
-        item->setData(Qt::UserRole, v.name);
+            QStringLiteral("%1  [eq]").arg(ov.name), m_vectorsList);
+        item->setData(Qt::UserRole, ov.name);
     }
+}
+
+void PlotWorkspace::onNewTableTab() {
+    auto *tab = new ResultTableTabWidget(m_tabs);
+    core::ResultTableInstance cfg;
+    cfg.id = core::SchematicDocument::generateId(QStringLiteral("table"));
+    cfg.title = tr("Calculations");
+    cfg.complexFormat = core::ComplexFormat::Both;
+    cfg.precision = 4;
+    tab->setTableConfig(cfg);
+    tab->refresh(m_dataset, m_calcContext);
+    connect(tab, &ResultTableTabWidget::embedTableRequested, this,
+            &PlotWorkspace::embedResultTableRequested);
+
+    const int idx = m_tabs->addTab(tab, cfg.title);
+    m_tabs->setCurrentIndex(idx);
 }
 
 void PlotWorkspace::onAnalysisSelectionChanged(int /*index*/) {

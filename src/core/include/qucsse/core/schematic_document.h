@@ -58,7 +58,7 @@ enum class CodeBlockPlacement {
 struct CodeBlockInstance {
     QString id;
     QString title = QStringLiteral("SPICE Directives");
-    QString kind = QStringLiteral("spice_code"); // Future wrappers: tran_wrapper, ac_wrapper, etc.
+    QString kind = QStringLiteral("spice_code"); // "spice_code", "equations", future wrappers
     QString code;
     QMap<QString, QString> wrapperParams;
     QPointF position;
@@ -67,7 +67,35 @@ struct CodeBlockInstance {
     CodeBlockPlacement placement = CodeBlockPlacement::Footer;
     int order = 0;
 
+    bool isEquationsBlock() const { return kind == QStringLiteral("equations"); }
     QString effectiveSpiceCode() const;
+};
+
+enum class ComplexFormat {
+    Auto,
+    Polar,
+    Rectangular,
+    Both,
+    DbAngle,
+};
+
+struct ResultTableRow {
+    QString label;
+    QString expression;
+    QString unit;
+    ComplexFormat complexFormat = ComplexFormat::Auto;
+};
+
+struct ResultTableInstance {
+    QString id;
+    QString title = QStringLiteral("Calculations");
+    QPointF position;
+    QSizeF size{340.0, 170.0};
+    QString defaultAnalysis; // "", "ac", "tran", "dc", "op", or exact plotName
+    ComplexFormat complexFormat = ComplexFormat::Polar;
+    int precision = 4;
+    int maxSweepRows = 8;
+    QList<ResultTableRow> rows;
 };
 
 class SchematicDocument {
@@ -123,6 +151,13 @@ public:
     bool removeEmbeddedPlot(const QString &id);
     void clearEmbeddedPlots();
 
+    const QList<ResultTableInstance> &resultTables() const;
+    ResultTableInstance *findResultTable(const QString &id);
+    const ResultTableInstance *findResultTable(const QString &id) const;
+    void addResultTable(ResultTableInstance table);
+    bool removeResultTable(const QString &id);
+    void clearResultTables();
+
     const QList<QJsonObject> &workspacePlots() const;
     void setWorkspacePlots(QList<QJsonObject> plots);
 
@@ -141,6 +176,7 @@ private:
     QStringList m_spiceDirectives;
     QList<CodeBlockInstance> m_codeBlocks;
     QList<EmbeddedPlotInstance> m_embeddedPlots;
+    QList<ResultTableInstance> m_resultTables;
     QList<QJsonObject> m_workspacePlots;
 };
 

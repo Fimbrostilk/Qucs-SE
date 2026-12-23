@@ -1,5 +1,7 @@
 #pragma once
 
+#include "qucsse/core/schematic_document.h"
+#include "qucsse/plotting/calculation_engine.h"
 #include "qucsse/plotting/plot_canvas_widget.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
@@ -27,7 +29,9 @@ public:
     explicit PlotWorkspace(QWidget *parent = nullptr);
 
     void setDataset(const simulation::SimulationDataset &dataset);
+    void setEquationBlocks(const QList<core::CodeBlockInstance> &codeBlocks);
     const simulation::SimulationDataset &dataset() const { return m_dataset; }
+    const CalculationContext &calculationContext() const { return m_calcContext; }
 
     void setScrollBarsVisible(bool visible);
 
@@ -40,6 +44,7 @@ public:
 
 signals:
     void embedFigureRequested(const QJsonObject &figureJson);
+    void embedResultTableRequested(const core::ResultTableInstance &table);
 
 private slots:
     void onAnalysisSelectionChanged(int index);
@@ -48,6 +53,7 @@ private slots:
     void onNewPolarTab();
     void onNewSmithTab();
     void onNewFftTab();
+    void onNewTableTab();
     void onEmbedActivePlot();
     void onAddStackedPane();
     void onRemoveActivePane();
@@ -79,6 +85,8 @@ private:
                              const QString &traceLabel);
 
     simulation::SimulationDataset m_dataset;
+    QList<core::CodeBlockInstance> m_equationBlocks;
+    CalculationContext m_calcContext;
     bool m_syncingUi = false;
 
     // Toolbar controls

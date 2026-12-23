@@ -50,8 +50,19 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
     auto *form = new QFormLayout(metaGroup);
 
     m_titleEdit = new QLineEdit(instance.title, metaGroup);
-    m_titleEdit->setPlaceholderText(tr("e.g. Simulation, Parameters, Models"));
+    m_titleEdit->setPlaceholderText(tr("e.g. Simulation, Equations, Parameters, Models"));
     form->addRow(tr("Title:"), m_titleEdit);
+
+    m_kindCombo = new QComboBox(metaGroup);
+    m_kindCombo->addItem(tr("SPICE Directives (emitted to NGSpice netlist)"),
+                         QStringLiteral("spice_code"));
+    m_kindCombo->addItem(tr("Equations Block (post-simulation math — Qucs-S style)"),
+                         QStringLiteral("equations"));
+    const int kIdx = m_kindCombo->findData(instance.kind);
+    if (kIdx >= 0) {
+        m_kindCombo->setCurrentIndex(kIdx);
+    }
+    form->addRow(tr("Block Type:"), m_kindCombo);
 
     auto *flagsRow = new QHBoxLayout();
     m_showCodeCheck = new QCheckBox(tr("Show SPICE directives on schematic"), metaGroup);
@@ -147,6 +158,7 @@ core::CodeBlockInstance CodeBlockPropertiesDialog::resultInstance() const {
     core::CodeBlockInstance out = m_original;
     const QString title = m_titleEdit->text().trimmed();
     out.title = title.isEmpty() ? QStringLiteral("SPICE Directives") : title;
+    out.kind = m_kindCombo ? m_kindCombo->currentData().toString() : out.kind;
     out.showCode = m_showCodeCheck->isChecked();
     out.enabled = m_enabledCheck->isChecked();
     out.placement =

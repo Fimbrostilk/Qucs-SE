@@ -41,6 +41,7 @@ private:
     core::CodeBlockInstance m_original;
 
     QLineEdit *m_titleEdit = nullptr;
+    QComboBox *m_kindCombo = nullptr;
     QCheckBox *m_showCodeCheck = nullptr;
     QCheckBox *m_enabledCheck = nullptr;
     QComboBox *m_placementCombo = nullptr;

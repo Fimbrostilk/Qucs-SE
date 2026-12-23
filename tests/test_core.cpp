@@ -330,6 +330,41 @@ private slots:
         QVERIFY(idxAc > idxR1 && idxTran > idxAc);
         QVERIFY(!net.netlist.contains(QStringLiteral(".op")));
     }
+
+    void equationsBlockNotEmittedAndResultTableRoundTrips() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        qucsse::core::CodeBlockInstance eq;
+        eq.id = QStringLiteral("eq-1");
+        eq.title = QStringLiteral("Equations");
+        eq.kind = QStringLiteral("equations");
+        eq.code = QStringLiteral("Z = ac.v(in) / (ac.v(out)/100)");
+        doc.addCodeBlock(eq);
+
+        qucsse::core::ResultTableInstance rt;
+        rt.id = QStringLiteral("tbl-1");
+        rt.title = QStringLiteral("Impedance");
+        rt.position = QPointF(180, 40);
+        rt.complexFormat = qucsse::core::ComplexFormat::Both;
+        rt.precision = 4;
+        rt.rows.push_back({QStringLiteral("Z"), QStringLiteral("Z"), QStringLiteral("Ω"),
+                           qucsse::core::ComplexFormat::Polar});
+        doc.addResultTable(rt);
+
+        const auto net = qucsse::core::NetlistGenerator::generate(doc, lib);
+        QVERIFY(!net.netlist.contains(QStringLiteral("ac.v(in)")));
+
+        QString err;
+        const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
+        const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
+        QVERIFY2(restored.has_value(), qPrintable(err));
+        QCOMPARE(restored->resultTables().size(), 1);
+        QCOMPARE(restored->resultTables().first().title, QStringLiteral("Impedance"));
+        QCOMPARE(restored->resultTables().first().rows.size(), 1);
+        QCOMPARE(restored->resultTables().first().rows.first().unit, QStringLiteral("Ω"));
+    }
 };
 
 QTEST_MAIN(CoreTest)

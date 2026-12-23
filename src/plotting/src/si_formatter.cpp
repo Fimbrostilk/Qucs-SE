@@ -66,6 +66,59 @@ QString SiFormatter::format(double value, const QString &unit, int precision) {
     return unit.isEmpty() ? sci : QStringLiteral("%1 %2").arg(sci, unit);
 }
 
+QString SiFormatter::formatComplex(std::complex<double> value,
+                                   core::ComplexFormat fmt,
+                                   const QString &unit,
+                                   int precision) {
+    constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
+    const double re = value.real();
+    const double im = value.imag();
+    if (!std::isfinite(re) || !std::isfinite(im)) {
+        return QStringLiteral("NaN");
+    }
+
+    const core::ComplexFormat eff =
+        (fmt == core::ComplexFormat::Auto) ? core::ComplexFormat::Polar : fmt;
+
+    auto formatPolar = [&]() {
+        const double mag = std::abs(value);
+        const double deg = std::atan2(im, re) * kRadToDeg;
+        const QString magStr = format(mag, unit, precision);
+        const QString angStr = trimTrailingZeros(QString::number(deg, 'f', std::min(precision, 2)));
+        return QStringLiteral("%1 ∠ %2°").arg(magStr, angStr);
+    };
+
+    auto formatRect = [&]() {
+        const QString reStr = format(re, QString(), precision);
+        const QString imAbsStr = format(std::abs(im), QString(), precision);
+        const QString sign = (im >= 0.0) ? QStringLiteral(" + j") : QStringLiteral(" - j");
+        const QString core = reStr + sign + imAbsStr;
+        return unit.isEmpty() ? core : QStringLiteral("(%1) %2").arg(core, unit);
+    };
+
+    auto formatDbAngle = [&]() {
+        const double mag = std::max(std::abs(value), 1e-30);
+        const double db = 20.0 * std::log10(mag);
+        const double deg = std::atan2(im, re) * kRadToDeg;
+        const QString dbStr = trimTrailingZeros(QString::number(db, 'f', std::min(precision, 2)));
+        const QString angStr = trimTrailingZeros(QString::number(deg, 'f', std::min(precision, 2)));
+        return QStringLiteral("%1 dB ∠ %2°").arg(dbStr, angStr);
+    };
+
+    switch (eff) {
+    case core::ComplexFormat::Rectangular:
+        return formatRect();
+    case core::ComplexFormat::Both:
+        return QStringLiteral("%1  (%2)").arg(formatPolar(), formatRect());
+    case core::ComplexFormat::DbAngle:
+        return formatDbAngle();
+    case core::ComplexFormat::Polar:
+    case core::ComplexFormat::Auto:
+    default:
+        return formatPolar();
+    }
+}
+
 QString SiFormatter::formatTick(double value, bool isLogAxis) {
     if (!std::isfinite(value)) {
         return QStringLiteral("?");

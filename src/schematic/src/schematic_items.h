@@ -2,6 +2,7 @@
 
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/symbol_definition.h"
+#include "qucsse/plotting/calculation_engine.h"
 #include "qucsse/plotting/plot_model.h"
 #include "qucsse/schematic/code_syntax_highlighter.h"
 #include "qucsse/simulation/simulation_dataset.h"
@@ -24,6 +25,7 @@ enum class ItemKind {
     NetLabelTag = QGraphicsItem::UserType + 6,
     EmbeddedPlot = QGraphicsItem::UserType + 7,
     CodeBlock = QGraphicsItem::UserType + 8,
+    ResultTable = QGraphicsItem::UserType + 9,
 };
 
 class ComponentTextGraphicsItem;
@@ -278,6 +280,43 @@ private:
     bool m_ghost = false;
     QPointF m_dragStartPos;
     QRectF m_cardRect;
+};
+
+class ResultTableGraphicsItem final : public QGraphicsItem {
+public:
+    ResultTableGraphicsItem(core::ResultTableInstance instance,
+                            const simulation::SimulationDataset *dataset,
+                            const plotting::CalculationContext *context,
+                            int gridStep,
+                            bool ghost = false);
+
+    int type() const override { return static_cast<int>(ItemKind::ResultTable); }
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter,
+               const QStyleOptionGraphicsItem *option,
+               QWidget *widget) override;
+
+    const QString &tableId() const { return m_instance.id; }
+    const core::ResultTableInstance &instance() const { return m_instance; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+
+    void refreshResults(const simulation::SimulationDataset *dataset,
+                        const plotting::CalculationContext *context);
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    void computeLayout();
+
+    core::ResultTableInstance m_instance;
+    plotting::EvaluatedResultTable m_evaluated;
+    int m_gridStep = 20;
+    bool m_ghost = false;
+    QPointF m_dragStartPos;
+    QRectF m_cardRect;
+    QList<qreal> m_colWidths;
 };
 
 } // namespace qucsse::schematic

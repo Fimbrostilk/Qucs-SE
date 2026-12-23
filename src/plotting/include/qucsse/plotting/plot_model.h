@@ -122,8 +122,11 @@ struct EvaluatedPane {
 struct EvaluatedFigure {
     QList<EvaluatedPane> panes;
 
-    static EvaluatedFigure evaluate(const PlotFigureConfig &config,
-                                    const simulation::SimulationPlot *plot);
+    static EvaluatedFigure evaluate(
+        const PlotFigureConfig &config,
+        const simulation::SimulationPlot *plot,
+        const simulation::SimulationDataset *dataset = nullptr,
+        const QMap<QString, EvaluatedTrace> *extraVars = nullptr);
 };
 
 } // namespace qucsse::plotting

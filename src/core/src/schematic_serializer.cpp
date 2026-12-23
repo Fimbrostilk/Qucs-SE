@@ -9,6 +9,31 @@
 
 namespace qucsse::core {
 
+namespace {
+
+QString complexFormatToString(ComplexFormat fmt) {
+    switch (fmt) {
+    case ComplexFormat::Polar: return QStringLiteral("polar");
+    case ComplexFormat::Rectangular: return QStringLiteral("rect");
+    case ComplexFormat::Both: return QStringLiteral("both");
+    case ComplexFormat::DbAngle: return QStringLiteral("db_angle");
+    case ComplexFormat::Auto:
+    default: return QStringLiteral("auto");
+    }
+}
+
+ComplexFormat complexFormatFromString(const QString &s, ComplexFormat fallback) {
+    const QString low = s.trimmed().toLower();
+    if (low == QStringLiteral("polar")) return ComplexFormat::Polar;
+    if (low == QStringLiteral("rect") || low == QStringLiteral("rectangular")) return ComplexFormat::Rectangular;
+    if (low == QStringLiteral("both")) return ComplexFormat::Both;
+    if (low == QStringLiteral("db_angle") || low == QStringLiteral("db")) return ComplexFormat::DbAngle;
+    if (low == QStringLiteral("auto")) return ComplexFormat::Auto;
+    return fallback;
+}
+
+} // namespace
+
 QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
     QJsonObject root;
     root.insert(QStringLiteral("schemaVersion"), 1);
@@ -132,6 +157,45 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
             epArr.append(eo);
         }
         root.insert(QStringLiteral("embeddedPlots"), epArr);
+    }
+
+    if (!doc.resultTables().isEmpty()) {
+        QJsonArray rtArr;
+        for (const auto &rt : doc.resultTables()) {
+            QJsonObject ro;
+            ro.insert(QStringLiteral("id"), rt.id);
+            ro.insert(QStringLiteral("title"), rt.title);
+            ro.insert(QStringLiteral("x"), rt.position.x());
+            ro.insert(QStringLiteral("y"), rt.position.y());
+            ro.insert(QStringLiteral("width"), rt.size.width());
+            ro.insert(QStringLiteral("height"), rt.size.height());
+            if (!rt.defaultAnalysis.isEmpty()) {
+                ro.insert(QStringLiteral("defaultAnalysis"), rt.defaultAnalysis);
+            }
+            ro.insert(QStringLiteral("complexFormat"), complexFormatToString(rt.complexFormat));
+            ro.insert(QStringLiteral("precision"), rt.precision);
+            ro.insert(QStringLiteral("maxSweepRows"), rt.maxSweepRows);
+
+            QJsonArray rowsArr;
+            for (const auto &row : rt.rows) {
+                QJsonObject rObj;
+                if (!row.label.isEmpty()) {
+                    rObj.insert(QStringLiteral("label"), row.label);
+                }
+                rObj.insert(QStringLiteral("expression"), row.expression);
+                if (!row.unit.isEmpty()) {
+                    rObj.insert(QStringLiteral("unit"), row.unit);
+                }
+                if (row.complexFormat != ComplexFormat::Auto) {
+                    rObj.insert(QStringLiteral("complexFormat"),
+                                complexFormatToString(row.complexFormat));
+                }
+                rowsArr.append(rObj);
+            }
+            ro.insert(QStringLiteral("rows"), rowsArr);
+            rtArr.append(ro);
+        }
+        root.insert(QStringLiteral("resultTables"), rtArr);
     }
 
     if (!doc.workspacePlots().isEmpty()) {
@@ -303,6 +367,35 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
                          eo.value(QStringLiteral("height")).toDouble(260.0));
         ep.figureJson = eo.value(QStringLiteral("figure")).toObject();
         doc.addEmbeddedPlot(std::move(ep));
+    }
+
+    for (const QJsonValue &val : obj.value(QStringLiteral("resultTables")).toArray()) {
+        const QJsonObject ro = val.toObject();
+        ResultTableInstance rt;
+        rt.id = ro.value(QStringLiteral("id")).toString();
+        rt.title = ro.value(QStringLiteral("title")).toString(QStringLiteral("Calculations"));
+        rt.position = QPointF(ro.value(QStringLiteral("x")).toDouble(),
+                              ro.value(QStringLiteral("y")).toDouble());
+        rt.size = QSizeF(ro.value(QStringLiteral("width")).toDouble(340.0),
+                         ro.value(QStringLiteral("height")).toDouble(170.0));
+        rt.defaultAnalysis = ro.value(QStringLiteral("defaultAnalysis")).toString();
+        rt.complexFormat = complexFormatFromString(
+            ro.value(QStringLiteral("complexFormat")).toString(), ComplexFormat::Polar);
+        rt.precision = std::clamp(ro.value(QStringLiteral("precision")).toInt(4), 2, 8);
+        rt.maxSweepRows = std::clamp(ro.value(QStringLiteral("maxSweepRows")).toInt(8), 1, 50);
+        for (const QJsonValue &rv : ro.value(QStringLiteral("rows")).toArray()) {
+            const QJsonObject rObj = rv.toObject();
+            ResultTableRow row;
+            row.label = rObj.value(QStringLiteral("label")).toString();
+            row.expression = rObj.value(QStringLiteral("expression")).toString();
+            row.unit = rObj.value(QStringLiteral("unit")).toString();
+            row.complexFormat = complexFormatFromString(
+                rObj.value(QStringLiteral("complexFormat")).toString(), ComplexFormat::Auto);
+            if (!row.expression.trimmed().isEmpty()) {
+                rt.rows.push_back(std::move(row));
+            }
+        }
+        doc.addResultTable(std::move(rt));
     }
 
     QList<QJsonObject> wsPlots;

@@ -1,6 +1,7 @@
 add_library(qucsse_plotting STATIC
     include/qucsse/plotting/si_formatter.h
     include/qucsse/plotting/expression_engine.h
+    include/qucsse/plotting/calculation_engine.h
     include/qucsse/plotting/fft_engine.h
     include/qucsse/plotting/trace_measurements.h
     include/qucsse/plotting/plot_model.h
@@ -8,9 +9,11 @@ add_library(qucsse_plotting STATIC
     include/qucsse/plotting/plot_renderer.h
     include/qucsse/plotting/plot_exporter.h
     include/qucsse/plotting/plot_canvas_widget.h
+    include/qucsse/plotting/result_table_widget.h
     include/qucsse/plotting/plot_workspace.h
     src/si_formatter.cpp
     src/expression_engine.cpp
+    src/calculation_engine.cpp
     src/fft_engine.cpp
     src/trace_measurements.cpp
     src/plot_model.cpp
@@ -18,6 +21,7 @@ add_library(qucsse_plotting STATIC
     src/plot_renderer.cpp
     src/plot_exporter.cpp
     src/plot_canvas_widget.cpp
+    src/result_table_widget.cpp
     src/plot_workspace.cpp
 )
 
