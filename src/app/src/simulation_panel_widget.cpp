@@ -1,5 +1,7 @@
 #include "simulation_panel_widget.h"
 
+#include "scroll_fade_overlay.h"
+
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QHeaderView>
@@ -28,12 +30,14 @@ SimulationPanelWidget::SimulationPanelWidget(QWidget *parent) : QWidget(parent) 
     m_logView = new QPlainTextEdit(this);
     m_logView->setReadOnly(true);
     m_logView->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    ScrollFadeOverlay::attach(m_logView);
     m_tabs->addTab(m_logView, tr("NGSpice Log"));
 
     m_vectorsTree = new QTreeWidget(this);
     m_vectorsTree->setHeaderLabels(
         {tr("Plot / Vector"), tr("Type"), tr("Points"), tr("Min |val|"), tr("Max |val|")});
     m_vectorsTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    ScrollFadeOverlay::attach(m_vectorsTree);
     m_tabs->addTab(m_vectorsTree, tr("Parsed Vectors (.raw)"));
 
     layout->addWidget(m_tabs, 1);

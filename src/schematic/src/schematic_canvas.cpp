@@ -4,7 +4,9 @@
 #include "schematic_items.h"
 #include "undo_commands.h"
 
+#include <QEnterEvent>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QGesture>
 #include <QGestureEvent>
 #include <QGraphicsLineItem>
@@ -260,12 +262,67 @@ void SchematicCanvas::clearInteractivePreviews() {
     m_wireDrawing = false;
 }
 
+void SchematicCanvas::applyModeCursor() {
+    if (m_panning) {
+        viewport()->setCursor(Qt::ClosedHandCursor);
+        setCursor(Qt::ClosedHandCursor);
+        return;
+    }
+
+    switch (m_mode) {
+    case EditorMode::Select:
+        viewport()->unsetCursor();
+        unsetCursor();
+        break;
+    case EditorMode::MoveText: {
+        const Qt::CursorShape shape = (m_movingCompTextItem || m_movingLabelTagItem)
+                                          ? Qt::ClosedHandCursor
+                                          : Qt::PointingHandCursor;
+        viewport()->setCursor(shape);
+        setCursor(shape);
+        break;
+    }
+    case EditorMode::PlaceComponent:
+    case EditorMode::DrawWire:
+    case EditorMode::PlaceLabel:
+    case EditorMode::PlaceCodeBlock:
+    case EditorMode::PlaceResultTable:
+    case EditorMode::Probe:
+        viewport()->setCursor(Qt::CrossCursor);
+        setCursor(Qt::CrossCursor);
+        break;
+    }
+}
+
+bool SchematicCanvas::shouldShowCrosshair() const {
+    if (!m_hasCrosshairPos || m_panning) {
+        return false;
+    }
+    switch (m_mode) {
+    case EditorMode::DrawWire:
+    case EditorMode::PlaceComponent:
+    case EditorMode::PlaceLabel:
+    case EditorMode::PlaceCodeBlock:
+    case EditorMode::PlaceResultTable:
+        return true;
+    case EditorMode::Select:
+        return m_trackingMove;
+    case EditorMode::MoveText:
+        return (m_movingCompTextItem != nullptr || m_movingLabelTagItem != nullptr);
+    case EditorMode::Probe:
+        return false;
+    }
+    return false;
+}
+
 void SchematicCanvas::setSelectMode() {
     clearInteractivePreviews();
     m_mode = EditorMode::Select;
     m_placeSymbolId.clear();
+    m_trackingMove = false;
     setDragMode(QGraphicsView::RubberBandDrag);
-    unsetCursor();
+    applyModeCursor();
+    viewport()->update();
     emit editorModeChanged(m_mode, tr("Mode: Select"));
 }
 
@@ -279,8 +336,9 @@ void SchematicCanvas::startPlaceComponent(const QString &symbolId) {
     m_placeRotation = 0;
     m_placeMirrorX = false;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
 
     const auto *sym = m_symbolLibrary->find(symbolId);
     emit editorModeChanged(m_mode, tr("Mode: Place %1").arg(sym->name));
@@ -292,8 +350,9 @@ void SchematicCanvas::startDrawWire() {
     m_wireDrawing = false;
     m_wireHorizontalFirst = true;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
     emit editorModeChanged(m_mode, tr("Mode: Wire"));
 }
 
@@ -301,8 +360,9 @@ void SchematicCanvas::startPlaceLabel() {
     clearInteractivePreviews();
     m_mode = EditorMode::PlaceLabel;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
     emit editorModeChanged(m_mode, tr("Mode: Label"));
 }
 
@@ -321,8 +381,9 @@ void SchematicCanvas::startPlaceCodeBlock(const QString &title,
     m_placeCodeBlockTemplate.enabled = true;
     m_placeCodeBlockTemplate.placement = placement;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
     emit editorModeChanged(m_mode, kind == QStringLiteral("equations")
                                        ? tr("Mode: Place Equations Block")
                                        : tr("Mode: Place Code Block"));
@@ -343,8 +404,9 @@ void SchematicCanvas::startPlaceResultTable() {
     m_placeResultTableTemplate.complexFormat = core::ComplexFormat::Both;
     m_placeResultTableTemplate.precision = 4;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
     emit editorModeChanged(m_mode, tr("Mode: Place Results Table"));
 }
 
@@ -352,8 +414,9 @@ void SchematicCanvas::startMoveTextMode() {
     clearInteractivePreviews();
     m_mode = EditorMode::MoveText;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::PointingHandCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
     emit editorModeChanged(m_mode, tr("Mode: Move Label"));
 }
 
@@ -361,8 +424,9 @@ void SchematicCanvas::startProbeMode() {
     clearInteractivePreviews();
     m_mode = EditorMode::Probe;
     setDragMode(QGraphicsView::NoDrag);
-    setCursor(Qt::CrossCursor);
+    applyModeCursor();
     setFocus();
+    viewport()->update();
     emit editorModeChanged(m_mode, tr("Mode: Probe"));
 }
 
@@ -1003,6 +1067,39 @@ void SchematicCanvas::drawBackground(QPainter *painter, const QRectF &rect) {
     painter->restore();
 }
 
+void SchematicCanvas::drawForeground(QPainter *painter, const QRectF &rect) {
+    QGraphicsView::drawForeground(painter, rect);
+    if (!shouldShowCrosshair()) {
+        return;
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, false);
+
+    QColor guideColor = palette().color(QPalette::Highlight);
+    guideColor.setAlphaF(0.55);
+    QPen guidePen(guideColor, 1.0, Qt::DashLine);
+    guidePen.setCosmetic(true);
+    painter->setPen(guidePen);
+
+    const qreal x = m_crosshairScenePos.x();
+    const qreal y = m_crosshairScenePos.y();
+    painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
+    painter->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()));
+
+    // Subtle crisp intersection tick
+    QColor centerColor = palette().color(QPalette::Highlight);
+    centerColor.setAlphaF(0.9);
+    QPen centerPen(centerColor, 1.4, Qt::SolidLine);
+    centerPen.setCosmetic(true);
+    painter->setPen(centerPen);
+    const qreal half = 6.0 / std::max(0.25, m_zoomFactor);
+    painter->drawLine(QPointF(x - half, y), QPointF(x + half, y));
+    painter->drawLine(QPointF(x, y - half), QPointF(x, y + half));
+
+    painter->restore();
+}
+
 void SchematicCanvas::wheelEvent(QWheelEvent *event) {
     const bool shouldZoom = (m_wheelBehavior == WheelBehavior::ZoomDirectly) ||
                             (event->modifiers() & Qt::ControlModifier);
@@ -1074,7 +1171,7 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
     if (event->button() == Qt::MiddleButton) {
         m_panning = true;
         m_lastPanPoint = event->pos();
-        setCursor(Qt::ClosedHandCursor);
+        applyModeCursor();
         event->accept();
         return;
     }
@@ -1223,7 +1320,7 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                             m_movingTextId = compId;
                             m_movingIsNetLabel = false;
                             m_movingTextOldOffset = ti->currentTextOffset();
-                            setCursor(Qt::ClosedHandCursor);
+                            applyModeCursor();
                         }
                     } else if (hit->type() == static_cast<int>(ItemKind::NetLabelTag) ||
                                hit->type() == static_cast<int>(ItemKind::NetLabel)) {
@@ -1236,7 +1333,7 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                             m_movingTextId = lblId;
                             m_movingIsNetLabel = true;
                             m_movingTextOldOffset = ti->currentTextOffset();
-                            setCursor(Qt::ClosedHandCursor);
+                            applyModeCursor();
                         }
                     }
                 }
@@ -1255,7 +1352,7 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                 }
                 m_movingTextId.clear();
                 m_movingIsNetLabel = false;
-                setCursor(Qt::PointingHandCursor);
+                applyModeCursor();
 
                 if (newOffset != oldOffset) {
                     if (isLabel) {
@@ -1304,6 +1401,11 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                 m_trackingMove = true;
             }
         }
+        if (m_trackingMove) {
+            m_hasCrosshairPos = true;
+            m_crosshairScenePos = snapped;
+            viewport()->update();
+        }
     }
 }
 
@@ -1318,6 +1420,11 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
     }
 
     const QPointF scenePos = mapToScene(event->pos());
+    const QPointF snapped = snapToGrid(scenePos);
+    m_hasCrosshairPos = true;
+    m_crosshairScenePos = (m_mode == EditorMode::MoveText) ? snapToStep(scenePos, kTextSnapStep)
+                                                           : snapped;
+
     if (m_mode == EditorMode::PlaceComponent) {
         updateGhostComponent(scenePos);
     } else if (m_mode == EditorMode::PlaceLabel) {
@@ -1338,20 +1445,20 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
         QGraphicsView::mouseMoveEvent(event);
     }
 
-    emit cursorPositionChanged(snapToGrid(scenePos));
+    if (m_mode != EditorMode::Select) {
+        applyModeCursor();
+    }
+    if (shouldShowCrosshair()) {
+        viewport()->update();
+    }
+
+    emit cursorPositionChanged(snapped);
 }
 
 void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::MiddleButton && m_panning) {
         m_panning = false;
-        if (m_mode == EditorMode::Select) {
-            unsetCursor();
-        } else if (m_mode == EditorMode::MoveText) {
-            setCursor((m_movingCompTextItem || m_movingLabelTagItem) ? Qt::ClosedHandCursor
-                                                                     : Qt::PointingHandCursor);
-        } else {
-            setCursor(Qt::CrossCursor);
-        }
+        applyModeCursor();
         event->accept();
         return;
     }
@@ -1364,6 +1471,7 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
             return;
         }
         m_trackingMove = false;
+        viewport()->update();
         QList<MoveItemsCommand::Entry> moved;
 
         for (QGraphicsItem *item : scene()->selectedItems()) {
@@ -1483,10 +1591,36 @@ void SchematicCanvas::keyPressEvent(QKeyEvent *event) {
     QGraphicsView::keyPressEvent(event);
 }
 
+void SchematicCanvas::enterEvent(QEnterEvent *event) {
+    QGraphicsView::enterEvent(event);
+    applyModeCursor();
+}
+
+void SchematicCanvas::leaveEvent(QEvent *event) {
+    m_hasCrosshairPos = false;
+    viewport()->update();
+    QGraphicsView::leaveEvent(event);
+}
+
+void SchematicCanvas::focusInEvent(QFocusEvent *event) {
+    QGraphicsView::focusInEvent(event);
+    applyModeCursor();
+}
+
+void SchematicCanvas::focusOutEvent(QFocusEvent *event) {
+    if (m_panning) {
+        m_panning = false;
+        applyModeCursor();
+    }
+    QGraphicsView::focusOutEvent(event);
+}
+
 void SchematicCanvas::changeEvent(QEvent *event) {
     QGraphicsView::changeEvent(event);
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
         viewport()->update();
+    } else if (event->type() == QEvent::ActivationChange) {
+        applyModeCursor();
     }
 }
 

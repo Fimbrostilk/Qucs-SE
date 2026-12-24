@@ -281,6 +281,123 @@ def to_lcapy_netlist(
     }
 
 
+def _parse_omega_rad_s(omega_str: str, unit: str = "rad/s") -> Optional[float]:
+    """Parse an omega (rad/s) or frequency (Hz) string with SI suffixes or pi expressions."""
+    txt = (omega_str or "").strip()
+    if not txt:
+        return None
+    direct = parse_si_value(txt)
+    if direct is None:
+        # Support simple safe math like '2*pi*5k' or '100*pi'
+        def _repl_si(m: re.Match[str]) -> str:
+            v = parse_si_value(m.group(0))
+            return repr(v) if v is not None else m.group(0)
+
+        expr_txt = re.sub(
+            r"(?<![A-Za-z_])(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:meg|[tgkmunpfµμ])\b",
+            _repl_si,
+            txt,
+            flags=re.IGNORECASE,
+        )
+        if not re.fullmatch(r"[\d\s.+\-*/()eEpiPI]+", expr_txt):
+            return None
+        try:
+            direct = float(eval(expr_txt, {"__builtins__": {}}, {"pi": math.pi, "PI": math.pi}))
+        except Exception:
+            return None
+    if direct is None or not math.isfinite(direct):
+        return None
+    if unit.strip().lower() == "hz":
+        return direct * 2.0 * math.pi
+    return direct
+
+
+def _format_complex_eval(cval: complex, unit_kind: str = "") -> Tuple[str, str]:
+    """Return (plain_text, latex) for a complex numeric evaluation (rect + polar)."""
+    re_v = 0.0 if abs(cval.real) < 1e-15 else cval.real
+    im_v = 0.0 if abs(cval.imag) < 1e-15 else cval.imag
+    mag = abs(cval)
+    deg = math.degrees(math.atan2(im_v, re_v))
+
+    unit_txt_map = {"Z": " Ω", "Y": " S", "V": " V", "I": " A", "H": ""}
+    unit_tex_map = {"Z": r"\,\Omega", "Y": r"\,\mathrm{S}", "V": r"\,\mathrm{V}", "I": r"\,\mathrm{A}", "H": ""}
+    u_txt = unit_txt_map.get(unit_kind, "")
+    u_tex = unit_tex_map.get(unit_kind, "")
+
+    sign = "+" if im_v >= 0 else "-"
+    rect_txt = f"{re_v:.6g} {sign} j{abs(im_v):.6g}{u_txt}"
+    polar_txt = f"{mag:.6g} ∠ {deg:.3f}°{u_txt}"
+    extra_txt = ""
+    extra_tex = ""
+    if unit_kind == "H" and mag > 0.0:
+        db = 20.0 * math.log10(mag)
+        extra_txt = f" ({db:.3f} dB)"
+        extra_tex = rf",\ {db:.3f}\,\mathrm{{dB}}"
+
+    plain = f"{rect_txt}   |   {polar_txt}{extra_txt}"
+    latex = (
+        rf"{re_v:.6g} {sign} \mathrm{{j}}\,{abs(im_v):.6g}{u_tex}"
+        rf" \quad \left({mag:.6g} \angle {deg:.3f}^\circ{u_tex}{extra_tex}\right)"
+    )
+    return plain, latex
+
+
+def _evaluate_expr_at_omega(
+    expr: Any,
+    schematic: Schematic,
+    omega_rad_s: float,
+    label_prefix: str,
+    unit_kind: str,
+    omega_display: str,
+) -> Optional[Dict[str, str]]:
+    """Substitute omega (and component SI values from schematic) into an Lcapy expression."""
+    try:
+        import sympy as sp  # type: ignore
+
+        sym_expr = expr.sympy if hasattr(expr, "sympy") else sp.sympify(expr)
+        comp_vals: Dict[str, float] = {}
+        for comp in schematic.components:
+            if comp.is_ground or comp.is_power_rail:
+                continue
+            v = parse_si_value(comp.value)
+            if v is not None:
+                des = re.sub(r"[^A-Za-z0-9_]", "_", comp.designator.strip())
+                comp_vals[des] = v
+                # Also match without underscore if needed
+                comp_vals[des.replace("_", "")] = v
+
+        subs: Dict[Any, Any] = {}
+        for sym in list(sym_expr.free_symbols):
+            name = sym.name
+            if name == "omega":
+                subs[sym] = sp.Float(omega_rad_s)
+            elif name == "f":
+                subs[sym] = sp.Float(omega_rad_s / (2.0 * math.pi))
+            elif name == "s":
+                subs[sym] = sp.I * sp.Float(omega_rad_s)
+            elif name in comp_vals:
+                subs[sym] = sp.Float(comp_vals[name])
+
+        evaluated = sp.simplify(sym_expr.subs(subs))
+        num = sp.N(evaluated, 12)
+        if not num.free_symbols:
+            cval = complex(num)
+            plain, latex = _format_complex_eval(cval, unit_kind=unit_kind)
+            return {
+                "name": f"{label_prefix} @ {omega_display}",
+                "text": plain,
+                "latex": latex,
+            }
+        # Partially substituted (e.g. still depends on symbolic V1(s))
+        return {
+            "name": f"{label_prefix} @ {omega_display}",
+            "text": str(num),
+            "latex": sp.latex(num),
+        }
+    except Exception:
+        return None
+
+
 def _expr_to_record(name: str, expr: Any) -> Dict[str, str]:
     try:
         latex_str = expr.latex()
@@ -303,6 +420,8 @@ def run_symbolic_analysis(
     symbolic: bool = True,
     domain: str = "s",
     remove_port_sources: bool = True,
+    omega_value: str = "",
+    omega_unit: str = "rad/s",
 ) -> Dict[str, Any]:
     """Run Lcapy symbolic analysis on a Qucs-SE schematic."""
     try:
@@ -370,26 +489,64 @@ def run_symbolic_analysis(
     i_p = _sanitize_lcapy_node(in_pos)
     i_n = _sanitize_lcapy_node(in_neg)
 
+    omega_rad_s: Optional[float] = None
+    omega_display = ""
+    if omega_value.strip():
+        omega_rad_s = _parse_omega_rad_s(omega_value, omega_unit)
+        if omega_rad_s is None:
+            warnings.append(
+                f"Could not parse ω / f value '{omega_value}' ({omega_unit}); skipped numeric evaluation."
+            )
+        else:
+            if omega_unit.strip().lower() == "hz":
+                omega_display = f"f = {omega_value.strip()} Hz (ω = {omega_rad_s:.6g} rad/s)"
+            else:
+                omega_display = f"ω = {omega_value.strip()} rad/s"
+
     expressions: List[Dict[str, str]] = []
     try:
         if analysis_type == "impedance":
             z_expr = cct.impedance(n_p, n_n)
             z_s = z_expr(s).simplify()
             expressions.append(_expr_to_record(f"Z({n_p}, {n_n})(s)", z_s))
+            z_jw = None
             if domain in ("jw", "both", "s"):
                 try:
                     z_jw = z_s(j * omega).simplify()
                     expressions.append(_expr_to_record(f"Z({n_p}, {n_n})(jω)", z_jw))
                 except Exception:
                     pass
+            if omega_rad_s is not None:
+                rec = _evaluate_expr_at_omega(
+                    z_jw if z_jw is not None else z_s,
+                    schematic,
+                    omega_rad_s,
+                    f"Z({n_p}, {n_n})",
+                    "Z",
+                    omega_display,
+                )
+                if rec:
+                    expressions.append(rec)
         elif analysis_type == "transfer":
             h_s = cct.transfer(i_p, i_n, n_p, n_n)(s).simplify()
             expressions.append(_expr_to_record(f"H(s) = V({n_p},{n_n}) / V({i_p},{i_n})", h_s))
+            h_jw = None
             try:
                 h_jw = h_s(j * omega).simplify()
                 expressions.append(_expr_to_record("H(jω)", h_jw))
             except Exception:
                 pass
+            if omega_rad_s is not None:
+                rec = _evaluate_expr_at_omega(
+                    h_jw if h_jw is not None else h_s,
+                    schematic,
+                    omega_rad_s,
+                    "H",
+                    "H",
+                    omega_display,
+                )
+                if rec:
+                    expressions.append(rec)
             try:
                 poles = h_s.poles()
                 if poles:
@@ -422,23 +579,55 @@ def run_symbolic_analysis(
                 v_s = (cct[n_p].V(s) - cct[n_n].V(s)).simplify()
                 label = f"V({n_p}, {n_n})(s)"
             expressions.append(_expr_to_record(label, v_s))
+            v_jw = None
             try:
                 v_jw = v_s(j * omega).simplify()
                 expressions.append(_expr_to_record(label.replace("(s)", "(jω)"), v_jw))
             except Exception:
                 pass
+            if omega_rad_s is not None:
+                rec = _evaluate_expr_at_omega(
+                    v_jw if v_jw is not None else v_s,
+                    schematic,
+                    omega_rad_s,
+                    label.replace("(s)", ""),
+                    "V",
+                    omega_display,
+                )
+                if rec:
+                    expressions.append(rec)
         elif analysis_type == "thevenin":
             th = cct.thevenin(n_p, n_n)
             v_th = th.Voc(s).simplify()
             z_th = th.Z(s).simplify()
             expressions.append(_expr_to_record(f"V_th({n_p}, {n_n})(s)", v_th))
             expressions.append(_expr_to_record(f"Z_th({n_p}, {n_n})(s)", z_th))
+            if omega_rad_s is not None:
+                for expr_item, lbl_p, uk in (
+                    (v_th, f"V_th({n_p}, {n_n})", "V"),
+                    (z_th, f"Z_th({n_p}, {n_n})", "Z"),
+                ):
+                    rec = _evaluate_expr_at_omega(
+                        expr_item, schematic, omega_rad_s, lbl_p, uk, omega_display
+                    )
+                    if rec:
+                        expressions.append(rec)
         elif analysis_type == "norton":
             no = cct.norton(n_p, n_n)
             i_n_expr = no.Isc(s).simplify()
             y_n_expr = no.Y(s).simplify()
             expressions.append(_expr_to_record(f"I_N({n_p}, {n_n})(s)", i_n_expr))
             expressions.append(_expr_to_record(f"Y_N({n_p}, {n_n})(s)", y_n_expr))
+            if omega_rad_s is not None:
+                for expr_item, lbl_p, uk in (
+                    (i_n_expr, f"I_N({n_p}, {n_n})", "I"),
+                    (y_n_expr, f"Y_N({n_p}, {n_n})", "Y"),
+                ):
+                    rec = _evaluate_expr_at_omega(
+                        expr_item, schematic, omega_rad_s, lbl_p, uk, omega_display
+                    )
+                    if rec:
+                        expressions.append(rec)
         elif analysis_type == "nodal_equations":
             na = cct.nodal_analysis()
             eqs = na.nodal_equations()
@@ -464,7 +653,7 @@ def run_symbolic_analysis(
     summary_lines = [f"{rec['name']} = {rec['text']}" for rec in expressions]
     aligned_rows = []
     for rec in expressions:
-        lhs = _escape_latex_text(rec["name"]).replace("jω", r"$j\omega$")
+        lhs = _escape_latex_text(rec["name"]).replace("jω", r"$j\omega$").replace("ω", r"$\omega$")
         if analysis_type == "nodal_equations":
             aligned_rows.append(rf"\text{{{lhs}:}} \quad & {rec['latex']}")
         else:

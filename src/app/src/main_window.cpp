@@ -7,6 +7,7 @@
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "result_table_properties_dialog.h"
+#include "scroll_fade_overlay.h"
 #include "simulation_panel_widget.h"
 #include "subckt_wizard_dialog.h"
 #include "symbol_editor_dialog.h"
@@ -38,6 +39,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTimer>
@@ -376,6 +378,9 @@ void MainWindow::setupDocks() {
     m_plotDock = new ToolDockWidget(tr("Plot Workspace"), this);
     m_plotDock->setObjectName(QStringLiteral("PlotWorkspaceDock"));
     m_plotWorkspace = new plotting::PlotWorkspace(m_plotDock);
+    for (QScrollArea *sa : m_plotWorkspace->findChildren<QScrollArea *>()) {
+        ScrollFadeOverlay::attach(sa);
+    }
     m_plotDock->setPanelWidget(m_plotWorkspace);
     addDockWidget(Qt::BottomDockWidgetArea, m_plotDock);
     tabifyDockWidget(m_simDock, m_plotDock);

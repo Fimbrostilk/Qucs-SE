@@ -154,10 +154,14 @@ class TestQucsSePythonPackage(unittest.TestCase):
             node_neg="0",
             symbolic=True,
             remove_port_sources=True,
+            omega_value="1k",
+            omega_unit="Hz",
         )
         self.assertTrue(imp["ok"], imp.get("error"))
         self.assertIn("R1", imp["summary_text"])
         self.assertIn("C1", imp["summary_text"])
+        self.assertIn("Ω", imp["summary_text"])
+        self.assertIn("∠", imp["summary_text"])
 
 
 if __name__ == "__main__":

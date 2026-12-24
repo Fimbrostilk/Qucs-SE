@@ -1,5 +1,7 @@
 #include "component_properties_dialog.h"
 
+#include "scroll_fade_overlay.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -41,6 +43,7 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     scrollArea->setFrameShape(QFrame::NoFrame);
     scrollArea->setVerticalScrollBarPolicy(sbPolicy);
     scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ScrollFadeOverlay::attach(scrollArea);
 
     auto *contentWidget = new QWidget(scrollArea);
     auto *rootLayout = new QVBoxLayout(contentWidget);

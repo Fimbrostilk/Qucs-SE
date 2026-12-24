@@ -1,5 +1,7 @@
 #include "lcapy_panel_widget.h"
 
+#include "scroll_fade_overlay.h"
+
 #include "qucsse/core/netlist_generator.h"
 #include "qucsse/core/schematic_serializer.h"
 
@@ -8,12 +10,14 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -38,33 +42,36 @@ public:
         setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
     }
 
+    void setFitToWidth(bool fit) {
+        m_fitToWidth = fit;
+        recomputeLayoutSize();
+    }
+
+    void setTargetViewportWidth(int viewportWidth) {
+        if (viewportWidth <= 0 || viewportWidth == m_targetViewportWidth) {
+            return;
+        }
+        m_targetViewportWidth = viewportWidth;
+        recomputeLayoutSize();
+    }
+
     void setSvgData(const QByteArray &svgBytes, double scale = 1.35) {
         m_errorMessage.clear();
-        m_scale = scale;
+        m_baseScale = scale;
 #ifdef QUCSSE_HAVE_QT_SVG
         m_valid = !svgBytes.isEmpty() && m_renderer.load(svgBytes);
-        if (m_valid) {
-            const QSizeF defSize = m_renderer.defaultSize();
-            const int w = std::max(120, static_cast<int>(defSize.width() * m_scale) + 24);
-            const int h = std::max(60, static_cast<int>(defSize.height() * m_scale) + 24);
-            setFixedSize(w, h);
-        } else {
-            setFixedSize(260, 72);
-        }
 #else
         Q_UNUSED(svgBytes);
         m_valid = false;
         m_errorMessage = tr("Qt6::Svg was not enabled at build time.");
-        setFixedSize(260, 72);
 #endif
-        update();
+        recomputeLayoutSize();
     }
 
     void setPlaceholder(const QString &message) {
         m_valid = false;
         m_errorMessage = message;
-        setFixedSize(320, 72);
-        update();
+        recomputeLayoutSize();
     }
 
     bool hasSvg() const { return m_valid; }
@@ -78,7 +85,7 @@ protected:
 #ifdef QUCSSE_HAVE_QT_SVG
         if (m_valid && m_renderer.isValid()) {
             const QSizeF defSize = m_renderer.defaultSize();
-            const QSizeF targetSize = defSize * m_scale;
+            const QSizeF targetSize = defSize * m_effectiveScale;
             const QPointF topLeft((width() - targetSize.width()) * 0.5,
                                   (height() - targetSize.height()) * 0.5);
             m_renderer.render(&p, QRectF(topLeft, targetSize));
@@ -91,11 +98,42 @@ protected:
     }
 
 private:
+    void recomputeLayoutSize() {
+        const int pad = 20;
+#ifdef QUCSSE_HAVE_QT_SVG
+        if (m_valid && m_renderer.isValid()) {
+            const QSizeF defSize = m_renderer.defaultSize();
+            if (m_fitToWidth && m_targetViewportWidth > 40 && defSize.width() > 1.0) {
+                const double availW = static_cast<double>(std::max(80, m_targetViewportWidth - pad));
+                m_effectiveScale = std::clamp(availW / defSize.width(), 0.20, 3.5);
+                const int w = std::max(m_targetViewportWidth,
+                                       static_cast<int>(std::ceil(defSize.width() * m_effectiveScale)) + pad);
+                const int h = std::max(72, static_cast<int>(std::ceil(defSize.height() * m_effectiveScale)) + pad);
+                setFixedSize(w, h);
+            } else {
+                m_effectiveScale = m_baseScale;
+                const int w = std::max(120, static_cast<int>(std::ceil(defSize.width() * m_effectiveScale)) + pad);
+                const int h = std::max(60, static_cast<int>(std::ceil(defSize.height() * m_effectiveScale)) + pad);
+                setFixedSize(w, h);
+            }
+            update();
+            return;
+        }
+#endif
+        m_effectiveScale = m_baseScale;
+        const int w = (m_fitToWidth && m_targetViewportWidth > 80) ? m_targetViewportWidth : 320;
+        setFixedSize(w, 72);
+        update();
+    }
+
 #ifdef QUCSSE_HAVE_QT_SVG
     QSvgRenderer m_renderer;
 #endif
     bool m_valid = false;
-    double m_scale = 1.35;
+    bool m_fitToWidth = false;
+    int m_targetViewportWidth = 0;
+    double m_baseScale = 1.35;
+    double m_effectiveScale = 1.35;
     QString m_errorMessage;
 };
 
@@ -210,6 +248,20 @@ LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *
         tr("Automatically ignore an independent voltage/current source directly across the "
            "selected port so Z_in sees the passive network instead of 0 Ω."));
 
+    m_omegaUnitCombo = new QComboBox(symTab);
+    m_omegaUnitCombo->addItem(tr("ω (rad/s)"), QStringLiteral("rad/s"));
+    m_omegaUnitCombo->addItem(tr("f (Hz)"), QStringLiteral("Hz"));
+    m_omegaUnitCombo->setToolTip(tr("Choose angular frequency ω (rad/s) or frequency f (Hz)"));
+
+    m_omegaEdit = new QLineEdit(symTab);
+    m_omegaEdit->setPlaceholderText(tr("optional, e.g. 5k"));
+    m_omegaEdit->setMaximumWidth(130);
+    m_omegaEdit->setClearButtonEnabled(true);
+    m_omegaEdit->setToolTip(
+        tr("Evaluate the symbolic result numerically at this ω or f using component values "
+           "(supports SI suffixes like 5k, 1Meg, or expressions like 2*pi*5k)."));
+    connect(m_omegaEdit, &QLineEdit::returnPressed, this, &LcapyPanelWidget::runSymbolicAnalysis);
+
     queryRow2->addWidget(m_inPosLabel);
     queryRow2->addWidget(m_inPosCombo);
     queryRow2->addWidget(m_inNegLabel);
@@ -219,6 +271,10 @@ LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *
     queryRow2->addWidget(m_nodeNegLabel);
     queryRow2->addWidget(m_nodeNegCombo);
     queryRow2->addWidget(m_removePortSourcesCheck);
+    queryRow2->addSpacing(8);
+    queryRow2->addWidget(new QLabel(tr("Eval:"), symTab));
+    queryRow2->addWidget(m_omegaUnitCombo);
+    queryRow2->addWidget(m_omegaEdit);
     queryRow2->addStretch(1);
     symLayout->addLayout(queryRow2);
 
@@ -229,12 +285,14 @@ LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *
     m_mathSvgView = new SvgPreviewCanvas(m_mathSvgScroll);
     m_mathSvgView->setPlaceholder(tr("Click Compute to run Lcapy symbolic analysis."));
     m_mathSvgScroll->setWidget(m_mathSvgView);
+    ScrollFadeOverlay::attach(m_mathSvgScroll);
 
     m_symbolicOutputEdit = new QPlainTextEdit(symSplitter);
     m_symbolicOutputEdit->setReadOnly(true);
     m_symbolicOutputEdit->setFont(monoFont);
     m_symbolicOutputEdit->setPlaceholderText(
         tr("Symbolic equations and LaTeX output will appear here..."));
+    ScrollFadeOverlay::attach(m_symbolicOutputEdit);
 
     symSplitter->addWidget(m_mathSvgScroll);
     symSplitter->addWidget(m_symbolicOutputEdit);
@@ -299,6 +357,7 @@ LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *
     m_lcapyEdit = new QPlainTextEdit(lcTab);
     m_lcapyEdit->setFont(monoFont);
     m_lcapyEdit->setReadOnly(true);
+    ScrollFadeOverlay::attach(m_lcapyEdit);
     lcLayout->addWidget(m_lcapyEdit, 1);
 
     m_tabs->addTab(lcTab, tr("Lcapy Netlist"));
@@ -344,13 +403,17 @@ LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *
     m_circuitikzEdit = new QPlainTextEdit(texSplitter);
     m_circuitikzEdit->setFont(monoFont);
     m_circuitikzEdit->setPlaceholderText(tr("CircuiTikZ LaTeX code will appear here..."));
+    ScrollFadeOverlay::attach(m_circuitikzEdit);
 
     m_circuitikzSvgScroll = new QScrollArea(texSplitter);
     m_circuitikzSvgScroll->setWidgetResizable(false);
     m_circuitikzSvgScroll->setAlignment(Qt::AlignCenter);
     m_circuitikzSvgView = new SvgPreviewCanvas(m_circuitikzSvgScroll);
+    m_circuitikzSvgView->setFitToWidth(true);
     m_circuitikzSvgView->setPlaceholder(tr("Click 'Render SVG Preview' to compile CircuiTikZ."));
     m_circuitikzSvgScroll->setWidget(m_circuitikzSvgView);
+    m_circuitikzSvgScroll->viewport()->installEventFilter(this);
+    ScrollFadeOverlay::attach(m_circuitikzSvgScroll);
 
     texSplitter->addWidget(m_circuitikzEdit);
     texSplitter->addWidget(m_circuitikzSvgScroll);
@@ -460,6 +523,16 @@ void LcapyPanelWidget::showCircuiTikzTab() {
     requestCircuiTikzExport();
 }
 
+bool LcapyPanelWidget::eventFilter(QObject *watched, QEvent *event) {
+    if (m_circuitikzSvgScroll && watched == m_circuitikzSvgScroll->viewport() &&
+        (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+        if (m_circuitikzSvgView) {
+            m_circuitikzSvgView->setTargetViewportWidth(m_circuitikzSvgScroll->viewport()->width());
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
 void LcapyPanelWidget::onEnvironmentReady(const integrations::PythonEnvironmentInfo &info) {
     m_envStatusLabel->setText(info.summaryString());
     m_hasLatexSvgSupport = info.hasLatex && info.hasDvisvgm;
@@ -537,6 +610,8 @@ void LcapyPanelWidget::runSymbolicAnalysis() {
     params.insert(QStringLiteral("in_pos"), m_inPosCombo->currentText().trimmed());
     params.insert(QStringLiteral("in_neg"), m_inNegCombo->currentText().trimmed());
     params.insert(QStringLiteral("remove_port_sources"), m_removePortSourcesCheck->isChecked());
+    params.insert(QStringLiteral("omega_value"), m_omegaEdit->text().trimmed());
+    params.insert(QStringLiteral("omega_unit"), m_omegaUnitCombo->currentData().toString());
     params.insert(QStringLiteral("render_svg"),
                   m_renderMathSvgCheck->isEnabled() && m_renderMathSvgCheck->isChecked());
     params.insert(QStringLiteral("fg_hex"), currentThemeForegroundHex());
@@ -668,6 +743,7 @@ void LcapyPanelWidget::onBridgeResponse(quint64 requestId,
         }
         if (result.value(QStringLiteral("ok")).toBool(false)) {
             const QString svg = result.value(QStringLiteral("svg")).toString();
+            m_circuitikzSvgView->setTargetViewportWidth(m_circuitikzSvgScroll->viewport()->width());
             m_circuitikzSvgView->setSvgData(svg.toUtf8(), 1.15);
             m_circuitikzStatusLabel->setText(tr("CircuiTikZ SVG preview rendered."));
         } else {

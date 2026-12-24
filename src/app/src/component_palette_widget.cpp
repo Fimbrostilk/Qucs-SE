@@ -1,5 +1,7 @@
 #include "component_palette_widget.h"
 
+#include "scroll_fade_overlay.h"
+
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QEvent>
@@ -82,6 +84,7 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
     m_tree->setIconSize(QSize(32, 32));
     m_tree->setRootIsDecorated(true);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    ScrollFadeOverlay::attach(m_tree);
 
     connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item, int) {
         if (!item) {

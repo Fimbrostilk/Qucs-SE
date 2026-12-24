@@ -134,15 +134,22 @@ signals:
 protected:
     bool viewportEvent(QEvent *event) override;
     void drawBackground(QPainter *painter, const QRectF &rect) override;
+    void drawForeground(QPainter *painter, const QRectF &rect) override;
     void wheelEvent(QWheelEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
+    void focusOutEvent(QFocusEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void changeEvent(QEvent *event) override;
 
 private:
+    void applyModeCursor();
+    bool shouldShowCrosshair() const;
     void applyZoomFactor(double factor);
     QPointF snapToGrid(const QPointF &pt) const;
     QPointF snapToStep(const QPointF &pt, int step) const;
@@ -206,8 +213,10 @@ private:
     ComponentTextGraphicsItem *m_movingCompTextItem = nullptr;
     NetLabelTagGraphicsItem *m_movingLabelTagItem = nullptr;
 
-    // Drag tracking for Undo
+    // Drag tracking for Undo & full-canvas crosshair guide
     bool m_trackingMove = false;
+    bool m_hasCrosshairPos = false;
+    QPointF m_crosshairScenePos;
 };
 
 } // namespace qucsse::schematic

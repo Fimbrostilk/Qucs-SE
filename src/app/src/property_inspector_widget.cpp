@@ -1,6 +1,7 @@
 #include "property_inspector_widget.h"
 
 #include "code_block_properties_dialog.h"
+#include "scroll_fade_overlay.h"
 #include "qucsse/integrations/text_editor_host.h"
 
 #include <QCheckBox>
@@ -36,6 +37,7 @@ PropertyInspectorWidget::PropertyInspectorWidget(QWidget *parent) : QWidget(pare
     m_scrollArea = new QScrollArea(this);
     m_scrollArea->setWidgetResizable(true);
     m_scrollArea->setFrameShape(QFrame::NoFrame);
+    ScrollFadeOverlay::attach(m_scrollArea);
 
     m_stack = new QStackedWidget(m_scrollArea);
     m_scrollArea->setWidget(m_stack);

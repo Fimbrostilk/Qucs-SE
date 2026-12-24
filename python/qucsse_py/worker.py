@@ -102,6 +102,8 @@ def _handle_symbolic_analysis(params: Dict[str, Any]) -> Dict[str, Any]:
         symbolic=bool(params.get("symbolic", True)),
         domain=str(params.get("domain", "s")),
         remove_port_sources=bool(params.get("remove_port_sources", True)),
+        omega_value=str(params.get("omega_value", "")),
+        omega_unit=str(params.get("omega_unit", "rad/s")),
     )
     if res.get("ok") and params.get("render_svg") and res.get("latex"):
         svg_res = render_tex_to_svg(

@@ -1,5 +1,7 @@
 #include "symbol_editor_dialog.h"
 
+#include "scroll_fade_overlay.h"
+
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QCheckBox>
@@ -794,6 +796,7 @@ SymbolEditorDialog::SymbolEditorDialog(const core::SymbolLibrary *library,
         showScrollBars ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
     scroll->setVerticalScrollBarPolicy(sbPolicy);
     scroll->setHorizontalScrollBarPolicy(sbPolicy);
+    ScrollFadeOverlay::attach(scroll);
 
     auto *rightContainer = new QWidget(scroll);
     auto *rightLayout = new QVBoxLayout(rightContainer);

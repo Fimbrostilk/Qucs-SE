@@ -11,6 +11,7 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QScrollArea;
@@ -33,6 +34,9 @@ public:
 
     void refreshExports();
     void showCircuiTikzTab();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
     void openTextInEditorRequested(const QString &text, const QString &highlightingMode);
@@ -86,6 +90,8 @@ private:
     QLabel *m_inNegLabel = nullptr;
     QComboBox *m_inNegCombo = nullptr;
     QCheckBox *m_removePortSourcesCheck = nullptr;
+    QComboBox *m_omegaUnitCombo = nullptr;
+    QLineEdit *m_omegaEdit = nullptr;
     QCheckBox *m_renderMathSvgCheck = nullptr;
     QPushButton *m_computeBtn = nullptr;
     QScrollArea *m_mathSvgScroll = nullptr;

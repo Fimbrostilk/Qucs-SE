@@ -1,5 +1,7 @@
 #include "preferences_dialog.h"
 
+#include "scroll_fade_overlay.h"
+
 #include "qucsse/core/symbol_library.h"
 #include "qucsse/integrations/python_bridge.h"
 #include "qucsse/integrations/text_editor_host.h"
@@ -29,7 +31,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
                                      QWidget *parent)
     : QDialog(parent), m_projectDir(projectDir) {
     setWindowTitle(tr("Preferences — Qucs-SE"));
-    resize(600, 680);
+    resize(780, 680);
 
     auto *outerLayout = new QVBoxLayout(this);
     outerLayout->setSpacing(10);
@@ -41,6 +43,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
         current.showScrollBars ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
     scroll->setVerticalScrollBarPolicy(sbPolicy);
     scroll->setHorizontalScrollBarPolicy(sbPolicy);
+    ScrollFadeOverlay::attach(scroll);
 
     auto *content = new QWidget(scroll);
     auto *rootLayout = new QVBoxLayout(content);
@@ -88,6 +91,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     m_symbolPathsList = new QListWidget(symGroup);
     m_symbolPathsList->setMaximumHeight(95);
     m_symbolPathsList->addItems(current.userSymbolPaths);
+    ScrollFadeOverlay::attach(m_symbolPathsList, 14);
     symLayout->addWidget(m_symbolPathsList);
 
     auto *symBtnRow = new QHBoxLayout();
