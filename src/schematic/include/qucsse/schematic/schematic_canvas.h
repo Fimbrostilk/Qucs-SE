@@ -59,6 +59,9 @@ public:
     void setDocument(core::SchematicDocument doc);
 
     QUndoStack *undoStack() const { return m_undoStack; }
+    bool isModified() const;
+    void markClean();
+    const simulation::SimulationDataset &simulationDataset() const { return m_simulationDataset; }
 
     EditorMode editorMode() const { return m_mode; }
     double zoomFactor() const { return m_zoomFactor; }
@@ -124,6 +127,7 @@ signals:
     void cursorPositionChanged(const QPointF &scenePos);
     void zoomChanged(double factor);
     void documentChanged();
+    void modifiedChanged(bool modified);
     void selectionChanged();
     void editorModeChanged(qucsse::schematic::EditorMode mode, const QString &hint);
     void componentDoubleClicked(const QString &componentId);

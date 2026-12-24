@@ -2,8 +2,10 @@
 
 #include "qucsse/core/symbol_library.h"
 #include "qucsse/schematic/code_syntax_highlighter.h"
+#include "qucsse/schematic/schematic_canvas.h"
 #include "qucsse/simulation/ngspice_runner.h"
 
+#include <QList>
 #include <QMainWindow>
 
 #include <memory>
@@ -12,6 +14,8 @@ class QAction;
 class QCheckBox;
 class QCloseEvent;
 class QLabel;
+class QTabWidget;
+class QUndoGroup;
 
 namespace qucsse::integrations {
 class IFileBrowserHost;
@@ -51,6 +55,9 @@ private slots:
     void openSchematicPath(const QString &filePath);
     void saveSchematicFile();
     void saveSchematicFileAs();
+    void closeCurrentSchematicTab();
+    void closeSchematicTab(int index);
+    void onActiveTabChanged(int index);
     void loadStarterRcFilter();
 
     void openProjectFolder();
@@ -84,13 +91,21 @@ private:
     void applyStartupDocks();
     void applyStatusBarVisibility();
     void updateWindowTitle();
+    void updateTabTitle(schematic::SchematicCanvas *canvas);
     void syncLcapyContext();
     QStringList activeSymbolSearchPaths() const;
+
+    schematic::SchematicCanvas *createSchematicTab(core::SchematicDocument doc,
+                                                   bool makeCurrent = true);
+    QList<schematic::SchematicCanvas *> allCanvases() const;
+    bool saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool forceSaveAs);
 
     core::SymbolLibrary m_symbolLibrary;
     simulation::NgspiceRunner *m_ngspiceRunner = nullptr;
     integrations::PythonBridge *m_pythonBridge = nullptr;
 
+    QTabWidget *m_canvasTabs = nullptr;
+    QUndoGroup *m_undoGroup = nullptr;
     schematic::SchematicCanvas *m_canvas = nullptr;
     plotting::PlotWorkspace *m_plotWorkspace = nullptr;
     integrations::IFileBrowserHost *m_fileBrowser = nullptr;
@@ -132,6 +147,10 @@ private:
     bool m_statusShowZoom = true;
     bool m_statusShowCoords = true;
     bool m_statusShowNgspiceVersion = true;
+
+    schematic::WheelBehavior m_wheelBehavior = schematic::WheelBehavior::PanWithCtrlZoom;
+    bool m_showScrollBars = true;
+    int m_gridStep = 20;
 
     QStringList m_userSymbolPaths;
     QString m_pythonExecutable;

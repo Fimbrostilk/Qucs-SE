@@ -7,6 +7,7 @@
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "result_table_properties_dialog.h"
+#include "save_modified_dialog.h"
 #include "scroll_fade_overlay.h"
 #include "simulation_panel_widget.h"
 #include "subckt_wizard_dialog.h"
@@ -42,8 +43,10 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>
+#include <QUndoGroup>
 #include <QVBoxLayout>
 
 namespace qucsse::app {
@@ -99,7 +102,8 @@ private:
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent),
       m_ngspiceRunner(new simulation::NgspiceRunner(this)),
-      m_pythonBridge(new integrations::PythonBridge(this)) {
+      m_pythonBridge(new integrations::PythonBridge(this)),
+      m_undoGroup(new QUndoGroup(this)) {
     resize(1440, 880);
     setDockNestingEnabled(true);
 
@@ -108,110 +112,66 @@ MainWindow::MainWindow(QWidget *parent)
     m_syntaxService = integrations::createSyntaxHighlightService(this);
     m_canvasSyntaxProvider = std::make_unique<IntegrationsSyntaxAdapter>(m_syntaxService);
 
-    m_canvas = new schematic::SchematicCanvas(this);
-    m_canvas->setSymbolLibrary(&m_symbolLibrary);
-    m_canvas->setCodeSyntaxProvider(m_canvasSyntaxProvider.get());
-    setCentralWidget(m_canvas);
+    m_canvasTabs = new QTabWidget(this);
+    m_canvasTabs->setDocumentMode(true);
+    m_canvasTabs->setTabsClosable(true);
+    m_canvasTabs->setMovable(true);
+    m_canvasTabs->setTabBarAutoHide(true);
+    setCentralWidget(m_canvasTabs);
 
-    connect(m_syntaxService, &integrations::ISyntaxHighlightService::themeChanged, this,
-            [this]() { m_canvas->refreshCodeBlockThemes(); });
+    connect(m_canvasTabs, &QTabWidget::currentChanged, this, &MainWindow::onActiveTabChanged);
+    connect(m_canvasTabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeSchematicTab);
+
+    connect(m_syntaxService, &integrations::ISyntaxHighlightService::themeChanged, this, [this]() {
+        for (auto *c : allCanvases()) {
+            c->refreshCodeBlockThemes();
+        }
+    });
 
     setupDocks();
     setupMenusAndToolbars();
     setupStatusBar();
 
-    // Canvas signals
-    connect(m_canvas, &schematic::SchematicCanvas::cursorPositionChanged, this,
-            [this](const QPointF &pos) {
-                m_coordsLabel->setText(
-                    tr("X: %1  Y: %2").arg(pos.x(), 0, 'f', 0).arg(pos.y(), 0, 'f', 0));
-            });
-
-    connect(m_canvas, &schematic::SchematicCanvas::zoomChanged, this, [this](double factor) {
-        m_zoomLabel->setText(tr("%1%").arg(qRound(factor * 100.0)));
-    });
-
-    connect(m_canvas, &schematic::SchematicCanvas::editorModeChanged, this,
-            [this](schematic::EditorMode, const QString &hint) { m_modeLabel->setText(hint); });
-
-    connect(m_canvas, &schematic::SchematicCanvas::documentChanged, this, [this]() {
-        m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
-        refreshInspector();
-        syncNetlistToEditor(false);
-        syncLcapyContext();
-        updateWindowTitle();
-    });
-
-    connect(m_canvas, &schematic::SchematicCanvas::selectionChanged, this,
-            &MainWindow::refreshInspector);
-    connect(m_canvas, &schematic::SchematicCanvas::componentDoubleClicked, this,
-            &MainWindow::openComponentPropertiesDialog);
-    connect(m_canvas, &schematic::SchematicCanvas::codeBlockDoubleClicked, this,
-            &MainWindow::openCodeBlockPropertiesDialog);
-    connect(m_canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
-            &MainWindow::openResultTablePropertiesDialog);
-    connect(m_canvas, &schematic::SchematicCanvas::symbolicCardDoubleClicked, this,
-            [this](const QString &cardId) {
-                if (const auto *sc = m_canvas->document().findSymbolicCard(cardId)) {
-                    syncLcapyContext();
-                    m_lcapyDock->showPanel();
-                    m_lcapyPanel->loadSymbolicCardForEdit(*sc);
-                }
-            });
-    connect(m_canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
-            &MainWindow::openLabelRenameDialog);
-    connect(m_canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
-            [this](const QString &plotId) {
-                if (const auto *ep = m_canvas->document().findEmbeddedPlot(plotId)) {
-                    m_plotWorkspace->openOrFocusFigure(ep->figureJson);
-                    m_plotDock->showPanel();
-                }
-            });
-    connect(m_canvas, &schematic::SchematicCanvas::netProbed, this, [this](const QString &netName) {
-        if (m_plotWorkspace->probeNet(netName)) {
-            m_plotDock->showPanel();
-            statusBar()->showMessage(tr("Probed v(%1)").arg(netName), 2500);
-        } else {
-            statusBar()->showMessage(
-                tr("Run NGSpice (F5) first to probe v(%1)").arg(netName), 3500);
-        }
-    });
-    connect(m_canvas, &schematic::SchematicCanvas::componentCurrentProbed, this,
-            [this](const QString &designator) {
-                if (m_plotWorkspace->probeCurrent(designator)) {
-                    m_plotDock->showPanel();
-                    statusBar()->showMessage(tr("Probed i(%1)").arg(designator), 2500);
-                } else {
-                    statusBar()->showMessage(
-                        tr("No current vector i(%1) in active simulation").arg(designator), 3000);
-                }
-            });
+    // Workspace signals (always target active schematic tab)
     connect(m_plotWorkspace, &plotting::PlotWorkspace::embedFigureRequested, this,
             [this](const QJsonObject &figureJson) {
-                m_canvas->addEmbeddedPlot(figureJson);
-                statusBar()->showMessage(tr("Embedded plot placed on schematic."), 3000);
+                if (m_canvas) {
+                    m_canvas->addEmbeddedPlot(figureJson);
+                    statusBar()->showMessage(tr("Embedded plot placed on schematic."), 3000);
+                }
             });
     connect(m_plotWorkspace, &plotting::PlotWorkspace::embedResultTableRequested, this,
             [this](const core::ResultTableInstance &table) {
-                m_canvas->addResultTableAtSuggestedPos(table);
-                statusBar()->showMessage(tr("Embedded results table placed on schematic."), 3000);
+                if (m_canvas) {
+                    m_canvas->addResultTableAtSuggestedPos(table);
+                    statusBar()->showMessage(tr("Embedded results table placed on schematic."),
+                                             3000);
+                }
             });
 
-    // Palette signals
-    connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, m_canvas,
-            &schematic::SchematicCanvas::startPlaceComponent);
-    connect(m_paletteWidget, &ComponentPaletteWidget::selectModeRequested, m_canvas,
-            &schematic::SchematicCanvas::setSelectMode);
-    connect(m_paletteWidget, &ComponentPaletteWidget::wireModeRequested, m_canvas,
-            &schematic::SchematicCanvas::startDrawWire);
-    connect(m_paletteWidget, &ComponentPaletteWidget::labelModeRequested, m_canvas,
-            &schematic::SchematicCanvas::startPlaceLabel);
-    connect(m_paletteWidget, &ComponentPaletteWidget::codeBlockModeRequested, m_canvas,
-            [this]() { m_canvas->startPlaceCodeBlock(); });
-    connect(m_paletteWidget, &ComponentPaletteWidget::equationsBlockModeRequested, m_canvas,
-            &schematic::SchematicCanvas::startPlaceEquationsBlock);
-    connect(m_paletteWidget, &ComponentPaletteWidget::resultTableModeRequested, m_canvas,
-            &schematic::SchematicCanvas::startPlaceResultTable);
+    // Palette signals (always target active schematic tab)
+    connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, this,
+            [this](const QString &symId) {
+                if (m_canvas) m_canvas->startPlaceComponent(symId);
+            });
+    connect(m_paletteWidget, &ComponentPaletteWidget::selectModeRequested, this, [this]() {
+        if (m_canvas) m_canvas->setSelectMode();
+    });
+    connect(m_paletteWidget, &ComponentPaletteWidget::wireModeRequested, this, [this]() {
+        if (m_canvas) m_canvas->startDrawWire();
+    });
+    connect(m_paletteWidget, &ComponentPaletteWidget::labelModeRequested, this, [this]() {
+        if (m_canvas) m_canvas->startPlaceLabel();
+    });
+    connect(m_paletteWidget, &ComponentPaletteWidget::codeBlockModeRequested, this, [this]() {
+        if (m_canvas) m_canvas->startPlaceCodeBlock();
+    });
+    connect(m_paletteWidget, &ComponentPaletteWidget::equationsBlockModeRequested, this, [this]() {
+        if (m_canvas) m_canvas->startPlaceEquationsBlock();
+    });
+    connect(m_paletteWidget, &ComponentPaletteWidget::resultTableModeRequested, this, [this]() {
+        if (m_canvas) m_canvas->startPlaceResultTable();
+    });
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolEditorRequested, this,
             &MainWindow::openSymbolEditor);
     connect(m_paletteWidget, &ComponentPaletteWidget::subcktWizardRequested, this,
@@ -219,20 +179,31 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_paletteWidget, &ComponentPaletteWidget::reloadLibrariesRequested, this,
             &MainWindow::reloadSymbolLibraries);
 
-    // Unified Properties dock signals (live updates with merged undo)
-    connect(m_inspectorWidget, &PropertyInspectorWidget::componentInstanceEdited, m_canvas,
-            &schematic::SchematicCanvas::updateComponentInstance);
-    connect(m_inspectorWidget, &PropertyInspectorWidget::codeBlockEdited, m_canvas,
-            &schematic::SchematicCanvas::updateCodeBlockInstance);
-    connect(m_inspectorWidget, &PropertyInspectorWidget::resultTableEdited, m_canvas,
-            &schematic::SchematicCanvas::updateResultTableInstance);
-    connect(m_inspectorWidget, &PropertyInspectorWidget::labelEdited, m_canvas,
-            &schematic::SchematicCanvas::updateLabelName);
-    connect(m_inspectorWidget, &PropertyInspectorWidget::documentTitleEdited, m_canvas,
-            &schematic::SchematicCanvas::updateDocumentTitle);
+    // Unified Properties dock signals (live updates with merged undo on active tab)
+    connect(m_inspectorWidget, &PropertyInspectorWidget::componentInstanceEdited, this,
+            [this](const core::ComponentInstance &updated, bool mergeable) {
+                if (m_canvas) m_canvas->updateComponentInstance(updated, mergeable);
+            });
+    connect(m_inspectorWidget, &PropertyInspectorWidget::codeBlockEdited, this,
+            [this](const core::CodeBlockInstance &updated, bool mergeable) {
+                if (m_canvas) m_canvas->updateCodeBlockInstance(updated, mergeable);
+            });
+    connect(m_inspectorWidget, &PropertyInspectorWidget::resultTableEdited, this,
+            [this](const core::ResultTableInstance &updated, bool mergeable) {
+                if (m_canvas) m_canvas->updateResultTableInstance(updated, mergeable);
+            });
+    connect(m_inspectorWidget, &PropertyInspectorWidget::labelEdited, this,
+            [this](const QString &labelId, const QString &name, bool mergeable) {
+                if (m_canvas) m_canvas->updateLabelName(labelId, name, mergeable);
+            });
+    connect(m_inspectorWidget, &PropertyInspectorWidget::documentTitleEdited, this,
+            [this](const QString &title, bool mergeable) {
+                if (m_canvas) m_canvas->updateDocumentTitle(title, mergeable);
+            });
     connect(m_inspectorWidget, &PropertyInspectorWidget::addCodeBlockRequested, this,
             [this](const QString &title, const QString &initialCode,
                    core::CodeBlockPlacement placement) {
+                if (!m_canvas) return;
                 core::CodeBlockInstance block;
                 block.id = core::SchematicDocument::generateId(QStringLiteral("code"));
                 block.title = title;
@@ -241,8 +212,11 @@ MainWindow::MainWindow(QWidget *parent)
                 m_canvas->addCodeBlockAtSuggestedPos(std::move(block));
             });
 
-    connect(m_textEditor, &integrations::ITextEditorHost::editorConfigChanged, this,
-            [this]() { m_canvas->refreshCodeBlockThemes(); });
+    connect(m_textEditor, &integrations::ITextEditorHost::editorConfigChanged, this, [this]() {
+        for (auto *c : allCanvases()) {
+            c->refreshCodeBlockThemes();
+        }
+    });
 
     // File browser signals (open .qse.json on canvas, other files in Kate)
     connect(m_fileBrowser, &integrations::IFileBrowserHost::fileActivated, this,
@@ -282,7 +256,9 @@ MainWindow::MainWindow(QWidget *parent)
                 m_simulationPanel->showResult(result);
                 if (result.success && !result.dataset.isEmpty()) {
                     m_plotWorkspace->setDataset(result.dataset);
-                    m_canvas->setSimulationDataset(result.dataset);
+                    if (m_canvas) {
+                        m_canvas->setSimulationDataset(result.dataset);
+                    }
                     m_plotDock->showPanel();
                 }
                 statusBar()->showMessage(
@@ -296,12 +272,46 @@ MainWindow::MainWindow(QWidget *parent)
     loadStarterRcFilter();
     applyStartupDocks();
     applyStatusBarVisibility();
-    m_canvas->setSelectMode();
+    if (m_canvas) {
+        m_canvas->setSelectMode();
+    }
     m_pythonBridge->setPythonExecutable(m_pythonExecutable);
     syncLcapyContext();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
+    QList<UnsavedSchematicItem> unsaved;
+    for (int i = 0; i < m_canvasTabs->count(); ++i) {
+        auto *c = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(i));
+        if (c && c->isModified()) {
+            unsaved.push_back({i, c->document().title(), c->document().filePath()});
+        }
+    }
+
+    if (!unsaved.isEmpty()) {
+        SaveModifiedDialog dialog(unsaved, this);
+        dialog.exec();
+        const auto decision = dialog.decision();
+        if (decision == SaveModifiedDialog::Decision::Cancel) {
+            event->ignore();
+            return;
+        }
+        if (decision == SaveModifiedDialog::Decision::SaveSelected) {
+            const QList<int> indices = dialog.selectedTabIndices();
+            for (int idx : indices) {
+                auto *c = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(idx));
+                if (!c) {
+                    continue;
+                }
+                m_canvasTabs->setCurrentIndex(idx);
+                if (!saveSchematicCanvas(c, false)) {
+                    event->ignore();
+                    return;
+                }
+            }
+        }
+    }
+
     if (m_pythonBridge) {
         m_pythonBridge->stop();
     }
@@ -415,17 +425,27 @@ void MainWindow::setupDocks() {
             });
     connect(m_lcapyPanel, &LcapyPanelWidget::embedSymbolicCardRequested, this,
             [this](const core::SymbolicCardInstance &card) {
-                m_canvas->addSymbolicCardAtSuggestedPos(card);
-                statusBar()->showMessage(tr("Embedded Lcapy symbolic result on schematic."), 3500);
+                if (m_canvas) {
+                    m_canvas->addSymbolicCardAtSuggestedPos(card);
+                    statusBar()->showMessage(tr("Embedded Lcapy symbolic result on schematic."),
+                                             3500);
+                }
             });
     connect(m_lcapyPanel, &LcapyPanelWidget::updateSymbolicCardRequested, this,
             [this](const core::SymbolicCardInstance &card) {
-                m_canvas->updateSymbolicCardInstance(card);
-                statusBar()->showMessage(tr("Updated Lcapy symbolic card on schematic."), 3500);
+                if (m_canvas) {
+                    m_canvas->updateSymbolicCardInstance(card);
+                    statusBar()->showMessage(tr("Updated Lcapy symbolic card on schematic."), 3500);
+                }
             });
     connect(m_lcapyPanel, &LcapyPanelWidget::symbolicCardSvgRendered, this,
             [this](const QString &cardId, const QString &svg) {
-                m_canvas->setSymbolicCardCachedSvg(cardId, svg);
+                for (auto *c : allCanvases()) {
+                    if (c->document().findSymbolicCard(cardId)) {
+                        c->setSymbolicCardCachedSvg(cardId, svg);
+                        break;
+                    }
+                }
             });
     connect(m_lcapyPanel, &LcapyPanelWidget::configurePythonRequested, this,
             &MainWindow::openPreferences);
@@ -475,6 +495,11 @@ void MainWindow::setupMenusAndToolbars() {
                                              &MainWindow::saveSchematicFileAs);
     saveSchAsAct->setShortcut(QKeySequence::SaveAs);
 
+    auto *closeSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-close")),
+                                            tr("&Close Schematic"), this,
+                                            &MainWindow::closeCurrentSchematicTab);
+    closeSchAct->setShortcut(QKeySequence::Close);
+
     fileMenu->addSeparator();
     auto *openFolderAct = fileMenu->addAction(
         QIcon::fromTheme(QStringLiteral("folder-open")), tr("Open Project &Folder..."), this,
@@ -500,30 +525,34 @@ void MainWindow::setupMenusAndToolbars() {
 
     // Edit menu
     auto *editMenu = menuBar()->addMenu(tr("&Edit"));
-    QAction *undoAct = m_canvas->undoStack()->createUndoAction(this, tr("&Undo"));
+    QAction *undoAct = m_undoGroup->createUndoAction(this, tr("&Undo"));
     undoAct->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
     undoAct->setShortcut(QKeySequence::Undo);
     editMenu->addAction(undoAct);
 
-    QAction *redoAct = m_canvas->undoStack()->createRedoAction(this, tr("&Redo"));
+    QAction *redoAct = m_undoGroup->createRedoAction(this, tr("&Redo"));
     redoAct->setIcon(QIcon::fromTheme(QStringLiteral("edit-redo")));
     redoAct->setShortcut(QKeySequence::Redo);
     editMenu->addAction(redoAct);
 
     editMenu->addSeparator();
     auto *moveTextAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("transform-move")),
-                                            tr("Move Component &Label (K)"), m_canvas,
-                                            &schematic::SchematicCanvas::startMoveTextMode);
+                                            tr("Move Component &Label (K)"), this, [this]() {
+                                                if (m_canvas) m_canvas->startMoveTextMode();
+                                            });
 
     auto *rotateAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-rotate-right")),
-                                          tr("&Rotate (R)"), m_canvas,
-                                          &schematic::SchematicCanvas::rotateSelected);
+                                          tr("&Rotate (R)"), this, [this]() {
+                                              if (m_canvas) m_canvas->rotateSelected();
+                                          });
     auto *mirrorAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-flip-horizontal")),
-                                          tr("&Mirror X (M)"), m_canvas,
-                                          &schematic::SchematicCanvas::mirrorSelected);
+                                          tr("&Mirror X (M)"), this, [this]() {
+                                              if (m_canvas) m_canvas->mirrorSelected();
+                                          });
     auto *deleteAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")),
-                                          tr("&Delete (Del)"), m_canvas,
-                                          &schematic::SchematicCanvas::deleteSelected);
+                                          tr("&Delete (Del)"), this, [this]() {
+                                              if (m_canvas) m_canvas->deleteSelected();
+                                          });
 
     editMenu->addSeparator();
     auto *prefsAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("configure")),
@@ -534,26 +563,33 @@ void MainWindow::setupMenusAndToolbars() {
     // Schematic menu
     auto *schMenu = menuBar()->addMenu(tr("S&chematic"));
     auto *selectAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-select")),
-                                         tr("&Select / Move (Esc)"), m_canvas,
-                                         &schematic::SchematicCanvas::setSelectMode);
+                                         tr("&Select / Move (Esc)"), this, [this]() {
+                                             if (m_canvas) m_canvas->setSelectMode();
+                                         });
     auto *wireAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("draw-line")),
-                                       tr("Draw &Wire (W)"), m_canvas,
-                                       &schematic::SchematicCanvas::startDrawWire);
+                                       tr("Draw &Wire (W)"), this, [this]() {
+                                           if (m_canvas) m_canvas->startDrawWire();
+                                       });
     auto *labelAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("tag")),
-                                        tr("Place Net &Label (L)"), m_canvas,
-                                        &schematic::SchematicCanvas::startPlaceLabel);
+                                        tr("Place Net &Label (L)"), this, [this]() {
+                                            if (m_canvas) m_canvas->startPlaceLabel();
+                                        });
     auto *codeBlockAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("code-context")),
-                                            tr("Place SPICE &Code Block"), this,
-                                            [this]() { m_canvas->startPlaceCodeBlock(); });
+                                            tr("Place SPICE &Code Block"), this, [this]() {
+                                                if (m_canvas) m_canvas->startPlaceCodeBlock();
+                                            });
     schMenu->addAction(QIcon::fromTheme(QStringLiteral("accessories-calculator")),
-                       tr("Place &Equations Block (fx)"), m_canvas,
-                       &schematic::SchematicCanvas::startPlaceEquationsBlock);
+                       tr("Place &Equations Block (fx)"), this, [this]() {
+                           if (m_canvas) m_canvas->startPlaceEquationsBlock();
+                       });
     schMenu->addAction(QIcon::fromTheme(QStringLiteral("view-form-table")),
-                       tr("Place Results &Table (Σ)"), m_canvas,
-                       &schematic::SchematicCanvas::startPlaceResultTable);
+                       tr("Place Results &Table (Σ)"), this, [this]() {
+                           if (m_canvas) m_canvas->startPlaceResultTable();
+                       });
     auto *probeAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("crosshairs")),
-                                        tr("&Probe Net / Current (P)"), m_canvas,
-                                        &schematic::SchematicCanvas::startProbeMode);
+                                        tr("&Probe Net / Current (P)"), this, [this]() {
+                                            if (m_canvas) m_canvas->startProbeMode();
+                                        });
     schMenu->addSeparator();
     schMenu->addAction(tr("Load Starter RC Low-Pass Filter"), this,
                        &MainWindow::loadStarterRcFilter);
@@ -561,18 +597,21 @@ void MainWindow::setupMenusAndToolbars() {
     // View menu
     auto *viewMenu = menuBar()->addMenu(tr("&View"));
     auto *zoomInAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-in")),
-                                          tr("Zoom &In"), m_canvas,
-                                          &schematic::SchematicCanvas::zoomIn);
+                                          tr("Zoom &In"), this, [this]() {
+                                              if (m_canvas) m_canvas->zoomIn();
+                                          });
     zoomInAct->setShortcut(QKeySequence::ZoomIn);
 
     auto *zoomOutAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-out")),
-                                           tr("Zoom &Out"), m_canvas,
-                                           &schematic::SchematicCanvas::zoomOut);
+                                           tr("Zoom &Out"), this, [this]() {
+                                               if (m_canvas) m_canvas->zoomOut();
+                                           });
     zoomOutAct->setShortcut(QKeySequence::ZoomOut);
 
     auto *resetViewAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-original")),
-                                             tr("&Reset View"), m_canvas,
-                                             &schematic::SchematicCanvas::resetView);
+                                             tr("&Reset View"), this, [this]() {
+                                                 if (m_canvas) m_canvas->resetView();
+                                             });
     resetViewAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
 
     viewMenu->addSeparator();
@@ -688,17 +727,184 @@ void MainWindow::setupStatusBar() {
     sb->addPermanentWidget(m_zoomLabel);
 }
 
+QList<schematic::SchematicCanvas *> MainWindow::allCanvases() const {
+    QList<schematic::SchematicCanvas *> out;
+    if (!m_canvasTabs) {
+        return out;
+    }
+    for (int i = 0; i < m_canvasTabs->count(); ++i) {
+        if (auto *c = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(i))) {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocument doc,
+                                                           bool makeCurrent) {
+    auto *canvas = new schematic::SchematicCanvas(m_canvasTabs);
+    canvas->setSymbolLibrary(&m_symbolLibrary);
+    canvas->setCodeSyntaxProvider(m_canvasSyntaxProvider.get());
+    canvas->setWheelBehavior(m_wheelBehavior);
+    canvas->setScrollBarsVisible(m_showScrollBars);
+    canvas->setGridStep(m_gridStep);
+    canvas->setDocument(std::move(doc));
+
+    m_undoGroup->addStack(canvas->undoStack());
+
+    connect(canvas, &schematic::SchematicCanvas::cursorPositionChanged, this,
+            [this, canvas](const QPointF &pos) {
+                if (canvas == m_canvas && m_coordsLabel) {
+                    m_coordsLabel->setText(
+                        tr("X: %1  Y: %2").arg(pos.x(), 0, 'f', 0).arg(pos.y(), 0, 'f', 0));
+                }
+            });
+    connect(canvas, &schematic::SchematicCanvas::zoomChanged, this,
+            [this, canvas](double factor) {
+                if (canvas == m_canvas && m_zoomLabel) {
+                    m_zoomLabel->setText(tr("%1%").arg(qRound(factor * 100.0)));
+                }
+            });
+    connect(canvas, &schematic::SchematicCanvas::editorModeChanged, this,
+            [this, canvas](schematic::EditorMode, const QString &hint) {
+                if (canvas == m_canvas && m_modeLabel) {
+                    m_modeLabel->setText(hint);
+                }
+            });
+    connect(canvas, &schematic::SchematicCanvas::documentChanged, this, [this, canvas]() {
+        updateTabTitle(canvas);
+        if (canvas == m_canvas) {
+            m_plotWorkspace->setEquationBlocks(canvas->document().codeBlocks());
+            refreshInspector();
+            syncNetlistToEditor(false);
+            syncLcapyContext();
+            updateWindowTitle();
+        }
+    });
+    connect(canvas, &schematic::SchematicCanvas::modifiedChanged, this, [this, canvas](bool) {
+        updateTabTitle(canvas);
+        if (canvas == m_canvas) {
+            updateWindowTitle();
+        }
+    });
+    connect(canvas, &schematic::SchematicCanvas::selectionChanged, this, [this, canvas]() {
+        if (canvas == m_canvas) {
+            refreshInspector();
+        }
+    });
+    connect(canvas, &schematic::SchematicCanvas::componentDoubleClicked, this,
+            &MainWindow::openComponentPropertiesDialog);
+    connect(canvas, &schematic::SchematicCanvas::codeBlockDoubleClicked, this,
+            &MainWindow::openCodeBlockPropertiesDialog);
+    connect(canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
+            &MainWindow::openResultTablePropertiesDialog);
+    connect(canvas, &schematic::SchematicCanvas::symbolicCardDoubleClicked, this,
+            [this, canvas](const QString &cardId) {
+                if (canvas != m_canvas) {
+                    return;
+                }
+                if (const auto *sc = canvas->document().findSymbolicCard(cardId)) {
+                    syncLcapyContext();
+                    m_lcapyDock->showPanel();
+                    m_lcapyPanel->loadSymbolicCardForEdit(*sc);
+                }
+            });
+    connect(canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
+            &MainWindow::openLabelRenameDialog);
+    connect(canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
+            [this, canvas](const QString &plotId) {
+                if (canvas != m_canvas) {
+                    return;
+                }
+                if (const auto *ep = canvas->document().findEmbeddedPlot(plotId)) {
+                    m_plotWorkspace->openOrFocusFigure(ep->figureJson);
+                    m_plotDock->showPanel();
+                }
+            });
+    connect(canvas, &schematic::SchematicCanvas::netProbed, this, [this](const QString &netName) {
+        if (m_plotWorkspace->probeNet(netName)) {
+            m_plotDock->showPanel();
+            statusBar()->showMessage(tr("Probed v(%1)").arg(netName), 2500);
+        } else {
+            statusBar()->showMessage(tr("Run NGSpice (F5) first to probe v(%1)").arg(netName),
+                                     3500);
+        }
+    });
+    connect(canvas, &schematic::SchematicCanvas::componentCurrentProbed, this,
+            [this](const QString &designator) {
+                if (m_plotWorkspace->probeCurrent(designator)) {
+                    m_plotDock->showPanel();
+                    statusBar()->showMessage(tr("Probed i(%1)").arg(designator), 2500);
+                } else {
+                    statusBar()->showMessage(
+                        tr("No current vector i(%1) in active simulation").arg(designator), 3000);
+                }
+            });
+
+    const int idx = m_canvasTabs->addTab(canvas, QString());
+    updateTabTitle(canvas);
+    if (makeCurrent) {
+        m_canvasTabs->setCurrentIndex(idx);
+    }
+    return canvas;
+}
+
+void MainWindow::onActiveTabChanged(int index) {
+    m_canvas = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(index));
+    if (!m_canvas) {
+        return;
+    }
+    m_undoGroup->setActiveStack(m_canvas->undoStack());
+    m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
+    if (!m_canvas->simulationDataset().isEmpty()) {
+        m_plotWorkspace->setDataset(m_canvas->simulationDataset());
+    }
+    if (m_zoomLabel) {
+        m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomFactor() * 100.0)));
+    }
+    if (m_modeLabel) {
+        m_modeLabel->setText(tr("Mode: Select"));
+    }
+    refreshInspector();
+    syncNetlistToEditor(false);
+    syncLcapyContext();
+    updateWindowTitle();
+}
+
+void MainWindow::updateTabTitle(schematic::SchematicCanvas *canvas) {
+    if (!canvas || !m_canvasTabs) {
+        return;
+    }
+    const int idx = m_canvasTabs->indexOf(canvas);
+    if (idx < 0) {
+        return;
+    }
+    const QString path = canvas->document().filePath();
+    QString label = path.isEmpty() ? canvas->document().title() : QFileInfo(path).fileName();
+    if (canvas->isModified()) {
+        label += QStringLiteral(" *");
+    }
+    m_canvasTabs->setTabText(idx, label);
+    m_canvasTabs->setTabToolTip(idx, path.isEmpty() ? canvas->document().title() : path);
+}
+
 void MainWindow::updateWindowTitle() {
+    if (!m_canvas) {
+        setWindowTitle(core::applicationName());
+        return;
+    }
     const QString path = m_canvas->document().filePath();
-    const QString name =
-        path.isEmpty() ? m_canvas->document().title() : QFileInfo(path).fileName();
+    QString name = path.isEmpty() ? m_canvas->document().title() : QFileInfo(path).fileName();
+    if (m_canvas->isModified()) {
+        name += QStringLiteral(" *");
+    }
     setWindowTitle(QStringLiteral("%1 — %2").arg(core::applicationName(), name));
 }
 
 void MainWindow::newSchematic() {
     m_liveSyncCheck->setChecked(true);
-    m_canvas->setDocument(core::SchematicDocument(tr("Untitled Circuit")));
-    statusBar()->showMessage(tr("Created new empty schematic."), 3000);
+    createSchematicTab(core::SchematicDocument(tr("Untitled Circuit")), true);
+    statusBar()->showMessage(tr("Opened new empty schematic tab."), 3000);
 }
 
 void MainWindow::openSchematicFile() {
@@ -711,60 +917,138 @@ void MainWindow::openSchematicFile() {
 }
 
 void MainWindow::openSchematicPath(const QString &filePath) {
+    const QString absPath = QFileInfo(filePath).absoluteFilePath();
+
+    // If already open in a tab, switch to it instead of opening a duplicate
+    for (int i = 0; i < m_canvasTabs->count(); ++i) {
+        auto *c = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(i));
+        if (c && !c->document().filePath().isEmpty() &&
+            QFileInfo(c->document().filePath()).absoluteFilePath() == absPath) {
+            m_canvasTabs->setCurrentIndex(i);
+            statusBar()->showMessage(tr("Switched to %1").arg(QFileInfo(absPath).fileName()), 2500);
+            return;
+        }
+    }
+
     QString err;
-    auto doc = core::SchematicSerializer::loadFromFile(filePath, &err);
+    auto doc = core::SchematicSerializer::loadFromFile(absPath, &err);
     if (!doc.has_value()) {
         QMessageBox::warning(this, tr("Open Schematic Failed"), err);
         return;
     }
     m_liveSyncCheck->setChecked(true);
     const QList<QJsonObject> savedPlots = doc->workspacePlots();
-    m_canvas->setDocument(std::move(*doc));
+
+    // Reuse current tab only if it is the sole tab and completely empty & unmodified
+    schematic::SchematicCanvas *target = nullptr;
+    if (m_canvasTabs->count() == 1 && m_canvas && !m_canvas->isModified() &&
+        m_canvas->document().filePath().isEmpty() && m_canvas->document().components().isEmpty() &&
+        m_canvas->document().wires().isEmpty() && m_canvas->document().labels().isEmpty() &&
+        m_canvas->document().codeBlocks().isEmpty()) {
+        m_canvas->setDocument(std::move(*doc));
+        updateTabTitle(m_canvas);
+        target = m_canvas;
+    } else {
+        target = createSchematicTab(std::move(*doc), true);
+    }
+
     reloadSymbolLibraries();
     if (!savedPlots.isEmpty()) {
         m_plotWorkspace->restoreWorkspaceFigures(savedPlots);
     }
-    if (m_lcapyPanel && !m_canvas->document().symbolicCards().isEmpty()) {
-        m_lcapyPanel->rehydrateCardSvgs(m_canvas->document().symbolicCards());
+    if (m_lcapyPanel && target && !target->document().symbolicCards().isEmpty()) {
+        m_lcapyPanel->rehydrateCardSvgs(target->document().symbolicCards());
     }
-    statusBar()->showMessage(tr("Loaded schematic %1").arg(filePath), 3000);
+    statusBar()->showMessage(tr("Loaded schematic %1").arg(absPath), 3000);
+}
+
+bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool forceSaveAs) {
+    if (!canvas) {
+        return false;
+    }
+    QString path = canvas->document().filePath();
+    if (forceSaveAs || path.isEmpty()) {
+        const QString baseName =
+            path.isEmpty() ? QStringLiteral("circuit.qse.json") : QFileInfo(path).fileName();
+        const QString startDir =
+            path.isEmpty() ? m_fileBrowser->rootDirectory() : QFileInfo(path).absolutePath();
+        QString filePath = QFileDialog::getSaveFileName(
+            this, tr("Save Schematic As"), QDir(startDir).filePath(baseName),
+            tr("Qucs-SE Schematic (*.qse.json);;All Files (*)"));
+        if (filePath.isEmpty()) {
+            return false;
+        }
+        if (!filePath.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
+            filePath += QStringLiteral(".qse.json");
+        }
+        path = filePath;
+    }
+
+    if (canvas == m_canvas) {
+        canvas->mutableDocument().setWorkspacePlots(m_plotWorkspace->exportWorkspaceFigures());
+    }
+    QString err;
+    if (!core::SchematicSerializer::saveToFile(canvas->document(), path, &err)) {
+        QMessageBox::warning(this, tr("Save Schematic Failed"), err);
+        return false;
+    }
+    canvas->mutableDocument().setFilePath(path);
+    canvas->markClean();
+    updateTabTitle(canvas);
+    if (canvas == m_canvas) {
+        updateWindowTitle();
+    }
+    statusBar()->showMessage(tr("Saved schematic to %1").arg(path), 3000);
+    return true;
 }
 
 void MainWindow::saveSchematicFile() {
-    const QString path = m_canvas->document().filePath();
-    if (path.isEmpty()) {
-        saveSchematicFileAs();
-        return;
-    }
-    m_canvas->mutableDocument().setWorkspacePlots(m_plotWorkspace->exportWorkspaceFigures());
-    QString err;
-    if (core::SchematicSerializer::saveToFile(m_canvas->document(), path, &err)) {
-        statusBar()->showMessage(tr("Saved schematic to %1").arg(path), 3000);
-    } else {
-        QMessageBox::warning(this, tr("Save Schematic Failed"), err);
-    }
+    saveSchematicCanvas(m_canvas, false);
 }
 
 void MainWindow::saveSchematicFileAs() {
-    const QString suggested =
-        QDir(m_fileBrowser->rootDirectory()).filePath(QStringLiteral("circuit.qse.json"));
-    QString filePath = QFileDialog::getSaveFileName(
-        this, tr("Save Schematic As"), suggested,
-        tr("Qucs-SE Schematic (*.qse.json);;All Files (*)"));
-    if (filePath.isEmpty()) {
+    saveSchematicCanvas(m_canvas, true);
+}
+
+void MainWindow::closeCurrentSchematicTab() {
+    if (m_canvasTabs && m_canvasTabs->currentIndex() >= 0) {
+        closeSchematicTab(m_canvasTabs->currentIndex());
+    }
+}
+
+void MainWindow::closeSchematicTab(int index) {
+    if (!m_canvasTabs || index < 0 || index >= m_canvasTabs->count()) {
         return;
     }
-    if (!filePath.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
-        filePath += QStringLiteral(".qse.json");
+    auto *canvas = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(index));
+    if (!canvas) {
+        return;
     }
-    m_canvas->mutableDocument().setWorkspacePlots(m_plotWorkspace->exportWorkspaceFigures());
-    QString err;
-    if (core::SchematicSerializer::saveToFile(m_canvas->document(), filePath, &err)) {
-        m_canvas->mutableDocument().setFilePath(filePath);
-        updateWindowTitle();
-        statusBar()->showMessage(tr("Saved schematic to %1").arg(filePath), 3000);
-    } else {
-        QMessageBox::warning(this, tr("Save Schematic Failed"), err);
+
+    if (canvas->isModified()) {
+        m_canvasTabs->setCurrentIndex(index);
+        const QString name = canvas->document().filePath().isEmpty()
+                                 ? canvas->document().title()
+                                 : QFileInfo(canvas->document().filePath()).fileName();
+        const auto btn = QMessageBox::warning(
+            this, tr("Unsaved Changes"),
+            tr("Schematic '%1' has unsaved changes.\nDo you want to save them before closing?")
+                .arg(name),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+        if (btn == QMessageBox::Cancel) {
+            return;
+        }
+        if (btn == QMessageBox::Save && !saveSchematicCanvas(canvas, false)) {
+            return;
+        }
+    }
+
+    m_undoGroup->removeStack(canvas->undoStack());
+    m_canvasTabs->removeTab(index);
+    canvas->deleteLater();
+
+    if (m_canvasTabs->count() == 0) {
+        createSchematicTab(core::SchematicDocument(tr("Untitled Circuit")), true);
     }
 }
 
@@ -784,18 +1068,26 @@ void MainWindow::loadStarterRcFilter() {
                           .filePath(QStringLiteral("circuit.qse.json"));
 #endif
 
+    core::SchematicDocument starterDoc = core::SchematicDocument::createStarterRcFilter();
     for (const QString &path : candidatePaths) {
         if (QFileInfo::exists(path)) {
             auto loaded = core::SchematicSerializer::loadFromFile(path);
             if (loaded.has_value()) {
                 loaded->setFilePath(QString());
-                m_canvas->setDocument(std::move(*loaded));
-                return;
+                starterDoc = std::move(*loaded);
+                break;
             }
         }
     }
 
-    m_canvas->setDocument(core::SchematicDocument::createStarterRcFilter());
+    if (m_canvasTabs->count() == 0) {
+        createSchematicTab(std::move(starterDoc), true);
+    } else if (m_canvas && !m_canvas->isModified() && m_canvas->document().filePath().isEmpty()) {
+        m_canvas->setDocument(std::move(starterDoc));
+        updateTabTitle(m_canvas);
+    } else {
+        createSchematicTab(std::move(starterDoc), true);
+    }
 }
 
 void MainWindow::openProjectFolder() {
@@ -852,7 +1144,7 @@ void MainWindow::revealProjectInFileManager() {
 }
 
 void MainWindow::syncNetlistToEditor(bool force) {
-    if (!force && (!m_liveSyncCheck || !m_liveSyncCheck->isChecked())) {
+    if (!m_canvas || (!force && (!m_liveSyncCheck || !m_liveSyncCheck->isChecked()))) {
         return;
     }
     const core::NetlistResult net =
@@ -881,7 +1173,7 @@ void MainWindow::runNgspiceSimulation() {
     }
 
     QString workDir;
-    const QString schPath = m_canvas->document().filePath();
+    const QString schPath = m_canvas ? m_canvas->document().filePath() : QString();
     if (!schPath.isEmpty()) {
         workDir = QFileInfo(schPath).absolutePath();
     }
@@ -904,9 +1196,9 @@ void MainWindow::checkSimulators() {
 
 void MainWindow::openPreferences() {
     AppPreferences current;
-    current.wheelBehavior = m_canvas->wheelBehavior();
-    current.showScrollBars = m_canvas->scrollBarsVisible();
-    current.gridStep = m_canvas->gridStep();
+    current.wheelBehavior = m_wheelBehavior;
+    current.showScrollBars = m_showScrollBars;
+    current.gridStep = m_gridStep;
     current.kateViMode = m_textEditor->viModeEnabled();
     current.showPaletteOnStart = m_showPaletteOnStart;
     current.showFilesOnStart = m_showFilesOnStart;
@@ -929,15 +1221,20 @@ void MainWindow::openPreferences() {
     }
 
     const AppPreferences updated = dialog.preferences();
-    m_canvas->setWheelBehavior(updated.wheelBehavior);
-    m_canvas->setScrollBarsVisible(updated.showScrollBars);
-    m_plotWorkspace->setScrollBarsVisible(updated.showScrollBars);
-    m_paletteWidget->setScrollBarsVisible(updated.showScrollBars);
-    m_inspectorWidget->setScrollBarsVisible(updated.showScrollBars);
-    if (m_lcapyPanel) {
-        m_lcapyPanel->setScrollBarsVisible(updated.showScrollBars);
+    m_wheelBehavior = updated.wheelBehavior;
+    m_showScrollBars = updated.showScrollBars;
+    m_gridStep = updated.gridStep;
+    for (auto *c : allCanvases()) {
+        c->setWheelBehavior(m_wheelBehavior);
+        c->setScrollBarsVisible(m_showScrollBars);
+        c->setGridStep(m_gridStep);
     }
-    m_canvas->setGridStep(updated.gridStep);
+    m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
+    m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
+    m_inspectorWidget->setScrollBarsVisible(m_showScrollBars);
+    if (m_lcapyPanel) {
+        m_lcapyPanel->setScrollBarsVisible(m_showScrollBars);
+    }
     m_textEditor->setViModeEnabled(updated.kateViMode);
     m_inspectorWidget->setKateViMode(updated.kateViMode);
 
@@ -972,7 +1269,7 @@ void MainWindow::openPreferences() {
 
 void MainWindow::openSymbolEditor(const QString &symbolIdToLoad) {
     SymbolEditorDialog dialog(&m_symbolLibrary, core::SymbolLibrary::defaultUserSymbolsDir(),
-                              m_canvas->scrollBarsVisible(), this);
+                              m_showScrollBars, this);
     if (!symbolIdToLoad.isEmpty()) {
         if (const auto *sym = m_symbolLibrary.find(symbolIdToLoad)) {
             core::SymbolDefinition copy = *sym;
@@ -1003,7 +1300,7 @@ void MainWindow::openSubcktWizard() {
             });
     if (wizard.exec() == QDialog::Accepted && wizard.openInEditorRequested()) {
         SymbolEditorDialog editor(&m_symbolLibrary, core::SymbolLibrary::defaultUserSymbolsDir(),
-                                  m_canvas->scrollBarsVisible(), this);
+                                  m_showScrollBars, this);
         editor.loadSymbol(wizard.generatedSymbol());
         connect(&editor, &SymbolEditorDialog::symbolSaved, this,
                 [this](const QString &, const QString &symId) {
@@ -1044,8 +1341,8 @@ void MainWindow::reloadSymbolLibraries() {
     if (m_paletteWidget) {
         m_paletteWidget->setSymbolLibrary(&m_symbolLibrary);
     }
-    if (m_canvas) {
-        m_canvas->setSymbolLibrary(&m_symbolLibrary);
+    for (auto *c : allCanvases()) {
+        c->setSymbolLibrary(&m_symbolLibrary);
     }
     if (statusBar()) {
         statusBar()->showMessage(
@@ -1057,18 +1354,24 @@ void MainWindow::reloadSymbolLibraries() {
 }
 
 void MainWindow::openComponentPropertiesDialog(const QString &compId) {
+    if (!m_canvas) {
+        return;
+    }
     const auto *comp = m_canvas->document().findComponent(compId);
     if (!comp) {
         return;
     }
     const auto *sym = m_symbolLibrary.find(comp->symbolId);
-    ComponentPropertiesDialog dialog(*comp, sym, m_canvas->scrollBarsVisible(), this);
+    ComponentPropertiesDialog dialog(*comp, sym, m_showScrollBars, this);
     if (dialog.exec() == QDialog::Accepted) {
         m_canvas->updateComponentInstance(dialog.resultInstance());
     }
 }
 
 void MainWindow::openCodeBlockPropertiesDialog(const QString &codeBlockId) {
+    if (!m_canvas) {
+        return;
+    }
     const auto *cb = m_canvas->document().findCodeBlock(codeBlockId);
     if (!cb) {
         return;
@@ -1080,6 +1383,9 @@ void MainWindow::openCodeBlockPropertiesDialog(const QString &codeBlockId) {
 }
 
 void MainWindow::openResultTablePropertiesDialog(const QString &tableId) {
+    if (!m_canvas) {
+        return;
+    }
     const auto *rt = m_canvas->document().findResultTable(tableId);
     if (!rt) {
         return;
@@ -1091,6 +1397,9 @@ void MainWindow::openResultTablePropertiesDialog(const QString &tableId) {
 }
 
 void MainWindow::openLabelRenameDialog(const QString &labelId) {
+    if (!m_canvas) {
+        return;
+    }
     const auto *lbl = m_canvas->document().findLabel(labelId);
     if (!lbl) {
         return;
@@ -1109,20 +1418,21 @@ void MainWindow::loadPreferences() {
     const int wheelMode = settings.value(
         QStringLiteral("schematic/wheelBehavior"),
         static_cast<int>(schematic::WheelBehavior::PanWithCtrlZoom)).toInt();
-    m_canvas->setWheelBehavior(static_cast<schematic::WheelBehavior>(wheelMode));
+    m_wheelBehavior = static_cast<schematic::WheelBehavior>(wheelMode);
+    m_showScrollBars = settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
+    m_gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
 
-    const bool showScrollBars =
-        settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
-    m_canvas->setScrollBarsVisible(showScrollBars);
-    m_plotWorkspace->setScrollBarsVisible(showScrollBars);
-    m_paletteWidget->setScrollBarsVisible(showScrollBars);
-    m_inspectorWidget->setScrollBarsVisible(showScrollBars);
-    if (m_lcapyPanel) {
-        m_lcapyPanel->setScrollBarsVisible(showScrollBars);
+    for (auto *c : allCanvases()) {
+        c->setWheelBehavior(m_wheelBehavior);
+        c->setScrollBarsVisible(m_showScrollBars);
+        c->setGridStep(m_gridStep);
     }
-
-    const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
-    m_canvas->setGridStep(gridStep);
+    m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
+    m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
+    m_inspectorWidget->setScrollBarsVisible(m_showScrollBars);
+    if (m_lcapyPanel) {
+        m_lcapyPanel->setScrollBarsVisible(m_showScrollBars);
+    }
 
     const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
     m_textEditor->setViModeEnabled(viMode);
@@ -1150,9 +1460,9 @@ void MainWindow::loadPreferences() {
 void MainWindow::savePreferences() {
     QSettings settings;
     settings.setValue(QStringLiteral("schematic/wheelBehavior"),
-                      static_cast<int>(m_canvas->wheelBehavior()));
-    settings.setValue(QStringLiteral("schematic/showScrollBars"), m_canvas->scrollBarsVisible());
-    settings.setValue(QStringLiteral("schematic/gridStep"), m_canvas->gridStep());
+                      static_cast<int>(m_wheelBehavior));
+    settings.setValue(QStringLiteral("schematic/showScrollBars"), m_showScrollBars);
+    settings.setValue(QStringLiteral("schematic/gridStep"), m_gridStep);
     settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
 
     settings.setValue(QStringLiteral("startup/showPalette"), m_showPaletteOnStart);
@@ -1179,18 +1489,18 @@ void MainWindow::applyStatusBarVisibility() {
 
 void MainWindow::applyStartupDocks() {
     QSettings settings;
-    const bool showScrollBars =
-        settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
-    m_canvas->setScrollBarsVisible(showScrollBars);
-    m_plotWorkspace->setScrollBarsVisible(showScrollBars);
-    m_paletteWidget->setScrollBarsVisible(showScrollBars);
-    m_inspectorWidget->setScrollBarsVisible(showScrollBars);
-    if (m_lcapyPanel) {
-        m_lcapyPanel->setScrollBarsVisible(showScrollBars);
+    m_showScrollBars = settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
+    m_gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
+    for (auto *c : allCanvases()) {
+        c->setScrollBarsVisible(m_showScrollBars);
+        c->setGridStep(m_gridStep);
     }
-
-    const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
-    m_canvas->setGridStep(gridStep);
+    m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
+    m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
+    m_inspectorWidget->setScrollBarsVisible(m_showScrollBars);
+    if (m_lcapyPanel) {
+        m_lcapyPanel->setScrollBarsVisible(m_showScrollBars);
+    }
 
     auto applyDock = [](ToolDockWidget *dock, bool show) {
         if (dock->isPoppedOut()) {
@@ -1241,7 +1551,7 @@ void MainWindow::showAboutDialog() {
 }
 
 void MainWindow::refreshInspector() {
-    if (m_inspectorWidget->isSelfUpdating()) {
+    if (!m_canvas || m_inspectorWidget->isSelfUpdating()) {
         return;
     }
 

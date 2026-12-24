@@ -81,6 +81,8 @@ SchematicCanvas::SchematicCanvas(QWidget *parent)
     viewport()->grabGesture(Qt::PinchGesture);
 
     connect(scene, &QGraphicsScene::selectionChanged, this, &SchematicCanvas::selectionChanged);
+    connect(m_undoStack, &QUndoStack::cleanChanged, this,
+            [this](bool clean) { emit modifiedChanged(!clean); });
 
     centerOn(0.0, 0.0);
 }
@@ -113,11 +115,22 @@ void SchematicCanvas::refreshCodeBlockThemes() {
     viewport()->update();
 }
 
+bool SchematicCanvas::isModified() const {
+    return m_undoStack && !m_undoStack->isClean();
+}
+
+void SchematicCanvas::markClean() {
+    if (m_undoStack) {
+        m_undoStack->setClean();
+    }
+}
+
 void SchematicCanvas::setDocument(core::SchematicDocument doc) {
     setSelectMode();
     m_document = std::move(doc);
     m_gridStep = m_document.gridStep();
     m_undoStack->clear();
+    m_undoStack->setClean();
     rebuildScene();
     centerOn(0.0, 0.0);
     emit documentChanged();
