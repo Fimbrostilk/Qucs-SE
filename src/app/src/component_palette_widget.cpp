@@ -89,7 +89,7 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
 
     m_tree = new QTreeWidget(this);
     m_tree->setHeaderHidden(true);
-    m_tree->setIconSize(QSize(32, 32));
+    m_tree->setIconSize(QSize(38, 38));
     m_tree->setRootIsDecorated(true);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     ScrollFadeOverlay::attach(m_tree);
@@ -180,7 +180,7 @@ void ComponentPaletteWidget::populate() {
         return;
     }
 
-    const QPalette pal = palette();
+    const QPalette pal = m_tree ? m_tree->palette() : palette();
     const QString query = m_searchEdit ? m_searchEdit->text().trimmed() : QString();
     const QList<core::SymbolDefinition> symbols =
         query.isEmpty() ? m_library->allSymbols() : m_library->search(query);
@@ -209,7 +209,7 @@ void ComponentPaletteWidget::populate() {
                 0, tr("%1\nID: %2\nSPICE: %3")
                        .arg(sym.name, sym.id,
                             sym.spice.lineTemplate.isEmpty() ? tr("(net/ground)") : sym.spice.lineTemplate));
-            symItem->setIcon(0, schematic::SymbolRenderer::renderIcon(sym, pal, 32));
+            symItem->setIcon(0, schematic::SymbolRenderer::renderIcon(sym, pal, 38));
         }
         catItem->setExpanded(true);
     }

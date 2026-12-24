@@ -18,6 +18,7 @@ class QComboBox;
 class QJsonObject;
 class QLabel;
 class QTabWidget;
+class QToolBar;
 class QUndoGroup;
 
 namespace qucsse::integrations {
@@ -94,6 +95,7 @@ private:
     void savePreferences();
     void applyStartupDocks();
     void applyStatusBarVisibility();
+    void rebuildMainToolbar();
     void updateWindowTitle();
     void updateTabTitle(schematic::SchematicCanvas *canvas);
     void applyActiveEngineUi(const QString &engineId);
@@ -138,6 +140,24 @@ private:
     QAction *m_runSimAction = nullptr;
     QAction *m_stopSimAction = nullptr;
     QAction *m_exportLatexAction = nullptr;
+
+    QToolBar *m_mainToolbar = nullptr;
+    QAction *m_engineComboAction = nullptr;
+    QList<QAction *> m_tbFileActions;
+    QList<QAction *> m_tbEditActions;
+    QList<QAction *> m_tbToolsActions;
+    QList<QAction *> m_tbZoomActions;
+    QList<QAction *> m_tbSimActions;
+    QAction *m_tbToggleFile = nullptr;
+    QAction *m_tbToggleEdit = nullptr;
+    QAction *m_tbToggleTools = nullptr;
+    QAction *m_tbToggleZoom = nullptr;
+    QAction *m_tbToggleSim = nullptr;
+    bool m_tbShowFile = true;
+    bool m_tbShowEdit = true;
+    bool m_tbShowTools = true;
+    bool m_tbShowZoom = true;
+    bool m_tbShowSim = true;
 
     QLabel *m_modeLabel = nullptr;
     QLabel *m_engineStatusLabel = nullptr;

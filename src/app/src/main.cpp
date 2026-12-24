@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QIcon>
+#include <QImage>
 #include <QPainter>
 #include <QPixmap>
 
@@ -19,13 +20,17 @@ QIcon buildApplicationIcon() {
     QSvgRenderer renderer(svgRes);
     if (renderer.isValid()) {
         QIcon icon;
-        for (int px : {24, 32, 48, 64, 128, 256}) {
-            QPixmap pm(px, px);
-            pm.fill(Qt::transparent);
-            QPainter painter(&pm);
+        // Render into explicit ARGB32_Premultiplied QImages so Wayland/KWin titlebars
+        // always receive a true alpha channel (no white square backing behind rounded corners).
+        for (int px : {16, 22, 24, 32, 48, 64, 128, 256}) {
+            QImage img(px, px, QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::transparent);
+            QPainter painter(&img);
             painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
             renderer.render(&painter, QRectF(0, 0, px, px));
-            icon.addPixmap(pm);
+            painter.end();
+            icon.addPixmap(QPixmap::fromImage(img));
         }
         return icon;
     }

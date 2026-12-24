@@ -581,13 +581,20 @@ void MainWindow::setupMenusAndToolbars() {
                                           tr("Zoom &In"), this, [this]() {
                                               if (m_canvas) m_canvas->zoomIn();
                                           });
-    zoomInAct->setShortcut(QKeySequence::ZoomIn);
+    zoomInAct->setShortcuts({
+        QKeySequence::ZoomIn,
+        QKeySequence(Qt::CTRL | Qt::Key_Equal),
+        QKeySequence(Qt::CTRL | Qt::Key_Plus),
+    });
 
     auto *zoomOutAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-out")),
                                            tr("Zoom &Out"), this, [this]() {
                                                if (m_canvas) m_canvas->zoomOut();
                                            });
-    zoomOutAct->setShortcut(QKeySequence::ZoomOut);
+    zoomOutAct->setShortcuts({
+        QKeySequence::ZoomOut,
+        QKeySequence(Qt::CTRL | Qt::Key_Minus),
+    });
 
     auto *resetViewAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-original")),
                                              tr("&Reset View"), this, [this]() {
@@ -602,6 +609,8 @@ void MainWindow::setupMenusAndToolbars() {
     viewMenu->addAction(m_inspectorDock->toggleViewAction());
     viewMenu->addAction(m_outputDock->toggleViewAction());
     viewMenu->addAction(m_plotDock->toggleViewAction());
+    viewMenu->addSeparator();
+    auto *toolbarMenu = viewMenu->addMenu(tr("&Main Toolbar"));
 
     // Simulation menu
     auto *simMenu = menuBar()->addMenu(tr("&Simulation"));
@@ -653,32 +662,11 @@ void MainWindow::setupMenusAndToolbars() {
     helpMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
                         &MainWindow::showAboutDialog);
 
-    // Main Toolbar
-    auto *mainToolbar = addToolBar(tr("Main"));
-    mainToolbar->setObjectName(QStringLiteral("MainToolBar"));
-    mainToolbar->addAction(newSchAct);
-    mainToolbar->addAction(openSchAct);
-    mainToolbar->addAction(saveSchAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(undoAct);
-    mainToolbar->addAction(redoAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(selectAct);
-    mainToolbar->addAction(wireAct);
-    mainToolbar->addAction(labelAct);
-    mainToolbar->addAction(codeBlockAct);
-    mainToolbar->addAction(probeAct);
-    mainToolbar->addAction(moveTextAct);
-    mainToolbar->addAction(rotateAct);
-    mainToolbar->addAction(mirrorAct);
-    mainToolbar->addAction(deleteAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(zoomInAct);
-    mainToolbar->addAction(zoomOutAct);
-    mainToolbar->addAction(resetViewAct);
-    mainToolbar->addSeparator();
+    // Main Toolbar (modular sections toggleable from View -> Main Toolbar)
+    m_mainToolbar = addToolBar(tr("Main"));
+    m_mainToolbar->setObjectName(QStringLiteral("MainToolBar"));
 
-    m_engineCombo = new QComboBox(mainToolbar);
+    m_engineCombo = new QComboBox(m_mainToolbar);
     m_engineCombo->setToolTip(tr("Select the simulation engine for the active schematic"));
     for (const auto &eng : simulation::SimulationEngineRegistry::allEngines()) {
         m_engineCombo->addItem(eng.displayName, eng.id);
@@ -688,9 +676,37 @@ void MainWindow::setupMenusAndToolbars() {
             onSimulationEngineSelected(m_engineCombo->itemData(idx).toString());
         }
     });
-    mainToolbar->addWidget(m_engineCombo);
-    mainToolbar->addAction(m_runSimAction);
-    mainToolbar->addAction(m_stopSimAction);
+    m_engineComboAction = m_mainToolbar->addWidget(m_engineCombo);
+    m_engineComboAction->setParent(this);
+
+    m_tbFileActions = {newSchAct, openSchAct, saveSchAct};
+    m_tbEditActions = {undoAct, redoAct};
+    m_tbToolsActions = {selectAct, wireAct, labelAct, codeBlockAct, probeAct,
+                        moveTextAct, rotateAct, mirrorAct, deleteAct};
+    m_tbZoomActions = {zoomInAct, zoomOutAct, resetViewAct};
+    m_tbSimActions = {m_engineComboAction, m_runSimAction, m_stopSimAction};
+
+    toolbarMenu->addAction(m_mainToolbar->toggleViewAction());
+    toolbarMenu->addSeparator();
+
+    auto makeSectionToggle = [this, toolbarMenu](const QString &label, bool &flag) -> QAction * {
+        auto *act = toolbarMenu->addAction(label);
+        act->setCheckable(true);
+        act->setChecked(flag);
+        connect(act, &QAction::toggled, this, [this, &flag](bool checked) {
+            flag = checked;
+            rebuildMainToolbar();
+            savePreferences();
+        });
+        return act;
+    };
+    m_tbToggleFile = makeSectionToggle(tr("File (New / Open / Save)"), m_tbShowFile);
+    m_tbToggleEdit = makeSectionToggle(tr("Undo / Redo"), m_tbShowEdit);
+    m_tbToggleTools = makeSectionToggle(tr("Schematic Tools"), m_tbShowTools);
+    m_tbToggleZoom = makeSectionToggle(tr("Zoom Controls"), m_tbShowZoom);
+    m_tbToggleSim = makeSectionToggle(tr("Simulation Controls"), m_tbShowSim);
+
+    rebuildMainToolbar();
 }
 
 void MainWindow::setupStatusBar() {
@@ -1674,6 +1690,26 @@ void MainWindow::loadPreferences() {
     m_statusShowNgspiceVersion =
         settings.value(QStringLiteral("statusbar/showNgspiceVersion"), true).toBool();
 
+    m_tbShowFile = settings.value(QStringLiteral("toolbar/showFile"), true).toBool();
+    m_tbShowEdit = settings.value(QStringLiteral("toolbar/showEdit"), true).toBool();
+    m_tbShowTools = settings.value(QStringLiteral("toolbar/showTools"), true).toBool();
+    m_tbShowZoom = settings.value(QStringLiteral("toolbar/showZoom"), true).toBool();
+    m_tbShowSim = settings.value(QStringLiteral("toolbar/showSimulation"), true).toBool();
+
+    auto syncToggle = [](QAction *act, bool checked) {
+        if (act) {
+            const bool prev = act->blockSignals(true);
+            act->setChecked(checked);
+            act->blockSignals(prev);
+        }
+    };
+    syncToggle(m_tbToggleFile, m_tbShowFile);
+    syncToggle(m_tbToggleEdit, m_tbShowEdit);
+    syncToggle(m_tbToggleTools, m_tbShowTools);
+    syncToggle(m_tbToggleZoom, m_tbShowZoom);
+    syncToggle(m_tbToggleSim, m_tbShowSim);
+    rebuildMainToolbar();
+
     m_userSymbolPaths = settings.value(QStringLiteral("symbols/userPaths")).toStringList();
     m_pythonExecutable = settings.value(QStringLiteral("python/executable")).toString();
 }
@@ -1697,8 +1733,56 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("statusbar/showZoom"), m_statusShowZoom);
     settings.setValue(QStringLiteral("statusbar/showCoords"), m_statusShowCoords);
     settings.setValue(QStringLiteral("statusbar/showNgspiceVersion"), m_statusShowNgspiceVersion);
+
+    settings.setValue(QStringLiteral("toolbar/showFile"), m_tbShowFile);
+    settings.setValue(QStringLiteral("toolbar/showEdit"), m_tbShowEdit);
+    settings.setValue(QStringLiteral("toolbar/showTools"), m_tbShowTools);
+    settings.setValue(QStringLiteral("toolbar/showZoom"), m_tbShowZoom);
+    settings.setValue(QStringLiteral("toolbar/showSimulation"), m_tbShowSim);
+
     settings.setValue(QStringLiteral("symbols/userPaths"), m_userSymbolPaths);
     settings.setValue(QStringLiteral("python/executable"), m_pythonExecutable);
+}
+
+void MainWindow::rebuildMainToolbar() {
+    if (!m_mainToolbar) {
+        return;
+    }
+
+    // Remove all current actions from the toolbar (deleting only transient separators)
+    const QList<QAction *> existing = m_mainToolbar->actions();
+    for (QAction *act : existing) {
+        m_mainToolbar->removeAction(act);
+        if (act->isSeparator()) {
+            act->deleteLater();
+        }
+    }
+
+    auto appendSection = [this](bool visible, const QList<QAction *> &acts, bool &anyAdded) {
+        if (!visible || acts.isEmpty()) {
+            return;
+        }
+        if (anyAdded) {
+            m_mainToolbar->addSeparator();
+        }
+        for (QAction *act : acts) {
+            if (act) {
+                m_mainToolbar->addAction(act);
+            }
+        }
+        anyAdded = true;
+    };
+
+    bool anyAdded = false;
+    appendSection(m_tbShowFile, m_tbFileActions, anyAdded);
+    appendSection(m_tbShowEdit, m_tbEditActions, anyAdded);
+    appendSection(m_tbShowTools, m_tbToolsActions, anyAdded);
+    appendSection(m_tbShowZoom, m_tbZoomActions, anyAdded);
+    appendSection(m_tbShowSim, m_tbSimActions, anyAdded);
+
+    if (m_engineCombo) {
+        m_engineCombo->setVisible(m_tbShowSim);
+    }
 }
 
 void MainWindow::applyStatusBarVisibility() {

@@ -1,6 +1,7 @@
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QFont>
+#include <QImage>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
@@ -25,24 +26,35 @@ QColor roleColor(const QString &role, const QPalette &palette, bool selected) {
     return palette.color(QPalette::WindowText);
 }
 
-} // namespace
-
-void SymbolRenderer::paintSymbol(QPainter *painter,
-                                 const core::SymbolDefinition &symbol,
-                                 const QPalette &palette,
-                                 bool selected,
-                                 bool ghost) {
+void paintSymbolGeometry(QPainter *painter,
+                         const core::SymbolDefinition &symbol,
+                         const QPalette &palette,
+                         bool selected,
+                         bool ghost,
+                         bool iconMode,
+                         double iconScale) {
     painter->save();
     if (ghost) {
         painter->setOpacity(0.55);
     }
 
     for (const auto &prim : symbol.primitives) {
-        QColor color = roleColor(prim.role, palette, selected);
-        const double baseWidth = (prim.strokeWidth > 0.0) ? prim.strokeWidth : 1.8;
-        const double width = selected ? (baseWidth + 0.6) : baseWidth;
-        QPen pen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-        painter->setPen(pen);
+        const QColor color = roleColor(prim.role, palette, selected);
+        const bool pureFill = prim.filled && prim.strokeWidth > 0.0 && prim.strokeWidth <= 0.5;
+
+        if (pureFill && !selected) {
+            painter->setPen(Qt::NoPen);
+        } else {
+            const double baseWidth = (prim.strokeWidth > 0.0) ? prim.strokeWidth : 1.8;
+            double width = selected ? (baseWidth + 0.6) : baseWidth;
+            if (iconMode && iconScale > 0.0) {
+                // Keep icon strokes bold and legible when scaled down into palette thumbnails
+                const double targetLogicalPx = (baseWidth >= 2.4) ? 1.85 : 1.45;
+                width = std::max(width, targetLogicalPx / iconScale);
+            }
+            QPen pen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            painter->setPen(pen);
+        }
         painter->setBrush(prim.filled ? QBrush(color) : Qt::NoBrush);
 
         switch (prim.type) {
@@ -70,6 +82,10 @@ void SymbolRenderer::paintSymbol(QPainter *painter,
                              static_cast<int>(prim.spanAngleDeg * 16.0));
             break;
         case core::PrimitiveType::Text: {
+            if (iconMode && prim.fontSize < 7.5) {
+                // Tiny auxiliary labels (e.g. V+/V-) blur inside small 38px thumbnails
+                break;
+            }
             QFont f = painter->font();
             f.setPointSizeF(prim.fontSize);
             painter->setFont(f);
@@ -79,36 +95,61 @@ void SymbolRenderer::paintSymbol(QPainter *painter,
         }
     }
 
-    // Subtle terminal dots on pins
-    QColor pinColor = selected ? palette.color(QPalette::Highlight) : palette.color(QPalette::Link);
-    painter->setPen(QPen(pinColor, 1.2));
-    painter->setBrush(palette.color(QPalette::Base));
-    for (const auto &pin : symbol.pins) {
-        painter->drawEllipse(pin.position, 2.6, 2.6);
+    // Subtle terminal dots on schematic canvas (omitted in compact palette thumbnails for clarity)
+    if (!iconMode) {
+        QColor pinColor =
+            selected ? palette.color(QPalette::Highlight) : palette.color(QPalette::Link);
+        painter->setPen(QPen(pinColor, 1.2));
+        painter->setBrush(palette.color(QPalette::Base));
+        for (const auto &pin : symbol.pins) {
+            painter->drawEllipse(pin.position, 2.6, 2.6);
+        }
     }
 
     painter->restore();
 }
 
+} // namespace
+
+void SymbolRenderer::paintSymbol(QPainter *painter,
+                                 const core::SymbolDefinition &symbol,
+                                 const QPalette &palette,
+                                 bool selected,
+                                 bool ghost) {
+    paintSymbolGeometry(painter, symbol, palette, selected, ghost, false, 1.0);
+}
+
 QIcon SymbolRenderer::renderIcon(const core::SymbolDefinition &symbol,
                                  const QPalette &palette,
                                  int size) {
-    QPixmap pixmap(size, size);
-    pixmap.fill(Qt::transparent);
-
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-
     const QRectF bounds = symbol.boundingRect();
     const double maxDim = std::max(bounds.width(), bounds.height());
-    const double scale = (maxDim > 1.0) ? ((size - 8.0) / maxDim) : 1.0;
+    const double scale = (maxDim > 1.0) ? ((size - 6.0) / maxDim) : 1.0;
 
-    painter.translate(size / 2.0, size / 2.0);
-    painter.scale(scale, scale);
-    painter.translate(-bounds.center());
+    QIcon icon;
+    // Generate crisp HiDPI pixmaps (1x, 2x, 3x) with true alpha so icons stay sharp on Wayland/fractional scaling
+    for (int dpr : {1, 2, 3}) {
+        const int physSize = size * dpr;
+        QImage image(physSize, physSize, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
 
-    paintSymbol(&painter, symbol, palette, false, false);
-    return QIcon(pixmap);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter.scale(static_cast<double>(dpr), static_cast<double>(dpr));
+        painter.translate(size / 2.0, size / 2.0);
+        painter.scale(scale, scale);
+        painter.translate(-bounds.center());
+
+        paintSymbolGeometry(&painter, symbol, palette, false, false, true, scale);
+        painter.end();
+
+        QPixmap pixmap = QPixmap::fromImage(image);
+        pixmap.setDevicePixelRatio(static_cast<qreal>(dpr));
+        icon.addPixmap(pixmap);
+    }
+
+    return icon;
 }
 
 } // namespace qucsse::schematic
