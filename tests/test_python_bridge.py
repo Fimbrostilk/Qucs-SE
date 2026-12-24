@@ -38,6 +38,8 @@ class TestQucsSePythonPackage(unittest.TestCase):
         self.assertAlmostEqual(parse_si_value("100n") or 0.0, 1e-7)
         self.assertAlmostEqual(parse_si_value("1Meg") or 0.0, 1e6)
         self.assertAlmostEqual(parse_si_value("2.2u") or 0.0, 2.2e-6)
+        self.assertAlmostEqual(parse_si_value("{1/8}") or 0.0, 0.125)
+        self.assertAlmostEqual(parse_si_value("1/4") or 0.0, 0.25)
         self.assertIsNone(parse_si_value("DC 0 AC 1"))
 
     def test_load_starter_rc_schematic_and_nets(self) -> None:
@@ -162,6 +164,40 @@ class TestQucsSePythonPackage(unittest.TestCase):
         self.assertIn("C1", imp["summary_text"])
         self.assertIn("Ω", imp["summary_text"])
         self.assertIn("∠", imp["summary_text"])
+
+    @unittest.skipUnless(HAS_LCAPY, "lcapy not installed in test python interpreter")
+    def test_exact_fractions_and_math_functions_in_lcapy(self) -> None:
+        from qucsse_py.schematic import Schematic
+
+        doc = {
+            "title": "Fractions",
+            "components": [
+                {"id": "c1", "designator": "R1", "symbolId": "circuitikz:R", "x": 0, "y": 0, "rotation": 0, "mirrorX": False, "parameters": {"value": "2"}},
+                {"id": "c2", "designator": "C1", "symbolId": "circuitikz:C", "x": 80, "y": 40, "rotation": 90, "mirrorX": False, "parameters": {"value": "{1/8}"}},
+                {"id": "c3", "designator": "C2", "symbolId": "circuitikz:C", "x": 160, "y": 40, "rotation": 90, "mirrorX": False, "parameters": {"value": "1/4"}},
+                {"id": "g1", "designator": "GND1", "symbolId": "circuitikz:ground", "x": 80, "y": 80, "rotation": 0, "mirrorX": False, "parameters": {}},
+            ],
+            "wires": [
+                {"id": "w1", "x1": 40, "y1": 0, "x2": 160, "y2": 0},
+                {"id": "w2", "x1": 80, "y1": 80, "x2": 160, "y2": 80},
+            ],
+            "labels": [{"id": "l1", "name": "a", "x": -40, "y": 0}],
+        }
+        sch = Schematic.from_dict(doc)
+        res = run_symbolic_analysis(
+            sch,
+            analysis_type="impedance",
+            node_pos="a",
+            node_neg="0",
+            symbolic=False,
+            omega_value="4",
+            omega_unit="rad/s",
+        )
+        self.assertTrue(res["ok"], res.get("error"))
+        self.assertEqual(res["warnings"], [])
+        self.assertIn("2 - 2*j/3", res["summary_text"])
+        ck = to_circuitikz(sch, symbolic=False)
+        self.assertIn(r"\frac{1}{8}", ck["latex"])
 
 
 if __name__ == "__main__":

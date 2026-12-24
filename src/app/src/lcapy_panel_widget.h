@@ -5,6 +5,7 @@
 #include "qucsse/integrations/python_bridge.h"
 
 #include <QJsonObject>
+#include <QMap>
 #include <QStringList>
 #include <QWidget>
 
@@ -34,12 +35,17 @@ public:
 
     void refreshExports();
     void showCircuiTikzTab();
+    void loadSymbolicCardForEdit(const core::SymbolicCardInstance &card);
+    void rehydrateCardSvgs(const QList<core::SymbolicCardInstance> &cards);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
     void openTextInEditorRequested(const QString &text, const QString &highlightingMode);
+    void embedSymbolicCardRequested(const qucsse::core::SymbolicCardInstance &card);
+    void updateSymbolicCardRequested(const qucsse::core::SymbolicCardInstance &card);
+    void symbolicCardSvgRendered(const QString &cardId, const QString &svg);
     void configurePythonRequested();
     void statusMessageRequested(const QString &message);
 
@@ -53,8 +59,10 @@ private slots:
     void renderCircuiTikzSvg();
     void exportCircuiTikzToFile();
     void saveLcapyScriptToFile();
+    void emitEmbedSymbolicCard(bool updateExisting);
 
 private:
+    core::SymbolicCardInstance buildCurrentSymbolicCard(const QString &existingId = QString()) const;
     QJsonObject baseRequestParams() const;
     QString currentThemeForegroundHex() const;
     void updateNodeSelectors(const QStringList &nets);
@@ -68,12 +76,16 @@ private:
     QString m_lastLcapyScript;
     QString m_lastSymbolicLatex;
     QString m_lastSymbolicText;
+    QString m_lastSymbolicSvg;
+    QString m_editingCardId;
+    QPointF m_editingCardPos;
     bool m_hasLatexSvgSupport = false;
 
     quint64 m_pendingAnalysisId = 0;
     quint64 m_pendingLcapyId = 0;
     quint64 m_pendingCircuitikzId = 0;
     quint64 m_pendingSvgId = 0;
+    QMap<quint64, QString> m_pendingCardSvgIds;
 
     QComboBox *m_valueModeCombo = nullptr;
     QLabel *m_envStatusLabel = nullptr;
@@ -94,6 +106,8 @@ private:
     QLineEdit *m_omegaEdit = nullptr;
     QCheckBox *m_renderMathSvgCheck = nullptr;
     QPushButton *m_computeBtn = nullptr;
+    QPushButton *m_embedCardBtn = nullptr;
+    QPushButton *m_updateCardBtn = nullptr;
     QScrollArea *m_mathSvgScroll = nullptr;
     SvgPreviewCanvas *m_mathSvgView = nullptr;
     QPlainTextEdit *m_symbolicOutputEdit = nullptr;

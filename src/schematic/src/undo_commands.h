@@ -76,6 +76,33 @@ private:
     core::ResultTableInstance m_table;
 };
 
+class AddSymbolicCardCommand final : public QUndoCommand {
+public:
+    AddSymbolicCardCommand(SchematicCanvas *canvas, core::SymbolicCardInstance card);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    core::SymbolicCardInstance m_card;
+};
+
+class EditSymbolicCardCommand final : public QUndoCommand {
+public:
+    EditSymbolicCardCommand(SchematicCanvas *canvas,
+                            QString cardId,
+                            core::SymbolicCardInstance oldState,
+                            core::SymbolicCardInstance newState);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    QString m_cardId;
+    core::SymbolicCardInstance m_oldState;
+    core::SymbolicCardInstance m_newState;
+};
+
 class DeleteItemsCommand final : public QUndoCommand {
 public:
     DeleteItemsCommand(SchematicCanvas *canvas,
@@ -84,7 +111,8 @@ public:
                        QList<core::NetLabel> labels,
                        QList<core::EmbeddedPlotInstance> embeddedPlots = {},
                        QList<core::CodeBlockInstance> codeBlocks = {},
-                       QList<core::ResultTableInstance> resultTables = {});
+                       QList<core::ResultTableInstance> resultTables = {},
+                       QList<core::SymbolicCardInstance> symbolicCards = {});
     void undo() override;
     void redo() override;
 
@@ -96,11 +124,22 @@ private:
     QList<core::EmbeddedPlotInstance> m_embeddedPlots;
     QList<core::CodeBlockInstance> m_codeBlocks;
     QList<core::ResultTableInstance> m_resultTables;
+    QList<core::SymbolicCardInstance> m_symbolicCards;
 };
 
 class MoveItemsCommand final : public QUndoCommand {
 public:
-    enum class TargetKind { Component, Label, Wire, ComponentText, LabelTag, EmbeddedPlot, CodeBlock, ResultTable };
+    enum class TargetKind {
+        Component,
+        Label,
+        Wire,
+        ComponentText,
+        LabelTag,
+        EmbeddedPlot,
+        CodeBlock,
+        ResultTable,
+        SymbolicCard
+    };
 
     struct Entry {
         QString id;

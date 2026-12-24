@@ -315,9 +315,24 @@ LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *
             emit statusMessageRequested(tr("Copied LaTeX equation to clipboard."));
         }
     });
+    m_embedCardBtn = new QPushButton(tr("Embed on Schematic"), symTab);
+    m_embedCardBtn->setEnabled(false);
+    m_embedCardBtn->setToolTip(
+        tr("Place this symbolic Lcapy result as a card directly on the schematic canvas."));
+    connect(m_embedCardBtn, &QPushButton::clicked, this,
+            [this]() { emitEmbedSymbolicCard(false); });
+
+    m_updateCardBtn = new QPushButton(tr("Update Card on Schematic"), symTab);
+    m_updateCardBtn->setVisible(false);
+    m_updateCardBtn->setEnabled(false);
+    connect(m_updateCardBtn, &QPushButton::clicked, this,
+            [this]() { emitEmbedSymbolicCard(true); });
+
     symBtns->addWidget(copySymTextBtn);
     symBtns->addWidget(copySymLatexBtn);
     symBtns->addStretch(1);
+    symBtns->addWidget(m_updateCardBtn);
+    symBtns->addWidget(m_embedCardBtn);
     symLayout->addLayout(symBtns);
 
     m_tabs->addTab(symTab, tr("Symbolic Analysis"));
@@ -523,6 +538,118 @@ void LcapyPanelWidget::showCircuiTikzTab() {
     requestCircuiTikzExport();
 }
 
+void LcapyPanelWidget::loadSymbolicCardForEdit(const core::SymbolicCardInstance &card) {
+    m_tabs->setCurrentIndex(0);
+    m_editingCardId = card.id;
+    m_editingCardPos = card.position;
+
+    const int valIdx = m_valueModeCombo->findData(card.symbolicValues);
+    if (valIdx >= 0) {
+        m_valueModeCombo->blockSignals(true);
+        m_valueModeCombo->setCurrentIndex(valIdx);
+        m_valueModeCombo->blockSignals(false);
+    }
+
+    const int typeIdx = m_analysisTypeCombo->findData(card.analysisType);
+    if (typeIdx >= 0) {
+        m_analysisTypeCombo->setCurrentIndex(typeIdx);
+    }
+    if (!card.nodePos.isEmpty()) {
+        m_nodePosCombo->setCurrentText(card.nodePos);
+    }
+    if (!card.nodeNeg.isEmpty()) {
+        m_nodeNegCombo->setCurrentText(card.nodeNeg);
+    }
+    if (!card.inPos.isEmpty()) {
+        m_inPosCombo->setCurrentText(card.inPos);
+    }
+    if (!card.inNeg.isEmpty()) {
+        m_inNegCombo->setCurrentText(card.inNeg);
+    }
+    m_removePortSourcesCheck->setChecked(card.removePortSources);
+    m_omegaEdit->setText(card.omegaValue);
+    const int unitIdx = m_omegaUnitCombo->findData(card.omegaUnit);
+    if (unitIdx >= 0) {
+        m_omegaUnitCombo->setCurrentIndex(unitIdx);
+    }
+
+    m_updateCardBtn->setVisible(true);
+    runSymbolicAnalysis();
+}
+
+void LcapyPanelWidget::rehydrateCardSvgs(const QList<core::SymbolicCardInstance> &cards) {
+    if (!m_bridge) {
+        return;
+    }
+    for (const auto &card : cards) {
+        if (!card.cachedSvg.isEmpty() || card.latex.trimmed().isEmpty()) {
+            continue;
+        }
+        QJsonObject params;
+        params.insert(QStringLiteral("tex"), card.latex);
+        params.insert(QStringLiteral("is_math"), true);
+        params.insert(QStringLiteral("fg_hex"), currentThemeForegroundHex());
+        const quint64 reqId = m_bridge->sendRequest(QStringLiteral("render_svg"), params);
+        m_pendingCardSvgIds.insert(reqId, card.id);
+    }
+}
+
+core::SymbolicCardInstance LcapyPanelWidget::buildCurrentSymbolicCard(const QString &existingId) const {
+    core::SymbolicCardInstance card;
+    card.id = existingId.isEmpty() ? core::SchematicDocument::generateId(QStringLiteral("sym"))
+                                   : existingId;
+    const QString kind = m_analysisTypeCombo->currentData().toString();
+    const QString np = m_nodePosCombo->currentText().trimmed();
+    const QString nn = m_nodeNegCombo->currentText().trimmed();
+    const QString ip = m_inPosCombo->currentText().trimmed();
+    const QString in = m_inNegCombo->currentText().trimmed();
+
+    if (kind == QStringLiteral("impedance")) {
+        card.title = tr("Impedance Z(%1, %2)").arg(np, nn);
+    } else if (kind == QStringLiteral("transfer")) {
+        card.title = tr("Transfer H(%1,%2 → %3,%4)").arg(ip, in, np, nn);
+    } else if (kind == QStringLiteral("node_voltage")) {
+        card.title = (nn == QStringLiteral("0")) ? tr("Node Voltage V(%1)").arg(np)
+                                                 : tr("Voltage V(%1, %2)").arg(np, nn);
+    } else if (kind == QStringLiteral("thevenin")) {
+        card.title = tr("Thevenin (%1, %2)").arg(np, nn);
+    } else if (kind == QStringLiteral("norton")) {
+        card.title = tr("Norton (%1, %2)").arg(np, nn);
+    } else if (kind == QStringLiteral("nodal_equations")) {
+        card.title = tr("Nodal Equations");
+    } else {
+        card.title = tr("Symbolic Result");
+    }
+
+    card.analysisType = kind;
+    card.nodePos = np;
+    card.nodeNeg = nn;
+    card.inPos = ip;
+    card.inNeg = in;
+    card.symbolicValues = m_valueModeCombo->currentData().toBool();
+    card.removePortSources = m_removePortSourcesCheck->isChecked();
+    card.omegaValue = m_omegaEdit->text().trimmed();
+    card.omegaUnit = m_omegaUnitCombo->currentData().toString();
+    card.summaryText = m_lastSymbolicText;
+    card.latex = m_lastSymbolicLatex;
+    card.cachedSvg = m_lastSymbolicSvg;
+    if (!existingId.isEmpty()) {
+        card.position = m_editingCardPos;
+    }
+    return card;
+}
+
+void LcapyPanelWidget::emitEmbedSymbolicCard(bool updateExisting) {
+    if (m_lastSymbolicText.isEmpty()) {
+        return;
+    }
+    if (updateExisting && !m_editingCardId.isEmpty()) {
+        emit updateSymbolicCardRequested(buildCurrentSymbolicCard(m_editingCardId));
+    } else {
+        emit embedSymbolicCardRequested(buildCurrentSymbolicCard());
+    }
+}
+
 bool LcapyPanelWidget::eventFilter(QObject *watched, QEvent *event) {
     if (m_circuitikzSvgScroll && watched == m_circuitikzSvgScroll->viewport() &&
         (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
@@ -675,11 +802,16 @@ void LcapyPanelWidget::onBridgeResponse(quint64 requestId,
             outLines << tr("Error: %1").arg(result.value(QStringLiteral("error")).toString());
             m_symbolicOutputEdit->setPlainText(outLines.join(QLatin1Char('\n')));
             m_mathSvgView->setPlaceholder(result.value(QStringLiteral("error")).toString());
+            m_embedCardBtn->setEnabled(false);
+            m_updateCardBtn->setEnabled(false);
             return;
         }
 
         m_lastSymbolicText = result.value(QStringLiteral("summary_text")).toString();
         m_lastSymbolicLatex = result.value(QStringLiteral("latex")).toString();
+        m_lastSymbolicSvg = result.value(QStringLiteral("svg")).toString();
+        m_embedCardBtn->setEnabled(!m_lastSymbolicText.isEmpty());
+        m_updateCardBtn->setEnabled(!m_lastSymbolicText.isEmpty() && !m_editingCardId.isEmpty());
 
         if (!outLines.isEmpty()) {
             outLines << QString();
@@ -690,13 +822,23 @@ void LcapyPanelWidget::onBridgeResponse(quint64 requestId,
         outLines << m_lastSymbolicLatex;
         m_symbolicOutputEdit->setPlainText(outLines.join(QLatin1Char('\n')));
 
-        const QString svg = result.value(QStringLiteral("svg")).toString();
-        if (!svg.isEmpty()) {
-            m_mathSvgView->setSvgData(svg.toUtf8(), 1.35);
+        if (!m_lastSymbolicSvg.isEmpty()) {
+            m_mathSvgView->setSvgData(m_lastSymbolicSvg.toUtf8(), 1.35);
         } else {
             const QString svgErr = result.value(QStringLiteral("svg_error")).toString();
             m_mathSvgView->setPlaceholder(
                 svgErr.isEmpty() ? tr("SVG math preview disabled.") : svgErr);
+        }
+        return;
+    }
+
+    if (m_pendingCardSvgIds.contains(requestId)) {
+        const QString cardId = m_pendingCardSvgIds.take(requestId);
+        if (error.isEmpty() && result.value(QStringLiteral("ok")).toBool(false)) {
+            const QString svg = result.value(QStringLiteral("svg")).toString();
+            if (!svg.isEmpty()) {
+                emit symbolicCardSvgRendered(cardId, svg);
+            }
         }
         return;
     }

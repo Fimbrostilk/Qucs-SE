@@ -91,6 +91,9 @@ public:
     void addEmbeddedPlot(const QJsonObject &figureJson);
     void addCodeBlockAtSuggestedPos(core::CodeBlockInstance block);
     void addResultTableAtSuggestedPos(core::ResultTableInstance table);
+    void addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance card);
+    void updateSymbolicCardInstance(const core::SymbolicCardInstance &updated);
+    void setSymbolicCardCachedSvg(const QString &cardId, const QString &svg);
 
     // Called by QUndoCommand subclasses after mutating m_document.
     void notifyDocumentMutated(const QSet<QString> &preserveSelectionIds = {});
@@ -127,6 +130,7 @@ signals:
     void labelDoubleClicked(const QString &labelId);
     void codeBlockDoubleClicked(const QString &codeBlockId);
     void resultTableDoubleClicked(const QString &resultTableId);
+    void symbolicCardDoubleClicked(const QString &cardId);
     void embeddedPlotDoubleClicked(const QString &embeddedPlotId);
     void netProbed(const QString &netName);
     void componentCurrentProbed(const QString &designator);

@@ -365,6 +365,38 @@ private slots:
         QCOMPARE(restored->resultTables().first().rows.size(), 1);
         QCOMPARE(restored->resultTables().first().rows.first().unit, QStringLiteral("Ω"));
     }
+
+    void symbolicCardRoundTripsWithoutSvgBloat() {
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        qucsse::core::SymbolicCardInstance sc;
+        sc.id = QStringLiteral("sym-1");
+        sc.title = QStringLiteral("Impedance Z(a, b)");
+        sc.analysisType = QStringLiteral("impedance");
+        sc.nodePos = QStringLiteral("in");
+        sc.nodeNeg = QStringLiteral("0");
+        sc.symbolicValues = false;
+        sc.omegaValue = QStringLiteral("4");
+        sc.omegaUnit = QStringLiteral("rad/s");
+        sc.summaryText = QStringLiteral("Z(in, 0)(s) = 2 + 8/(3*s)");
+        sc.latex = QStringLiteral("Z(s) = 2 + \\frac{8}{3 s}");
+        sc.cachedSvg = QStringLiteral("<svg>should-not-serialize</svg>");
+        sc.position = QPointF(220.0, -40.0);
+        doc.addSymbolicCard(sc);
+
+        QString err;
+        const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
+        QVERIFY(!bytes.contains("should-not-serialize"));
+        const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
+        QVERIFY2(restored.has_value(), qPrintable(err));
+        QCOMPARE(restored->symbolicCards().size(), 1);
+        const auto &r = restored->symbolicCards().first();
+        QCOMPARE(r.title, QStringLiteral("Impedance Z(a, b)"));
+        QCOMPARE(r.omegaValue, QStringLiteral("4"));
+        QCOMPARE(r.omegaUnit, QStringLiteral("rad/s"));
+        QCOMPARE(r.symbolicValues, false);
+        QCOMPARE(r.summaryText, sc.summaryText);
+        QVERIFY(r.cachedSvg.isEmpty());
+    }
 };
 
 QTEST_MAIN(CoreTest)

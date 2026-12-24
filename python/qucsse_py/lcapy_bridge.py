@@ -11,7 +11,14 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .schematic import ResolvedComponent, Schematic, parse_si_value
+from .schematic import (
+    ResolvedComponent,
+    Schematic,
+    expand_si_in_expr,
+    format_lcapy_value_expr,
+    parse_si_value,
+    strip_spice_braces,
+)
 
 _SIN_RE = re.compile(
     r"sin\s*\(\s*([^\s,]+)\s+([^\s,]+)\s+([^\s,)]+)(?:\s+([^\s,)]+))?",
@@ -54,12 +61,16 @@ def _escape_latex_text(text: str) -> str:
 
 
 def _format_value_latex(raw_val: str, prefix: str) -> str:
-    """Format a component value nicely for CircuiTikZ labels (e.g. '4.7k' -> '$4.7\\,\\mathrm{k\\Omega}$')."""
-    txt = raw_val.strip()
+    """Format a component value nicely for CircuiTikZ labels (e.g. '4.7k', '{1/8}' -> '$\\frac{1}{8}\\,\\mathrm{F}$')."""
+    txt = strip_spice_braces(raw_val)
     if not txt:
         return ""
     unit_map = {"R": r"\Omega", "C": "F", "L": "H"}
     unit = unit_map.get(prefix.upper(), "")
+    m_frac = re.fullmatch(r"([+-]?\d+)\s*/\s*(\d+)", txt)
+    if m_frac:
+        unit_tex = rf"\,\mathrm{{{unit}}}" if unit else ""
+        return rf"$\frac{{{m_frac.group(1)}}}{{{m_frac.group(2)}}}{unit_tex}$"
     m = re.match(
         r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(meg|[tgkmunpfµμ])?$",
         txt,
@@ -120,8 +131,13 @@ def _source_lcapy_spec(raw_value: str, symbolic: bool) -> str:
             return f"dc {_format_number(dc)}"
 
     scalar = parse_si_value(txt)
-    if scalar is not None:
+    if scalar is not None and not re.search(r"[/()]", strip_spice_braces(txt)):
         return f"dc {_format_number(scalar)}"
+
+    # Allow Lcapy exact expressions and time-domain functions (e.g. '10*cos(4*t)', '{1/2}', 'u(t)')
+    expr_spec = format_lcapy_value_expr(txt)
+    if expr_spec is not None:
+        return expr_spec
     return ""
 
 
@@ -163,9 +179,9 @@ def _lcapy_component_line(
             des = f"{prefix}_{des}"
         if symbolic:
             return f"{des} {n1} {n2}{hint}"
-        val = parse_si_value(comp.value)
-        if val is not None:
-            return f"{des} {n1} {n2} {_format_number(val)}{hint}"
+        expr_val = format_lcapy_value_expr(comp.value)
+        if expr_val is not None:
+            return f"{des} {n1} {n2} {expr_val}{hint}"
         warnings.append(
             f"Could not parse numeric value '{comp.value}' for {comp.designator}; using symbolic."
         )
@@ -199,8 +215,8 @@ def _lcapy_component_line(
             des = f"{prefix}_{des}"
         if symbolic:
             return f"{des} {n_p} {n_m} {nc_p} {nc_m}"
-        val = parse_si_value(comp.value)
-        val_s = _format_number(val) if val is not None else comp.value
+        expr_val = format_lcapy_value_expr(comp.value)
+        val_s = expr_val if expr_val is not None else comp.value
         return f"{des} {n_p} {n_m} {nc_p} {nc_m} {val_s}"
 
     # Transformer (ideal)
@@ -350,49 +366,71 @@ def _evaluate_expr_at_omega(
     unit_kind: str,
     omega_display: str,
 ) -> Optional[Dict[str, str]]:
-    """Substitute omega (and component SI values from schematic) into an Lcapy expression."""
+    """Substitute omega (and exact component expressions/SI values) into an Lcapy expression."""
     try:
         import sympy as sp  # type: ignore
 
         sym_expr = expr.sympy if hasattr(expr, "sympy") else sp.sympify(expr)
-        comp_vals: Dict[str, float] = {}
+        comp_vals: Dict[str, Any] = {}
         for comp in schematic.components:
             if comp.is_ground or comp.is_power_rail:
                 continue
-            v = parse_si_value(comp.value)
-            if v is not None:
-                des = re.sub(r"[^A-Za-z0-9_]", "_", comp.designator.strip())
-                comp_vals[des] = v
-                # Also match without underscore if needed
-                comp_vals[des.replace("_", "")] = v
+            raw_v = strip_spice_braces(comp.value)
+            if not raw_v or re.search(r"\b(dc|ac|pulse|pwl|sffm)\b", raw_v, re.IGNORECASE):
+                continue
+            des = re.sub(r"[^A-Za-z0-9_]", "_", comp.designator.strip())
+            parsed_sym = None
+            try:
+                expanded = expand_si_in_expr(raw_v).replace("^", "**")
+                parsed_sym = sp.sympify(expanded, rational=True)
+            except Exception:
+                v_num = parse_si_value(raw_v)
+                if v_num is not None:
+                    parsed_sym = sp.Float(v_num)
+            if parsed_sym is not None:
+                comp_vals[des] = parsed_sym
+                comp_vals[des.replace("_", "")] = parsed_sym
+
+        # Keep exact rational omega when integer/clean fraction (e.g. ω = 4 rad/s)
+        if abs(omega_rad_s - round(omega_rad_s)) < 1e-12:
+            omega_sym = sp.Integer(int(round(omega_rad_s)))
+        else:
+            omega_sym = sp.Float(omega_rad_s)
 
         subs: Dict[Any, Any] = {}
         for sym in list(sym_expr.free_symbols):
             name = sym.name
             if name == "omega":
-                subs[sym] = sp.Float(omega_rad_s)
+                subs[sym] = omega_sym
             elif name == "f":
-                subs[sym] = sp.Float(omega_rad_s / (2.0 * math.pi))
+                subs[sym] = omega_sym / (2 * sp.pi)
             elif name == "s":
-                subs[sym] = sp.I * sp.Float(omega_rad_s)
+                subs[sym] = sp.I * omega_sym
             elif name in comp_vals:
-                subs[sym] = sp.Float(comp_vals[name])
+                subs[sym] = comp_vals[name]
 
         evaluated = sp.simplify(sym_expr.subs(subs))
         num = sp.N(evaluated, 12)
         if not num.free_symbols:
             cval = complex(num)
             plain, latex = _format_complex_eval(cval, unit_kind=unit_kind)
+            # Prepend exact rational/radical form if clean and non-floating
+            if not evaluated.atoms(sp.Float):
+                exact_str = str(evaluated).replace("*I", "*j").replace("I", "j")
+                exact_tex = sp.latex(evaluated).replace(r"i", r"\mathrm{j}")
+                if len(exact_str) <= 36 and exact_str != plain:
+                    plain = f"{exact_str}  =  {plain}"
+                    latex = rf"{exact_tex} = {latex}"
             return {
                 "name": f"{label_prefix} @ {omega_display}",
                 "text": plain,
                 "latex": latex,
             }
-        # Partially substituted (e.g. still depends on symbolic V1(s))
+        # Partially substituted (e.g. still depends on symbolic R0 or V1(s))
         return {
             "name": f"{label_prefix} @ {omega_display}",
-            "text": str(num),
-            "latex": sp.latex(num),
+            "text": str(evaluated),
+            "latex": sp.latex(evaluated),
         }
     except Exception:
         return None

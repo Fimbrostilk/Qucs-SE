@@ -14,6 +14,12 @@
 #include <QString>
 #include <QStringList>
 
+#include <memory>
+
+#ifdef QUCSSE_HAVE_QT_SVG
+class QSvgRenderer;
+#endif
+
 namespace qucsse::schematic {
 
 enum class ItemKind {
@@ -26,6 +32,7 @@ enum class ItemKind {
     EmbeddedPlot = QGraphicsItem::UserType + 7,
     CodeBlock = QGraphicsItem::UserType + 8,
     ResultTable = QGraphicsItem::UserType + 9,
+    SymbolicCard = QGraphicsItem::UserType + 10,
 };
 
 class ComponentTextGraphicsItem;
@@ -317,6 +324,44 @@ private:
     QPointF m_dragStartPos;
     QRectF m_cardRect;
     QList<qreal> m_colWidths;
+};
+
+class SymbolicCardGraphicsItem final : public QGraphicsItem {
+public:
+    SymbolicCardGraphicsItem(core::SymbolicCardInstance instance,
+                             int gridStep,
+                             bool ghost = false);
+    ~SymbolicCardGraphicsItem() override;
+
+    int type() const override { return static_cast<int>(ItemKind::SymbolicCard); }
+    QRectF boundingRect() const override;
+    void paint(QPainter *painter,
+               const QStyleOptionGraphicsItem *option,
+               QWidget *widget) override;
+
+    const QString &cardId() const { return m_instance.id; }
+    const core::SymbolicCardInstance &instance() const { return m_instance; }
+    const QPointF &dragStartPos() const { return m_dragStartPos; }
+    void rememberDragStart() { m_dragStartPos = pos(); }
+
+    void setCachedSvg(const QString &svg);
+
+protected:
+    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
+
+private:
+    void computeLayout();
+
+    core::SymbolicCardInstance m_instance;
+    int m_gridStep = 20;
+    bool m_ghost = false;
+    QPointF m_dragStartPos;
+    QRectF m_cardRect;
+    QSizeF m_svgTargetSize;
+    bool m_hasValidSvg = false;
+#ifdef QUCSSE_HAVE_QT_SVG
+    std::unique_ptr<QSvgRenderer> m_svgRenderer;
+#endif
 };
 
 } // namespace qucsse::schematic

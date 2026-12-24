@@ -80,9 +80,65 @@ _SI_NUM_RE = re.compile(
     re.IGNORECASE,
 )
 
+_EMBEDDED_SI_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(meg|[tgkmunpfµμ])(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
 
-def parse_si_value(text: str) -> Optional[float]:
-    """Parse a SPICE-style engineering value (e.g. '4.7k', '100n', '1Meg', '0.1u') to float."""
+_SAFE_MATH_FUNCS: Dict[str, Any] = {
+    "pi": math.pi,
+    "PI": math.pi,
+    "e": math.e,
+    "sqrt": math.sqrt,
+    "sin": math.sin,
+    "cos": math.cos,
+    "tan": math.tan,
+    "exp": math.exp,
+    "log": math.log,
+    "ln": math.log,
+    "abs": abs,
+}
+
+
+def strip_spice_braces(text: str) -> str:
+    """Strip balanced outer SPICE parameter braces '{...}' if present."""
+    txt = (text or "").strip()
+    while len(txt) >= 2 and txt[0] == "{" and txt[-1] == "}":
+        depth = 0
+        wraps_all = True
+        for i, ch in enumerate(txt):
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0 and i < len(txt) - 1:
+                    wraps_all = False
+                    break
+        if wraps_all and depth == 0:
+            txt = txt[1:-1].strip()
+        else:
+            break
+    return txt
+
+
+def expand_si_in_expr(text: str) -> str:
+    """Expand SPICE SI suffixes inside a math expression (e.g. '1/(2*5k)' -> '1/(2*5000)')."""
+    cleaned = strip_spice_braces(text)
+
+    def _repl(m: re.Match[str]) -> str:
+        full = m.group(0)
+        val = parse_si_number(full)
+        if val is None:
+            return full
+        if abs(val) >= 1e-3 and abs(val) < 1e9 and abs(val - round(val)) < 1e-12:
+            return str(int(round(val)))
+        return f"{val:.12g}"
+
+    return _EMBEDDED_SI_RE.sub(_repl, cleaned)
+
+
+def parse_si_number(text: str) -> Optional[float]:
+    """Parse a single SPICE-style scalar value (e.g. '4.7k', '100n', '1Meg') to float."""
     if not text:
         return None
     m = _SI_NUM_RE.match(text.strip())
@@ -96,6 +152,55 @@ def parse_si_value(text: str) -> Optional[float]:
             return None
         return base * scale
     return base
+
+
+def parse_si_value(text: str) -> Optional[float]:
+    """Parse a SPICE value, fraction, or pure numeric math expression (e.g. '{1/8}', '1/4', '4.7k')."""
+    cleaned = strip_spice_braces(text)
+    if not cleaned:
+        return None
+    direct = parse_si_number(cleaned)
+    if direct is not None:
+        return direct
+    # Try safe pure-numeric expression evaluation (fractions, sqrt, pi, SI prefixes)
+    expanded = expand_si_in_expr(cleaned).replace("^", "**")
+    if not re.fullmatch(r"[\d\s.+\-*/()eEA-Za-z_,]+", expanded):
+        return None
+    # Reject SPICE multi-token source directives like 'DC 0 AC 1'
+    if re.search(r"\b(dc|ac|pulse|pwl|sffm|am|noise)\b", expanded, re.IGNORECASE):
+        return None
+    try:
+        val = eval(expanded, {"__builtins__": {}}, _SAFE_MATH_FUNCS)
+        if isinstance(val, (int, float)) and math.isfinite(float(val)):
+            return float(val)
+    except Exception:
+        return None
+    return None
+
+
+def format_lcapy_value_expr(text: str) -> Optional[str]:
+    """Format a component value for Lcapy netlists, preserving exact fractions and functions."""
+    cleaned = strip_spice_braces(text)
+    if not cleaned:
+        return None
+    # Plain SI scalar like '4.7k', '100n', '2'
+    scalar = parse_si_number(cleaned)
+    if scalar is not None:
+        if scalar == 0.0:
+            return "0"
+        if abs(scalar) >= 1e-3 and abs(scalar) < 1e9 and abs(scalar - round(scalar)) < 1e-12:
+            return str(int(round(scalar)))
+        return f"{scalar:.12g}"
+
+    # Reject multi-token SPICE directives (handled separately for sources)
+    if re.search(r"\b(dc|ac|pulse|pwl|sffm)\b", cleaned, re.IGNORECASE):
+        return None
+
+    # Exact fraction, radical, symbolic scaling, or time-domain function: wrap in { ... }
+    expanded = expand_si_in_expr(cleaned).replace("^", "**")
+    if re.fullmatch(r"[\d\s.+\-*/()A-Za-z_,]+", expanded):
+        return f"{{{expanded}}}"
+    return None
 
 
 class _UnionFind:

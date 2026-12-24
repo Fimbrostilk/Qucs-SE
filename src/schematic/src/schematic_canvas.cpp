@@ -484,6 +484,39 @@ void SchematicCanvas::addResultTableAtSuggestedPos(core::ResultTableInstance tab
     m_undoStack->push(new AddResultTableCommand(this, std::move(table)));
 }
 
+void SchematicCanvas::addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance card) {
+    if (card.id.isEmpty()) {
+        card.id = core::SchematicDocument::generateId(QStringLiteral("sym"));
+    }
+    const QRectF used = scene()->itemsBoundingRect();
+    card.position = used.isEmpty() ? QPointF(160.0, -80.0)
+                                   : snapToGrid(QPointF(used.right() + 40.0, used.top()));
+    m_undoStack->push(new AddSymbolicCardCommand(this, std::move(card)));
+}
+
+void SchematicCanvas::updateSymbolicCardInstance(const core::SymbolicCardInstance &updated) {
+    const auto *existing = m_document.findSymbolicCard(updated.id);
+    if (!existing) {
+        return;
+    }
+    m_undoStack->push(new EditSymbolicCardCommand(this, updated.id, *existing, updated));
+}
+
+void SchematicCanvas::setSymbolicCardCachedSvg(const QString &cardId, const QString &svg) {
+    if (auto *sc = m_document.findSymbolicCard(cardId)) {
+        sc->cachedSvg = svg;
+    }
+    for (QGraphicsItem *item : scene()->items()) {
+        if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+            auto *sci = static_cast<SymbolicCardGraphicsItem *>(item);
+            if (sci->cardId() == cardId) {
+                sci->setCachedSvg(svg);
+                break;
+            }
+        }
+    }
+}
+
 QString SchematicCanvas::selectedComponentId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::Component)) {
@@ -576,6 +609,7 @@ void SchematicCanvas::deleteSelected() {
     QList<core::EmbeddedPlotInstance> embeddedPlots;
     QList<core::CodeBlockInstance> codeBlocks;
     QList<core::ResultTableInstance> resultTables;
+    QList<core::SymbolicCardInstance> symbolicCards;
     QSet<QString> seenLabelIds;
 
     for (QGraphicsItem *item : scene()->selectedItems()) {
@@ -613,6 +647,9 @@ void SchematicCanvas::deleteSelected() {
         case ItemKind::ResultTable:
             resultTables.push_back(static_cast<ResultTableGraphicsItem *>(item)->instance());
             break;
+        case ItemKind::SymbolicCard:
+            symbolicCards.push_back(static_cast<SymbolicCardGraphicsItem *>(item)->instance());
+            break;
         case ItemKind::Junction:
         case ItemKind::ComponentText:
             break;
@@ -620,10 +657,11 @@ void SchematicCanvas::deleteSelected() {
     }
 
     if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty() || !embeddedPlots.isEmpty() ||
-        !codeBlocks.isEmpty() || !resultTables.isEmpty()) {
+        !codeBlocks.isEmpty() || !resultTables.isEmpty() || !symbolicCards.isEmpty()) {
         m_undoStack->push(new DeleteItemsCommand(this, std::move(comps), std::move(wires),
                                                  std::move(labels), std::move(embeddedPlots),
-                                                 std::move(codeBlocks), std::move(resultTables)));
+                                                 std::move(codeBlocks), std::move(resultTables),
+                                                 std::move(symbolicCards)));
     }
 }
 
@@ -785,6 +823,14 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
         scene()->addItem(rtItem);
         if (preserveSelectionIds.contains(rt.id)) {
             rtItem->setSelected(true);
+        }
+    }
+
+    for (const auto &sc : m_document.symbolicCards()) {
+        auto *scItem = new SymbolicCardGraphicsItem(sc, m_gridStep, false);
+        scene()->addItem(scItem);
+        if (preserveSelectionIds.contains(sc.id)) {
+            scItem->setSelected(true);
         }
     }
 
@@ -1162,6 +1208,12 @@ void SchematicCanvas::mouseDoubleClickEvent(QMouseEvent *event) {
                 event->accept();
                 return;
             }
+            if (hit->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+                emit symbolicCardDoubleClicked(
+                    static_cast<SymbolicCardGraphicsItem *>(hit)->cardId());
+                event->accept();
+                return;
+            }
         }
     }
     QGraphicsView::mouseDoubleClickEvent(event);
@@ -1399,6 +1451,9 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             } else if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
                 static_cast<ResultTableGraphicsItem *>(item)->rememberDragStart();
                 m_trackingMove = true;
+            } else if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+                static_cast<SymbolicCardGraphicsItem *>(item)->rememberDragStart();
+                m_trackingMove = true;
             }
         }
         if (m_trackingMove) {
@@ -1526,6 +1581,12 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
                 if (rt->pos() != rt->dragStartPos()) {
                     moved.push_back({rt->tableId(), MoveItemsCommand::TargetKind::ResultTable,
                                      rt->dragStartPos(), rt->pos()});
+                }
+            } else if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+                auto *sc = static_cast<SymbolicCardGraphicsItem *>(item);
+                if (sc->pos() != sc->dragStartPos()) {
+                    moved.push_back({sc->cardId(), MoveItemsCommand::TargetKind::SymbolicCard,
+                                     sc->dragStartPos(), sc->pos()});
                 }
             }
         }

@@ -93,17 +93,55 @@ void AddResultTableCommand::redo() {
     m_canvas->notifyDocumentMutated({m_table.id});
 }
 
+AddSymbolicCardCommand::AddSymbolicCardCommand(SchematicCanvas *canvas,
+                                               core::SymbolicCardInstance card)
+    : QUndoCommand(QObject::tr("Embed Symbolic Result '%1'").arg(card.title)), m_canvas(canvas),
+      m_card(std::move(card)) {}
+
+void AddSymbolicCardCommand::undo() {
+    m_canvas->mutableDocument().removeSymbolicCard(m_card.id);
+    m_canvas->notifyDocumentMutated();
+}
+
+void AddSymbolicCardCommand::redo() {
+    m_canvas->mutableDocument().addSymbolicCard(m_card);
+    m_canvas->notifyDocumentMutated({m_card.id});
+}
+
+EditSymbolicCardCommand::EditSymbolicCardCommand(SchematicCanvas *canvas,
+                                                 QString cardId,
+                                                 core::SymbolicCardInstance oldState,
+                                                 core::SymbolicCardInstance newState)
+    : QUndoCommand(QObject::tr("Update Symbolic Result '%1'").arg(newState.title)),
+      m_canvas(canvas), m_cardId(std::move(cardId)), m_oldState(std::move(oldState)),
+      m_newState(std::move(newState)) {}
+
+void EditSymbolicCardCommand::undo() {
+    if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(m_cardId)) {
+        *sc = m_oldState;
+    }
+    m_canvas->notifyDocumentMutated({m_cardId});
+}
+
+void EditSymbolicCardCommand::redo() {
+    if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(m_cardId)) {
+        *sc = m_newState;
+    }
+    m_canvas->notifyDocumentMutated({m_cardId});
+}
+
 DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,
                                        QList<core::ComponentInstance> components,
                                        QList<core::WireSegment> wires,
                                        QList<core::NetLabel> labels,
                                        QList<core::EmbeddedPlotInstance> embeddedPlots,
                                        QList<core::CodeBlockInstance> codeBlocks,
-                                       QList<core::ResultTableInstance> resultTables)
+                                       QList<core::ResultTableInstance> resultTables,
+                                       QList<core::SymbolicCardInstance> symbolicCards)
     : QUndoCommand(QObject::tr("Delete Selection")), m_canvas(canvas),
       m_components(std::move(components)), m_wires(std::move(wires)), m_labels(std::move(labels)),
       m_embeddedPlots(std::move(embeddedPlots)), m_codeBlocks(std::move(codeBlocks)),
-      m_resultTables(std::move(resultTables)) {}
+      m_resultTables(std::move(resultTables)), m_symbolicCards(std::move(symbolicCards)) {}
 
 void DeleteItemsCommand::undo() {
     for (const auto &c : m_components) m_canvas->mutableDocument().addComponent(c);
@@ -112,6 +150,7 @@ void DeleteItemsCommand::undo() {
     for (const auto &ep : m_embeddedPlots) m_canvas->mutableDocument().addEmbeddedPlot(ep);
     for (const auto &cb : m_codeBlocks) m_canvas->mutableDocument().addCodeBlock(cb);
     for (const auto &rt : m_resultTables) m_canvas->mutableDocument().addResultTable(rt);
+    for (const auto &sc : m_symbolicCards) m_canvas->mutableDocument().addSymbolicCard(sc);
     m_canvas->notifyDocumentMutated();
 }
 
@@ -122,6 +161,7 @@ void DeleteItemsCommand::redo() {
     for (const auto &ep : m_embeddedPlots) m_canvas->mutableDocument().removeEmbeddedPlot(ep.id);
     for (const auto &cb : m_codeBlocks) m_canvas->mutableDocument().removeCodeBlock(cb.id);
     for (const auto &rt : m_resultTables) m_canvas->mutableDocument().removeResultTable(rt.id);
+    for (const auto &sc : m_symbolicCards) m_canvas->mutableDocument().removeSymbolicCard(sc.id);
     m_canvas->notifyDocumentMutated();
 }
 
@@ -175,6 +215,11 @@ void MoveItemsCommand::undo() {
                 rt->position = e.oldPos;
             }
             break;
+        case TargetKind::SymbolicCard:
+            if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(e.id)) {
+                sc->position = e.oldPos;
+            }
+            break;
         }
     }
     m_canvas->notifyDocumentMutated(ids);
@@ -225,6 +270,11 @@ void MoveItemsCommand::redo() {
         case TargetKind::ResultTable:
             if (auto *rt = m_canvas->mutableDocument().findResultTable(e.id)) {
                 rt->position = e.newPos;
+            }
+            break;
+        case TargetKind::SymbolicCard:
+            if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(e.id)) {
+                sc->position = e.newPos;
             }
             break;
         }

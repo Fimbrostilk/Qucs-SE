@@ -319,6 +319,49 @@ void SchematicDocument::clearResultTables() {
     m_resultTables.clear();
 }
 
+const QList<SymbolicCardInstance> &SchematicDocument::symbolicCards() const {
+    return m_symbolicCards;
+}
+
+SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) {
+    for (auto &sc : m_symbolicCards) {
+        if (sc.id == id) {
+            return &sc;
+        }
+    }
+    return nullptr;
+}
+
+const SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) const {
+    for (const auto &sc : m_symbolicCards) {
+        if (sc.id == id) {
+            return &sc;
+        }
+    }
+    return nullptr;
+}
+
+void SchematicDocument::addSymbolicCard(SymbolicCardInstance card) {
+    if (card.id.isEmpty()) {
+        card.id = generateId(QStringLiteral("sym"));
+    }
+    m_symbolicCards.push_back(std::move(card));
+}
+
+bool SchematicDocument::removeSymbolicCard(const QString &id) {
+    for (int i = 0; i < m_symbolicCards.size(); ++i) {
+        if (m_symbolicCards.at(i).id == id) {
+            m_symbolicCards.removeAt(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void SchematicDocument::clearSymbolicCards() {
+    m_symbolicCards.clear();
+}
+
 const QList<QJsonObject> &SchematicDocument::workspacePlots() const {
     return m_workspacePlots;
 }

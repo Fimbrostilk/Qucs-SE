@@ -150,6 +150,14 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::openCodeBlockPropertiesDialog);
     connect(m_canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
             &MainWindow::openResultTablePropertiesDialog);
+    connect(m_canvas, &schematic::SchematicCanvas::symbolicCardDoubleClicked, this,
+            [this](const QString &cardId) {
+                if (const auto *sc = m_canvas->document().findSymbolicCard(cardId)) {
+                    syncLcapyContext();
+                    m_lcapyDock->showPanel();
+                    m_lcapyPanel->loadSymbolicCardForEdit(*sc);
+                }
+            });
     connect(m_canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
             &MainWindow::openLabelRenameDialog);
     connect(m_canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
@@ -404,6 +412,20 @@ void MainWindow::setupDocks() {
                 statusBar()->showMessage(
                     tr("Loaded generated %1 code into editor (Live Netlist Sync paused).").arg(mode),
                     4000);
+            });
+    connect(m_lcapyPanel, &LcapyPanelWidget::embedSymbolicCardRequested, this,
+            [this](const core::SymbolicCardInstance &card) {
+                m_canvas->addSymbolicCardAtSuggestedPos(card);
+                statusBar()->showMessage(tr("Embedded Lcapy symbolic result on schematic."), 3500);
+            });
+    connect(m_lcapyPanel, &LcapyPanelWidget::updateSymbolicCardRequested, this,
+            [this](const core::SymbolicCardInstance &card) {
+                m_canvas->updateSymbolicCardInstance(card);
+                statusBar()->showMessage(tr("Updated Lcapy symbolic card on schematic."), 3500);
+            });
+    connect(m_lcapyPanel, &LcapyPanelWidget::symbolicCardSvgRendered, this,
+            [this](const QString &cardId, const QString &svg) {
+                m_canvas->setSymbolicCardCachedSvg(cardId, svg);
             });
     connect(m_lcapyPanel, &LcapyPanelWidget::configurePythonRequested, this,
             &MainWindow::openPreferences);
@@ -701,6 +723,9 @@ void MainWindow::openSchematicPath(const QString &filePath) {
     reloadSymbolLibraries();
     if (!savedPlots.isEmpty()) {
         m_plotWorkspace->restoreWorkspaceFigures(savedPlots);
+    }
+    if (m_lcapyPanel && !m_canvas->document().symbolicCards().isEmpty()) {
+        m_lcapyPanel->rehydrateCardSvgs(m_canvas->document().symbolicCards());
     }
     statusBar()->showMessage(tr("Loaded schematic %1").arg(filePath), 3000);
 }

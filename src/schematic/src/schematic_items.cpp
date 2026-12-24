@@ -22,6 +22,10 @@
 #include <algorithm>
 #include <cmath>
 
+#ifdef QUCSSE_HAVE_QT_SVG
+#include <QSvgRenderer>
+#endif
+
 namespace qucsse::schematic {
 
 namespace {
@@ -1187,6 +1191,226 @@ void ResultTableGraphicsItem::paint(QPainter *painter,
 }
 
 QVariant ResultTableGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
+    if (change == ItemPositionChange && !m_ghost) {
+        return snapToStep(value.toPointF(), m_gridStep);
+    }
+    return QGraphicsItem::itemChange(change, value);
+}
+
+// =============================================================================
+// SymbolicCardGraphicsItem (On-Canvas Lcapy Symbolic Result Card)
+// =============================================================================
+
+SymbolicCardGraphicsItem::SymbolicCardGraphicsItem(core::SymbolicCardInstance instance,
+                                                   int gridStep,
+                                                   bool ghost)
+    : m_instance(std::move(instance)), m_gridStep(gridStep), m_ghost(ghost) {
+    setPos(m_instance.position);
+    setZValue(ghost ? 10.0 : -0.4);
+    if (!ghost) {
+        setFlags(ItemIsSelectable | ItemIsMovable | ItemSendsGeometryChanges);
+    }
+    setCachedSvg(m_instance.cachedSvg);
+}
+
+SymbolicCardGraphicsItem::~SymbolicCardGraphicsItem() = default;
+
+void SymbolicCardGraphicsItem::setCachedSvg(const QString &svg) {
+    m_instance.cachedSvg = svg;
+    m_hasValidSvg = false;
+    m_svgTargetSize = QSizeF();
+#ifdef QUCSSE_HAVE_QT_SVG
+    if (!svg.trimmed().isEmpty()) {
+        if (!m_svgRenderer) {
+            m_svgRenderer = std::make_unique<QSvgRenderer>();
+        }
+        if (m_svgRenderer->load(svg.toUtf8()) && m_svgRenderer->isValid()) {
+            const QSizeF defSize = m_svgRenderer->defaultSize();
+            if (defSize.width() > 1.0 && defSize.height() > 1.0) {
+                const qreal baseScale = 1.12;
+                const qreal maxW = 540.0;
+                const qreal scale =
+                    (defSize.width() * baseScale > maxW) ? (maxW / defSize.width()) : baseScale;
+                m_svgTargetSize = QSizeF(defSize.width() * scale, defSize.height() * scale);
+                m_hasValidSvg = true;
+            }
+        }
+    }
+#endif
+    computeLayout();
+    update();
+}
+
+void SymbolicCardGraphicsItem::computeLayout() {
+    prepareGeometryChange();
+    const QFontMetricsF titleFm(codeBlockTitleFont());
+    const QFontMetricsF bodyFm(codeBlockBodyFont());
+
+    const QString dispTitle = m_instance.title.trimmed().isEmpty()
+                                  ? QStringLiteral("Symbolic Result")
+                                  : m_instance.title.trimmed();
+    QString metaTag;
+    if (!m_instance.omegaValue.trimmed().isEmpty()) {
+        metaTag = (m_instance.omegaUnit.compare(QStringLiteral("Hz"), Qt::CaseInsensitive) == 0)
+                      ? QStringLiteral("f=%1 Hz").arg(m_instance.omegaValue.trimmed())
+                      : QStringLiteral("ω=%1 rad/s").arg(m_instance.omegaValue.trimmed());
+    } else {
+        metaTag = m_instance.symbolicValues ? QStringLiteral("Symbolic") : QStringLiteral("Numeric");
+    }
+
+    constexpr qreal kTitleH = 24.0;
+    constexpr qreal kPadX = 12.0;
+    constexpr qreal kPadY = 10.0;
+    const qreal headerMinW =
+        38.0 + titleFm.horizontalAdvance(dispTitle) + 18.0 + bodyFm.horizontalAdvance(metaTag) + 14.0;
+
+    qreal bodyW = 240.0;
+    qreal bodyH = 28.0;
+    if (m_hasValidSvg) {
+        bodyW = std::max<qreal>(220.0, m_svgTargetSize.width() + kPadX * 2.0);
+        bodyH = std::max<qreal>(32.0, m_svgTargetSize.height() + kPadY * 2.0);
+    } else {
+        const QStringList lines = m_instance.summaryText.split(QLatin1Char('\n'));
+        qreal maxLineW = 200.0;
+        for (const QString &ln : lines) {
+            maxLineW = std::max<qreal>(maxLineW, std::min<qreal>(540.0, bodyFm.horizontalAdvance(ln)));
+        }
+        const qreal lineH = std::max<qreal>(16.0, bodyFm.lineSpacing() + 3.0);
+        bodyW = maxLineW + kPadX * 2.0;
+        bodyH = std::max<qreal>(1, lines.size()) * lineH + kPadY * 2.0;
+    }
+
+    const qreal totalW = std::max({240.0, headerMinW, bodyW});
+    const qreal totalH = kTitleH + bodyH;
+    m_cardRect = QRectF(0.0, 0.0, std::ceil(totalW), std::ceil(totalH));
+}
+
+QRectF SymbolicCardGraphicsItem::boundingRect() const {
+    return m_cardRect.adjusted(-2.5, -2.5, 2.5, 2.5);
+}
+
+void SymbolicCardGraphicsItem::paint(QPainter *painter,
+                                     const QStyleOptionGraphicsItem *option,
+                                     QWidget *widget) {
+    const QPalette pal = activePalette(widget);
+    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
+    const CodeCardTheme theme = fallbackCodeTheme(pal);
+
+    painter->save();
+    if (m_ghost) {
+        painter->setOpacity(0.58);
+    }
+
+    constexpr qreal kRadius = 6.0;
+    constexpr qreal kTitleH = 24.0;
+
+    QPainterPath cardPath;
+    cardPath.addRoundedRect(m_cardRect, kRadius, kRadius);
+
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(theme.background);
+    painter->drawPath(cardPath);
+
+    painter->save();
+    painter->setClipPath(cardPath);
+
+    // Header strip
+    painter->setBrush(theme.headerBackground);
+    painter->drawRect(QRectF(0.0, 0.0, m_cardRect.width(), kTitleH));
+
+    // λ badge
+    painter->setFont(codeBlockBadgeFont());
+    const QRectF badgeRect(7.0, 4.5, 20.0, 15.0);
+    QColor badgeBg = theme.accent;
+    badgeBg.setAlphaF(0.18);
+    painter->setPen(QPen(theme.accent, 0.9));
+    painter->setBrush(badgeBg);
+    painter->drawRoundedRect(badgeRect, 3.0, 3.0);
+    painter->setPen(theme.accent);
+    painter->drawText(badgeRect, Qt::AlignCenter, QStringLiteral("λ"));
+
+    // Title
+    painter->setFont(codeBlockTitleFont());
+    painter->setPen(theme.foreground);
+    const QString dispTitle = m_instance.title.trimmed().isEmpty()
+                                  ? QStringLiteral("Symbolic Result")
+                                  : m_instance.title.trimmed();
+    painter->drawText(QRectF(badgeRect.right() + 6.0, 0.0, m_cardRect.width() - 120.0, kTitleH),
+                      Qt::AlignVCenter | Qt::AlignLeft, dispTitle);
+
+    // Meta pill (right aligned)
+    QString metaTag;
+    if (!m_instance.omegaValue.trimmed().isEmpty()) {
+        metaTag = (m_instance.omegaUnit.compare(QStringLiteral("Hz"), Qt::CaseInsensitive) == 0)
+                      ? QStringLiteral("f=%1 Hz").arg(m_instance.omegaValue.trimmed())
+                      : QStringLiteral("ω=%1 rad/s").arg(m_instance.omegaValue.trimmed());
+    } else {
+        metaTag = m_instance.symbolicValues ? QStringLiteral("Symbolic") : QStringLiteral("Numeric");
+    }
+    painter->setFont(codeBlockBodyFont());
+    painter->setPen(theme.muted);
+    painter->drawText(QRectF(0.0, 0.0, m_cardRect.width() - 10.0, kTitleH),
+                      Qt::AlignVCenter | Qt::AlignRight, metaTag);
+
+    // Divider
+    QColor divCol = theme.border;
+    divCol.setAlphaF(0.5);
+    painter->setPen(QPen(divCol, 1.0));
+    painter->drawLine(QPointF(0.0, kTitleH), QPointF(m_cardRect.width(), kTitleH));
+
+    // Body: rendered SVG or clean monospace fallback
+    const QRectF bodyRect(0.0, kTitleH, m_cardRect.width(), m_cardRect.height() - kTitleH);
+#ifdef QUCSSE_HAVE_QT_SVG
+    if (m_hasValidSvg && m_svgRenderer && m_svgRenderer->isValid()) {
+        const QPointF topLeft(
+            bodyRect.left() + (bodyRect.width() - m_svgTargetSize.width()) * 0.5,
+            bodyRect.top() + (bodyRect.height() - m_svgTargetSize.height()) * 0.5);
+        m_svgRenderer->render(painter, QRectF(topLeft, m_svgTargetSize));
+    } else
+#endif
+    {
+        const QFont bodyFont = codeBlockBodyFont();
+        const QFontMetricsF fm(bodyFont);
+        const qreal lineH = std::max<qreal>(16.0, fm.lineSpacing() + 3.0);
+        painter->setFont(bodyFont);
+        const QStringList lines = m_instance.summaryText.split(QLatin1Char('\n'));
+        qreal y = bodyRect.top() + 8.0;
+        for (const QString &line : lines) {
+            const qsizetype eqIdx = line.indexOf(QStringLiteral(" = "));
+            if (eqIdx > 0) {
+                const QString lhs = line.left(eqIdx + 3);
+                const QString rhs = line.mid(eqIdx + 3);
+                const qreal lhsW = fm.horizontalAdvance(lhs);
+                painter->setPen(theme.accent);
+                painter->drawText(QRectF(12.0, y, lhsW + 4.0, lineH),
+                                  Qt::AlignLeft | Qt::AlignVCenter, lhs);
+                painter->setPen(theme.foreground);
+                painter->drawText(
+                    QRectF(12.0 + lhsW, y, std::max<qreal>(20.0, m_cardRect.width() - 24.0 - lhsW),
+                           lineH),
+                    Qt::AlignLeft | Qt::AlignVCenter,
+                    fm.elidedText(rhs, Qt::ElideRight,
+                                  static_cast<int>(std::max<qreal>(40.0, m_cardRect.width() - 24.0 - lhsW))));
+            } else {
+                painter->setPen(theme.foreground);
+                painter->drawText(QRectF(12.0, y, m_cardRect.width() - 24.0, lineH),
+                                  Qt::AlignLeft | Qt::AlignVCenter, line);
+            }
+            y += lineH;
+        }
+    }
+
+    painter->restore();
+
+    // Outer border
+    painter->setPen(QPen(selected ? pal.color(QPalette::Highlight) : theme.border,
+                         selected ? 2.0 : 1.15));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawPath(cardPath);
+    painter->restore();
+}
+
+QVariant SymbolicCardGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
     if (change == ItemPositionChange && !m_ghost) {
         return snapToStep(value.toPointF(), m_gridStep);
     }

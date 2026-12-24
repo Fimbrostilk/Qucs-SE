@@ -26,3 +26,8 @@ target_link_libraries(qucsse_schematic
     PRIVATE
         qucsse_warnings
 )
+
+if(Qt6Svg_FOUND)
+    target_link_libraries(qucsse_schematic PRIVATE Qt6::Svg)
+    target_compile_definitions(qucsse_schematic PRIVATE QUCSSE_HAVE_QT_SVG=1)
+endif()

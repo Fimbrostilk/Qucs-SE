@@ -198,6 +198,42 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
         root.insert(QStringLiteral("resultTables"), rtArr);
     }
 
+    if (!doc.symbolicCards().isEmpty()) {
+        QJsonArray scArr;
+        for (const auto &sc : doc.symbolicCards()) {
+            QJsonObject so;
+            so.insert(QStringLiteral("id"), sc.id);
+            so.insert(QStringLiteral("title"), sc.title);
+            so.insert(QStringLiteral("analysisType"), sc.analysisType);
+            if (!sc.nodePos.isEmpty()) {
+                so.insert(QStringLiteral("nodePos"), sc.nodePos);
+            }
+            if (!sc.nodeNeg.isEmpty()) {
+                so.insert(QStringLiteral("nodeNeg"), sc.nodeNeg);
+            }
+            if (!sc.inPos.isEmpty()) {
+                so.insert(QStringLiteral("inPos"), sc.inPos);
+            }
+            if (!sc.inNeg.isEmpty()) {
+                so.insert(QStringLiteral("inNeg"), sc.inNeg);
+            }
+            so.insert(QStringLiteral("symbolicValues"), sc.symbolicValues);
+            so.insert(QStringLiteral("removePortSources"), sc.removePortSources);
+            if (!sc.omegaValue.isEmpty()) {
+                so.insert(QStringLiteral("omegaValue"), sc.omegaValue);
+                so.insert(QStringLiteral("omegaUnit"), sc.omegaUnit);
+            }
+            so.insert(QStringLiteral("summaryText"), sc.summaryText);
+            if (!sc.latex.isEmpty()) {
+                so.insert(QStringLiteral("latex"), sc.latex);
+            }
+            so.insert(QStringLiteral("x"), sc.position.x());
+            so.insert(QStringLiteral("y"), sc.position.y());
+            scArr.append(so);
+        }
+        root.insert(QStringLiteral("symbolicCards"), scArr);
+    }
+
     if (!doc.workspacePlots().isEmpty()) {
         QJsonArray wpArr;
         for (const auto &wp : doc.workspacePlots()) {
@@ -396,6 +432,28 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
             }
         }
         doc.addResultTable(std::move(rt));
+    }
+
+    for (const QJsonValue &val : obj.value(QStringLiteral("symbolicCards")).toArray()) {
+        const QJsonObject so = val.toObject();
+        SymbolicCardInstance sc;
+        sc.id = so.value(QStringLiteral("id")).toString();
+        sc.title = so.value(QStringLiteral("title")).toString(QStringLiteral("Symbolic Result"));
+        sc.analysisType =
+            so.value(QStringLiteral("analysisType")).toString(QStringLiteral("impedance"));
+        sc.nodePos = so.value(QStringLiteral("nodePos")).toString();
+        sc.nodeNeg = so.value(QStringLiteral("nodeNeg")).toString(QStringLiteral("0"));
+        sc.inPos = so.value(QStringLiteral("inPos")).toString();
+        sc.inNeg = so.value(QStringLiteral("inNeg")).toString(QStringLiteral("0"));
+        sc.symbolicValues = so.value(QStringLiteral("symbolicValues")).toBool(true);
+        sc.removePortSources = so.value(QStringLiteral("removePortSources")).toBool(true);
+        sc.omegaValue = so.value(QStringLiteral("omegaValue")).toString();
+        sc.omegaUnit = so.value(QStringLiteral("omegaUnit")).toString(QStringLiteral("rad/s"));
+        sc.summaryText = so.value(QStringLiteral("summaryText")).toString();
+        sc.latex = so.value(QStringLiteral("latex")).toString();
+        sc.position = QPointF(so.value(QStringLiteral("x")).toDouble(),
+                              so.value(QStringLiteral("y")).toDouble());
+        doc.addSymbolicCard(std::move(sc));
     }
 
     QList<QJsonObject> wsPlots;

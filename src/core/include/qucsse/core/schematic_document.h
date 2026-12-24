@@ -98,6 +98,24 @@ struct ResultTableInstance {
     QList<ResultTableRow> rows;
 };
 
+struct SymbolicCardInstance {
+    QString id;
+    QString title = QStringLiteral("Symbolic Result");
+    QString analysisType = QStringLiteral("impedance");
+    QString nodePos;
+    QString nodeNeg = QStringLiteral("0");
+    QString inPos;
+    QString inNeg = QStringLiteral("0");
+    bool symbolicValues = true;
+    bool removePortSources = true;
+    QString omegaValue;
+    QString omegaUnit = QStringLiteral("rad/s");
+    QString summaryText;
+    QString latex;
+    QString cachedSvg; // Runtime-only SVG cache (not written to .qse.json)
+    QPointF position;
+};
+
 class SchematicDocument {
 public:
     explicit SchematicDocument(QString title = QStringLiteral("Untitled Circuit"));
@@ -158,6 +176,13 @@ public:
     bool removeResultTable(const QString &id);
     void clearResultTables();
 
+    const QList<SymbolicCardInstance> &symbolicCards() const;
+    SymbolicCardInstance *findSymbolicCard(const QString &id);
+    const SymbolicCardInstance *findSymbolicCard(const QString &id) const;
+    void addSymbolicCard(SymbolicCardInstance card);
+    bool removeSymbolicCard(const QString &id);
+    void clearSymbolicCards();
+
     const QList<QJsonObject> &workspacePlots() const;
     void setWorkspacePlots(QList<QJsonObject> plots);
 
@@ -177,6 +202,7 @@ private:
     QList<CodeBlockInstance> m_codeBlocks;
     QList<EmbeddedPlotInstance> m_embeddedPlots;
     QList<ResultTableInstance> m_resultTables;
+    QList<SymbolicCardInstance> m_symbolicCards;
     QList<QJsonObject> m_workspacePlots;
 };
 
