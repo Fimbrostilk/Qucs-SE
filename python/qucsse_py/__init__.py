@@ -1,7 +1,9 @@
 """Companion Python library for Qucs-SE (schematics, NGSpice .raw, Lcapy, CircuiTikZ)."""
 
 from .lcapy_bridge import (
+    build_lcapy_script,
     render_tex_to_svg,
+    run_lcapy_script,
     run_symbolic_analysis,
     to_circuitikz,
     to_lcapy_netlist,

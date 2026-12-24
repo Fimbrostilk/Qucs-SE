@@ -19,24 +19,104 @@
         "element": "nmos",
         "lcapyPrefix": "M"
     },
-    "labelOffset": { "x": 38, "y": -10 },
-    "valueOffset": { "x": 38, "y": 10 },
+    "labelOffset": {
+        "x": 38,
+        "y": -10
+    },
+    "valueOffset": {
+        "x": 38,
+        "y": 10
+    },
     "pins": [
-        { "name": "G", "x": -40, "y": 0, "direction": "left" },
-        { "name": "D", "x": 20, "y": -40, "direction": "up" },
-        { "name": "S", "x": 20, "y": 40, "direction": "down" }
+        {
+            "name": "G",
+            "x": -40,
+            "y": 0,
+            "direction": "left"
+        },
+        {
+            "name": "D",
+            "x": 20,
+            "y": -40,
+            "direction": "up"
+        },
+        {
+            "name": "S",
+            "x": 20,
+            "y": 40,
+            "direction": "down"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": -40, "y1": 0, "x2": -12, "y2": 0, "role": "component" },
-        { "type": "line", "x1": -12, "y1": -18, "x2": -12, "y2": 18, "role": "component" },
-        { "type": "line", "x1": -5, "y1": -20, "x2": -5, "y2": -10, "strokeWidth": 2.4, "role": "component" },
-        { "type": "line", "x1": -5, "y1": -5, "x2": -5, "y2": 5, "strokeWidth": 2.4, "role": "component" },
-        { "type": "line", "x1": -5, "y1": 10, "x2": -5, "y2": 20, "strokeWidth": 2.4, "role": "component" },
-        { "type": "line", "x1": -5, "y1": -15, "x2": 20, "y2": -15, "role": "component" },
-        { "type": "line", "x1": 20, "y1": -15, "x2": 20, "y2": -40, "role": "component" },
-        { "type": "line", "x1": -5, "y1": 0, "x2": 20, "y2": 0, "role": "component" },
-        { "type": "line", "x1": -5, "y1": 15, "x2": 20, "y2": 15, "role": "component" },
-        { "type": "line", "x1": 20, "y1": 0, "x2": 20, "y2": 40, "role": "component" },
-        { "type": "polyline", "points": [[-2, 0], [8, -4.5], [8, 4.5]], "closed": true, "filled": true, "strokeWidth": 1.0, "role": "component" }
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    19.98,
+                    -40.37
+                ],
+                [
+                    19.98,
+                    -14.0
+                ],
+                [
+                    -5.47,
+                    -14.0
+                ]
+            ],
+            "role": "component"
+        },
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    -5.47,
+                    14.0
+                ],
+                [
+                    19.98,
+                    14.0
+                ],
+                [
+                    19.98,
+                    40.37
+                ]
+            ],
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -5.47,
+            "y1": -20.0,
+            "x2": -5.47,
+            "y2": 20.0,
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": -11.58,
+            "y1": -14.0,
+            "x2": -11.58,
+            "y2": 14.0,
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": -11.58,
+            "y1": 0.0,
+            "x2": -31.29,
+            "y2": 0.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -30.91,
+            "y1": 0.0,
+            "x2": -40.0,
+            "y2": 0.0,
+            "role": "component"
+        }
     ]
 }

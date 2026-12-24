@@ -7,14 +7,18 @@
 
 #include <QList>
 #include <QMainWindow>
+#include <QMap>
 
 #include <memory>
 
 class QAction;
 class QCheckBox;
 class QCloseEvent;
+class QComboBox;
+class QJsonObject;
 class QLabel;
 class QTabWidget;
+class QToolBar;
 class QUndoGroup;
 
 namespace qucsse::integrations {
@@ -35,9 +39,8 @@ class SchematicCanvas;
 namespace qucsse::app {
 
 class ComponentPaletteWidget;
-class LcapyPanelWidget;
+class OutputPanelWidget;
 class PropertyInspectorWidget;
-class SimulationPanelWidget;
 class ToolDockWidget;
 
 class MainWindow : public QMainWindow {
@@ -67,8 +70,10 @@ private slots:
     void revealProjectInFileManager();
 
     void syncNetlistToEditor(bool force = false);
-    void runNgspiceSimulation();
-    void stopNgspiceSimulation();
+    void runActiveSimulation();
+    void stopActiveSimulation();
+    void onSimulationEngineSelected(const QString &engineId);
+    void openCircuitikzExportDialog();
     void checkSimulators();
     void openPreferences();
     void openSymbolEditor(const QString &symbolIdToLoad = QString());
@@ -90,10 +95,16 @@ private:
     void savePreferences();
     void applyStartupDocks();
     void applyStatusBarVisibility();
+    void rebuildMainToolbar();
     void updateWindowTitle();
     void updateTabTitle(schematic::SchematicCanvas *canvas);
-    void syncLcapyContext();
+    void applyActiveEngineUi(const QString &engineId);
+    void updateEngineStatusBadge();
+    void executeLcapyScriptFromEditor();
+    void rehydrateSymbolicCardSvgs(schematic::SchematicCanvas *canvas);
+    void onPythonBridgeResponse(quint64 requestId, const QJsonObject &result, const QString &error);
     QStringList activeSymbolSearchPaths() const;
+    QString activeSimulationEngine() const;
 
     schematic::SchematicCanvas *createSchematicTab(core::SchematicDocument doc,
                                                    bool makeCurrent = true);
@@ -115,25 +126,48 @@ private:
 
     ComponentPaletteWidget *m_paletteWidget = nullptr;
     PropertyInspectorWidget *m_inspectorWidget = nullptr;
-    SimulationPanelWidget *m_simulationPanel = nullptr;
-    LcapyPanelWidget *m_lcapyPanel = nullptr;
+    OutputPanelWidget *m_outputPanel = nullptr;
     QCheckBox *m_liveSyncCheck = nullptr;
+    QComboBox *m_engineCombo = nullptr;
 
     ToolDockWidget *m_filesDock = nullptr;
     ToolDockWidget *m_paletteDock = nullptr;
     ToolDockWidget *m_editorDock = nullptr;
     ToolDockWidget *m_inspectorDock = nullptr;
-    ToolDockWidget *m_simDock = nullptr;
+    ToolDockWidget *m_outputDock = nullptr;
     ToolDockWidget *m_plotDock = nullptr;
-    ToolDockWidget *m_lcapyDock = nullptr;
 
     QAction *m_runSimAction = nullptr;
     QAction *m_stopSimAction = nullptr;
+    QAction *m_exportLatexAction = nullptr;
+
+    QToolBar *m_mainToolbar = nullptr;
+    QAction *m_engineComboAction = nullptr;
+    QList<QAction *> m_tbFileActions;
+    QList<QAction *> m_tbEditActions;
+    QList<QAction *> m_tbToolsActions;
+    QList<QAction *> m_tbZoomActions;
+    QList<QAction *> m_tbSimActions;
+    QAction *m_tbToggleFile = nullptr;
+    QAction *m_tbToggleEdit = nullptr;
+    QAction *m_tbToggleTools = nullptr;
+    QAction *m_tbToggleZoom = nullptr;
+    QAction *m_tbToggleSim = nullptr;
+    bool m_tbShowFile = true;
+    bool m_tbShowEdit = true;
+    bool m_tbShowTools = true;
+    bool m_tbShowZoom = true;
+    bool m_tbShowSim = true;
 
     QLabel *m_modeLabel = nullptr;
-    QLabel *m_ngspiceVersionLabel = nullptr;
+    QLabel *m_engineStatusLabel = nullptr;
     QLabel *m_coordsLabel = nullptr;
     QLabel *m_zoomLabel = nullptr;
+
+    quint64 m_pendingLcapySyncId = 0;
+    quint64 m_pendingLcapyRunId = 0;
+    bool m_runLcapyAfterSync = false;
+    QMap<quint64, QString> m_pendingCardSvgIds;
 
     bool m_showPaletteOnStart = true;
     bool m_showFilesOnStart = true;
@@ -141,7 +175,6 @@ private:
     bool m_showInspectorOnStart = true;
     bool m_showSimOutputOnStart = true;
     bool m_showPlotOnStart = false;
-    bool m_showLcapyOnStart = false;
     bool m_autoShowSimOutputOnRun = true;
 
     bool m_statusShowZoom = true;

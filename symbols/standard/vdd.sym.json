@@ -18,13 +18,39 @@
         "element": "tground",
         "lcapyPrefix": "VDD"
     },
-    "labelOffset": { "x": 0, "y": -26 },
-    "valueOffset": { "x": 0, "y": -26 },
+    "labelOffset": {
+        "x": 0,
+        "y": -26
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": -26
+    },
     "pins": [
-        { "name": "1", "x": 0, "y": 0, "direction": "down" }
+        {
+            "name": "1",
+            "x": 0,
+            "y": 0,
+            "direction": "down"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": -16, "role": "component" },
-        { "type": "line", "x1": -12, "y1": -16, "x2": 12, "y2": -16, "strokeWidth": 2.6, "role": "component" }
+        {
+            "type": "line",
+            "x1": -0.01,
+            "y1": 0.0,
+            "x2": -0.01,
+            "y2": -18.9,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -8.83,
+            "y1": -18.9,
+            "x2": 8.81,
+            "y2": -18.9,
+            "role": "component",
+            "strokeWidth": 2.7
+        }
     ]
 }

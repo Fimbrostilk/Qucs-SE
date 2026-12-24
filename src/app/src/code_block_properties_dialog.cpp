@@ -54,8 +54,9 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
     form->addRow(tr("Title:"), m_titleEdit);
 
     m_kindCombo = new QComboBox(metaGroup);
-    m_kindCombo->addItem(tr("SPICE Directives (emitted to NGSpice netlist)"),
+    m_kindCombo->addItem(tr("SPICE Directives (NGSpice / Xyce / SpiceOpus)"),
                          QStringLiteral("spice_code"));
+    m_kindCombo->addItem(tr("Lcapy Symbolic Box (Python / Lcapy)"), QStringLiteral("lcapy_code"));
     m_kindCombo->addItem(tr("Equations Block (post-simulation math — Qucs-S style)"),
                          QStringLiteral("equations"));
     const int kIdx = m_kindCombo->findData(instance.kind);
@@ -65,7 +66,7 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
     form->addRow(tr("Block Type:"), m_kindCombo);
 
     auto *flagsRow = new QHBoxLayout();
-    m_showCodeCheck = new QCheckBox(tr("Show SPICE directives on schematic"), metaGroup);
+    m_showCodeCheck = new QCheckBox(tr("Show code on schematic"), metaGroup);
     m_showCodeCheck->setChecked(instance.showCode);
     m_enabledCheck = new QCheckBox(tr("Enabled (include in netlist)"), metaGroup);
     m_enabledCheck->setChecked(instance.enabled);
@@ -140,10 +141,18 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
 
     m_codeEditor = integrations::createTextEditorHost(codeGroup, this);
     m_codeEditor->setText(instance.code);
-    m_codeEditor->setHighlightingMode(QStringLiteral("SPICE"));
+    m_codeEditor->setHighlightingMode(instance.isLcapyBlock() ? QStringLiteral("Python")
+                                                              : QStringLiteral("SPICE"));
     m_codeEditor->setViModeEnabled(kateViMode);
     m_codeEditor->widget()->setMinimumHeight(220);
     codeLayout->addWidget(m_codeEditor->widget(), 1);
+
+    connect(m_kindCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+        if (!m_codeEditor) return;
+        const bool isLcapy = (m_kindCombo->currentData().toString() == QStringLiteral("lcapy_code"));
+        m_codeEditor->setHighlightingMode(isLcapy ? QStringLiteral("Python")
+                                                  : QStringLiteral("SPICE"));
+    });
 
     root->addWidget(codeGroup, 1);
 

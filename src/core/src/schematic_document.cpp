@@ -45,6 +45,17 @@ void SchematicDocument::setGridStep(int step) {
     }
 }
 
+const QString &SchematicDocument::simulationEngine() const {
+    return m_simulationEngine;
+}
+
+void SchematicDocument::setSimulationEngine(const QString &engineId) {
+    const QString trimmed = engineId.trimmed().toLower();
+    if (!trimmed.isEmpty()) {
+        m_simulationEngine = trimmed;
+    }
+}
+
 const QList<ComponentInstance> &SchematicDocument::components() const {
     return m_components;
 }

@@ -19,16 +19,73 @@
         "element": "D",
         "lcapyPrefix": "D"
     },
-    "labelOffset": { "x": 0, "y": -24 },
-    "valueOffset": { "x": 0, "y": 24 },
+    "labelOffset": {
+        "x": 0,
+        "y": -24
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": 24
+    },
     "pins": [
-        { "name": "A", "x": -40, "y": 0, "direction": "left" },
-        { "name": "K", "x": 40, "y": 0, "direction": "right" }
+        {
+            "name": "A",
+            "x": -40,
+            "y": 0,
+            "direction": "left"
+        },
+        {
+            "name": "K",
+            "x": 40,
+            "y": 0,
+            "direction": "right"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": -40, "y1": 0, "x2": -12, "y2": 0, "role": "component" },
-        { "type": "polyline", "points": [[-12, -12], [12, 0], [-12, 12]], "closed": true, "role": "component" },
-        { "type": "line", "x1": 12, "y1": -12, "x2": 12, "y2": 12, "strokeWidth": 2.4, "role": "component" },
-        { "type": "line", "x1": 12, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+        {
+            "type": "line",
+            "x1": -40.01,
+            "y1": 0.0,
+            "x2": -11.21,
+            "y2": 0.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": 11.19,
+            "y1": 0.0,
+            "x2": 39.99,
+            "y2": 0.0,
+            "role": "component"
+        },
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    11.19,
+                    0.0
+                ],
+                [
+                    -11.21,
+                    -14.0
+                ],
+                [
+                    -11.21,
+                    14.0
+                ]
+            ],
+            "role": "component",
+            "closed": true,
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": 11.19,
+            "y1": 14.0,
+            "x2": 11.19,
+            "y2": -14.0,
+            "role": "component",
+            "strokeWidth": 2.15
+        }
     ]
 }

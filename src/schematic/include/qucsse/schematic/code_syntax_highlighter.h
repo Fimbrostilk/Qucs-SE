@@ -36,6 +36,12 @@ public:
     virtual CodeCardTheme theme(const QPalette &fallbackPalette) const = 0;
     virtual QList<HighlightedCodeLine> highlightSpice(const QString &code,
                                                       const QPalette &fallbackPalette) const = 0;
+    virtual QList<HighlightedCodeLine> highlightCode(const QString &code,
+                                                     const QString &mode,
+                                                     const QPalette &fallbackPalette) const {
+        Q_UNUSED(mode);
+        return highlightSpice(code, fallbackPalette);
+    }
 };
 
 } // namespace qucsse::schematic

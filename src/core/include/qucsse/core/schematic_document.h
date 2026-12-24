@@ -68,6 +68,7 @@ struct CodeBlockInstance {
     int order = 0;
 
     bool isEquationsBlock() const { return kind == QStringLiteral("equations"); }
+    bool isLcapyBlock() const { return kind == QStringLiteral("lcapy_code"); }
     QString effectiveSpiceCode() const;
 };
 
@@ -128,6 +129,9 @@ public:
 
     int gridStep() const;
     void setGridStep(int step);
+
+    const QString &simulationEngine() const;
+    void setSimulationEngine(const QString &engineId);
 
     const QList<ComponentInstance> &components() const;
     ComponentInstance *findComponent(const QString &id);
@@ -195,6 +199,7 @@ private:
     QString m_title;
     QString m_filePath;
     int m_gridStep = 20;
+    QString m_simulationEngine = QStringLiteral("ngspice");
     QList<ComponentInstance> m_components;
     QList<WireSegment> m_wires;
     QList<NetLabel> m_labels;

@@ -5,6 +5,7 @@
 #include <QString>
 #include <QWidget>
 
+class QCheckBox;
 class QLineEdit;
 class QTreeWidget;
 
@@ -17,6 +18,7 @@ public:
     explicit ComponentPaletteWidget(QWidget *parent = nullptr);
 
     void setSymbolLibrary(const core::SymbolLibrary *library);
+    void setActiveEngine(const QString &engineId);
     void setScrollBarsVisible(bool visible);
     void refresh();
 
@@ -28,6 +30,9 @@ signals:
     void codeBlockModeRequested();
     void equationsBlockModeRequested();
     void resultTableModeRequested();
+    void simulationBoxRequested(const QString &title,
+                                const QString &initialCode,
+                                const QString &kind);
     void symbolEditorRequested(const QString &symbolIdToEdit);
     void subcktWizardRequested();
     void reloadLibrariesRequested();
@@ -39,7 +44,9 @@ private:
     void populate();
 
     const core::SymbolLibrary *m_library = nullptr;
+    QString m_activeEngineId = QStringLiteral("ngspice");
     QLineEdit *m_searchEdit = nullptr;
+    QCheckBox *m_showAllCheck = nullptr;
     QTreeWidget *m_tree = nullptr;
 };
 

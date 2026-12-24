@@ -18,13 +18,49 @@
         "element": "vee",
         "lcapyPrefix": "VSS"
     },
-    "labelOffset": { "x": 0, "y": 28 },
-    "valueOffset": { "x": 0, "y": 28 },
+    "labelOffset": {
+        "x": 0,
+        "y": 28
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": 28
+    },
     "pins": [
-        { "name": "1", "x": 0, "y": 0, "direction": "up" }
+        {
+            "name": "1",
+            "x": 0,
+            "y": 0,
+            "direction": "up"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": 18, "role": "component" },
-        { "type": "polyline", "points": [[-8, 10], [0, 20], [8, 10]], "role": "component" }
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    -5.89,
+                    9.41
+                ],
+                [
+                    -0.01,
+                    17.64
+                ],
+                [
+                    5.87,
+                    9.41
+                ]
+            ],
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": -0.01,
+            "y1": 0.0,
+            "x2": -0.01,
+            "y2": 17.64,
+            "role": "component"
+        }
     ]
 }

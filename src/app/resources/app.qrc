@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="icons/qucs-se.svg">../../../assets/icons/qucs-se.svg</file>
+    </qresource>
+</RCC>

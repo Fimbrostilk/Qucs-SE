@@ -14,15 +14,57 @@
         "element": "ground",
         "lcapyPrefix": "0"
     },
-    "labelOffset": { "x": 0, "y": 30 },
-    "valueOffset": { "x": 0, "y": 30 },
+    "labelOffset": {
+        "x": 0,
+        "y": 30
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": 30
+    },
     "pins": [
-        { "name": "1", "x": 0, "y": 0, "direction": "up" }
+        {
+            "name": "1",
+            "x": 0,
+            "y": 0,
+            "direction": "up"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": 0, "y1": 0, "x2": 0, "y2": 12, "role": "component" },
-        { "type": "line", "x1": -12, "y1": 12, "x2": 12, "y2": 12, "role": "component" },
-        { "type": "line", "x1": -8, "y1": 17, "x2": 8, "y2": 17, "role": "component" },
-        { "type": "line", "x1": -4, "y1": 22, "x2": 4, "y2": 22, "role": "component" }
+        {
+            "type": "line",
+            "x1": -0.01,
+            "y1": 0.0,
+            "x2": -0.01,
+            "y2": 17.64,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -8.83,
+            "y1": 17.64,
+            "x2": 8.81,
+            "y2": 17.64,
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": -5.89,
+            "y1": 20.58,
+            "x2": 5.87,
+            "y2": 20.58,
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": -3.69,
+            "y1": 23.52,
+            "x2": 3.66,
+            "y2": 23.52,
+            "role": "component",
+            "strokeWidth": 2.15
+        }
     ]
 }

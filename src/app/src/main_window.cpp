@@ -1,15 +1,15 @@
 #include "main_window.h"
 
+#include "circuitikz_export_dialog.h"
 #include "code_block_properties_dialog.h"
 #include "component_palette_widget.h"
 #include "component_properties_dialog.h"
-#include "lcapy_panel_widget.h"
+#include "output_panel_widget.h"
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "result_table_properties_dialog.h"
 #include "save_modified_dialog.h"
 #include "scroll_fade_overlay.h"
-#include "simulation_panel_widget.h"
 #include "subckt_wizard_dialog.h"
 #include "symbol_editor_dialog.h"
 #include "tool_dock_widget.h"
@@ -23,10 +23,12 @@
 #include "qucsse/integrations/text_editor_host.h"
 #include "qucsse/plotting/plot_workspace.h"
 #include "qucsse/schematic/schematic_canvas.h"
+#include "qucsse/simulation/simulation_engine.h"
 
 #include <QAction>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
@@ -34,6 +36,8 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
@@ -75,11 +79,16 @@ public:
 
     QList<schematic::HighlightedCodeLine> highlightSpice(
         const QString &code, const QPalette &fallbackPalette) const override {
+        return highlightCode(code, QStringLiteral("SPICE"), fallbackPalette);
+    }
+
+    QList<schematic::HighlightedCodeLine> highlightCode(
+        const QString &code, const QString &mode, const QPalette &fallbackPalette) const override {
         QList<schematic::HighlightedCodeLine> out;
         if (!m_service) {
             return out;
         }
-        const auto lines = m_service->highlight(code, QStringLiteral("SPICE"), fallbackPalette);
+        const auto lines = m_service->highlight(code, mode, fallbackPalette);
         out.reserve(lines.size());
         for (const auto &l : lines) {
             schematic::HighlightedCodeLine hl;
@@ -172,6 +181,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_paletteWidget, &ComponentPaletteWidget::resultTableModeRequested, this, [this]() {
         if (m_canvas) m_canvas->startPlaceResultTable();
     });
+    connect(m_paletteWidget, &ComponentPaletteWidget::simulationBoxRequested, this,
+            [this](const QString &title, const QString &code, const QString &kind) {
+                if (m_canvas) {
+                    m_canvas->startPlaceCodeBlock(title, code, core::CodeBlockPlacement::Footer,
+                                                  kind);
+                }
+            });
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolEditorRequested, this,
             &MainWindow::openSymbolEditor);
     connect(m_paletteWidget, &ComponentPaletteWidget::subcktWizardRequested, this,
@@ -235,25 +251,26 @@ MainWindow::MainWindow(QWidget *parent)
                 }
             });
 
-    // NGSpice runner signals
+    // SPICE CLI runner signals (NGSpice, Xyce, SpiceOpus)
     connect(m_ngspiceRunner, &simulation::NgspiceRunner::started, this, [this]() {
+        const auto spec = simulation::SimulationEngineRegistry::findEngine(activeSimulationEngine());
         m_runSimAction->setEnabled(false);
         m_stopSimAction->setEnabled(true);
-        m_simulationPanel->resetForNewRun();
+        m_outputPanel->resetForNewSpiceRun(spec.displayName);
         if (m_autoShowSimOutputOnRun) {
-            m_simDock->showPanel();
+            m_outputDock->showPanel();
         }
-        statusBar()->showMessage(tr("Running NGSpice simulation..."));
+        statusBar()->showMessage(tr("Running %1 simulation...").arg(spec.displayName));
     });
 
-    connect(m_ngspiceRunner, &simulation::NgspiceRunner::outputReceived, m_simulationPanel,
-            &SimulationPanelWidget::appendLog);
+    connect(m_ngspiceRunner, &simulation::NgspiceRunner::outputReceived, m_outputPanel,
+            &OutputPanelWidget::appendSpiceLog);
 
     connect(m_ngspiceRunner, &simulation::NgspiceRunner::finished, this,
             [this](const simulation::SimulationRunResult &result) {
                 m_runSimAction->setEnabled(true);
                 m_stopSimAction->setEnabled(false);
-                m_simulationPanel->showResult(result);
+                m_outputPanel->showSpiceResult(result);
                 if (result.success && !result.dataset.isEmpty()) {
                     m_plotWorkspace->setDataset(result.dataset);
                     if (m_canvas) {
@@ -262,10 +279,16 @@ MainWindow::MainWindow(QWidget *parent)
                     m_plotDock->showPanel();
                 }
                 statusBar()->showMessage(
-                    result.success ? tr("NGSpice simulation finished.")
-                                   : tr("NGSpice failed: %1").arg(result.errorMessage),
+                    result.success ? tr("Simulation finished.")
+                                   : tr("Simulation failed: %1").arg(result.errorMessage),
                     5000);
             });
+
+    // Python / Lcapy bridge signals
+    connect(m_pythonBridge, &integrations::PythonBridge::environmentReady, this,
+            [this](const integrations::PythonEnvironmentInfo &) { updateEngineStatusBadge(); });
+    connect(m_pythonBridge, &integrations::PythonBridge::responseReceived, this,
+            &MainWindow::onPythonBridgeResponse);
 
     loadPreferences();
     reloadSymbolLibraries();
@@ -274,9 +297,9 @@ MainWindow::MainWindow(QWidget *parent)
     applyStatusBarVisibility();
     if (m_canvas) {
         m_canvas->setSelectMode();
+        applyActiveEngineUi(m_canvas->document().simulationEngine());
     }
     m_pythonBridge->setPythonExecutable(m_pythonExecutable);
-    syncLcapyContext();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
@@ -316,7 +339,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         m_pythonBridge->stop();
     }
     for (ToolDockWidget *dock : {m_filesDock, m_paletteDock, m_editorDock, m_inspectorDock,
-                                 m_simDock, m_plotDock, m_lcapyDock}) {
+                                 m_outputDock, m_plotDock}) {
         if (dock) {
             dock->closePoppedOutWindow();
         }
@@ -335,7 +358,7 @@ void MainWindow::setupDocks() {
     m_filesDock->setPanelWidget(m_fileBrowser->widget());
     addDockWidget(Qt::LeftDockWidgetArea, m_filesDock);
 
-    m_paletteDock = new ToolDockWidget(tr("Components (CircuiTikZ)"), this);
+    m_paletteDock = new ToolDockWidget(tr("Components"), this);
     m_paletteDock->setObjectName(QStringLiteral("ComponentPaletteDock"));
     m_paletteWidget = new ComponentPaletteWidget(m_paletteDock);
     m_paletteWidget->setSymbolLibrary(&m_symbolLibrary);
@@ -345,7 +368,7 @@ void MainWindow::setupDocks() {
     m_paletteDock->raise();
 
     // Right top: Embedded Kate / Text Editor with Live Sync header
-    m_editorDock = new ToolDockWidget(tr("SPICE Netlist & Editor"), this);
+    m_editorDock = new ToolDockWidget(tr("Netlist & Editor"), this);
     m_editorDock->setObjectName(QStringLiteral("TextEditorDock"));
     auto *editorContainer = new QWidget(m_editorDock);
     auto *editorLayout = new QVBoxLayout(editorContainer);
@@ -357,8 +380,8 @@ void MainWindow::setupDocks() {
     m_liveSyncCheck = new QCheckBox(tr("Live Sync from Schematic"), editorContainer);
     m_liveSyncCheck->setChecked(true);
     m_liveSyncCheck->setToolTip(
-        tr("When checked, schematic edits regenerate the netlist automatically.\n"
-           "Uncheck to hand-edit custom SPICE directly before running NGSpice."));
+        tr("When checked, schematic edits regenerate the active engine's netlist/script automatically.\n"
+           "Uncheck to hand-edit before running (F5)."));
     connect(m_liveSyncCheck, &QCheckBox::toggled, this, [this](bool checked) {
         if (checked) {
             syncNetlistToEditor(true);
@@ -386,12 +409,12 @@ void MainWindow::setupDocks() {
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
     splitDockWidget(m_editorDock, m_inspectorDock, Qt::Vertical);
 
-    // Bottom: Simulation Log & Parsed Vectors + Plot Workspace
-    m_simDock = new ToolDockWidget(tr("Simulation Output (NGSpice)"), this);
-    m_simDock->setObjectName(QStringLiteral("SimulationOutputDock"));
-    m_simulationPanel = new SimulationPanelWidget(m_simDock);
-    m_simDock->setPanelWidget(m_simulationPanel);
-    addDockWidget(Qt::BottomDockWidgetArea, m_simDock);
+    // Bottom: Unified Dynamic Output + Plot Workspace
+    m_outputDock = new ToolDockWidget(tr("Output"), this);
+    m_outputDock->setObjectName(QStringLiteral("OutputDock"));
+    m_outputPanel = new OutputPanelWidget(m_outputDock);
+    m_outputDock->setPanelWidget(m_outputPanel);
+    addDockWidget(Qt::BottomDockWidgetArea, m_outputDock);
 
     m_plotDock = new ToolDockWidget(tr("Plot Workspace"), this);
     m_plotDock->setObjectName(QStringLiteral("PlotWorkspaceDock"));
@@ -401,29 +424,10 @@ void MainWindow::setupDocks() {
     }
     m_plotDock->setPanelWidget(m_plotWorkspace);
     addDockWidget(Qt::BottomDockWidgetArea, m_plotDock);
-    tabifyDockWidget(m_simDock, m_plotDock);
+    tabifyDockWidget(m_outputDock, m_plotDock);
+    m_outputDock->raise();
 
-    m_lcapyDock = new ToolDockWidget(tr("Lcapy & Symbolic"), this);
-    m_lcapyDock->setObjectName(QStringLiteral("LcapySymbolicDock"));
-    m_lcapyPanel = new LcapyPanelWidget(m_pythonBridge, m_lcapyDock);
-    m_lcapyDock->setPanelWidget(m_lcapyPanel);
-    addDockWidget(Qt::BottomDockWidgetArea, m_lcapyDock);
-    tabifyDockWidget(m_plotDock, m_lcapyDock);
-    m_simDock->raise();
-
-    connect(m_lcapyPanel, &LcapyPanelWidget::openTextInEditorRequested, this,
-            [this](const QString &text, const QString &mode) {
-                m_liveSyncCheck->setChecked(false);
-                m_textEditor->setText(text);
-                if (!mode.isEmpty()) {
-                    m_textEditor->setHighlightingMode(mode);
-                }
-                m_editorDock->showPanel();
-                statusBar()->showMessage(
-                    tr("Loaded generated %1 code into editor (Live Netlist Sync paused).").arg(mode),
-                    4000);
-            });
-    connect(m_lcapyPanel, &LcapyPanelWidget::embedSymbolicCardRequested, this,
+    connect(m_outputPanel, &OutputPanelWidget::embedSymbolicCardRequested, this,
             [this](const core::SymbolicCardInstance &card) {
                 if (m_canvas) {
                     m_canvas->addSymbolicCardAtSuggestedPos(card);
@@ -431,34 +435,11 @@ void MainWindow::setupDocks() {
                                              3500);
                 }
             });
-    connect(m_lcapyPanel, &LcapyPanelWidget::updateSymbolicCardRequested, this,
-            [this](const core::SymbolicCardInstance &card) {
-                if (m_canvas) {
-                    m_canvas->updateSymbolicCardInstance(card);
-                    statusBar()->showMessage(tr("Updated Lcapy symbolic card on schematic."), 3500);
-                }
-            });
-    connect(m_lcapyPanel, &LcapyPanelWidget::symbolicCardSvgRendered, this,
-            [this](const QString &cardId, const QString &svg) {
-                for (auto *c : allCanvases()) {
-                    if (c->document().findSymbolicCard(cardId)) {
-                        c->setSymbolicCardCachedSvg(cardId, svg);
-                        break;
-                    }
-                }
-            });
-    connect(m_lcapyPanel, &LcapyPanelWidget::configurePythonRequested, this,
-            &MainWindow::openPreferences);
-    connect(m_lcapyPanel, &LcapyPanelWidget::statusMessageRequested, this,
+    connect(m_outputPanel, &OutputPanelWidget::statusMessageRequested, this,
             [this](const QString &msg) { statusBar()->showMessage(msg, 3500); });
-    connect(m_lcapyDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-        if (visible && m_lcapyPanel) {
-            m_lcapyPanel->refreshExports();
-        }
-    });
 
     // Ensure status bar stays visible and properly laid out whenever bottom docks toggle/close
-    for (ToolDockWidget *dock : {m_simDock, m_plotDock, m_lcapyDock}) {
+    for (ToolDockWidget *dock : {m_outputDock, m_plotDock}) {
         connect(dock, &QDockWidget::visibilityChanged, this, [this](bool) {
             QTimer::singleShot(0, this, [this]() {
                 if (auto *sb = statusBar()) {
@@ -470,7 +451,7 @@ void MainWindow::setupDocks() {
     }
 
     resizeDocks({m_paletteDock, m_editorDock}, {250, 360}, Qt::Horizontal);
-    resizeDocks({m_simDock, m_plotDock, m_lcapyDock}, {240, 240, 240}, Qt::Vertical);
+    resizeDocks({m_outputDock, m_plotDock}, {240, 240}, Qt::Vertical);
 }
 
 void MainWindow::setupMenusAndToolbars() {
@@ -600,13 +581,20 @@ void MainWindow::setupMenusAndToolbars() {
                                           tr("Zoom &In"), this, [this]() {
                                               if (m_canvas) m_canvas->zoomIn();
                                           });
-    zoomInAct->setShortcut(QKeySequence::ZoomIn);
+    zoomInAct->setShortcuts({
+        QKeySequence::ZoomIn,
+        QKeySequence(Qt::CTRL | Qt::Key_Equal),
+        QKeySequence(Qt::CTRL | Qt::Key_Plus),
+    });
 
     auto *zoomOutAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-out")),
                                            tr("Zoom &Out"), this, [this]() {
                                                if (m_canvas) m_canvas->zoomOut();
                                            });
-    zoomOutAct->setShortcut(QKeySequence::ZoomOut);
+    zoomOutAct->setShortcuts({
+        QKeySequence::ZoomOut,
+        QKeySequence(Qt::CTRL | Qt::Key_Minus),
+    });
 
     auto *resetViewAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-original")),
                                              tr("&Reset View"), this, [this]() {
@@ -619,31 +607,40 @@ void MainWindow::setupMenusAndToolbars() {
     viewMenu->addAction(m_filesDock->toggleViewAction());
     viewMenu->addAction(m_editorDock->toggleViewAction());
     viewMenu->addAction(m_inspectorDock->toggleViewAction());
-    viewMenu->addAction(m_simDock->toggleViewAction());
+    viewMenu->addAction(m_outputDock->toggleViewAction());
     viewMenu->addAction(m_plotDock->toggleViewAction());
-    viewMenu->addAction(m_lcapyDock->toggleViewAction());
+    viewMenu->addSeparator();
+    auto *toolbarMenu = viewMenu->addMenu(tr("&Main Toolbar"));
 
     // Simulation menu
     auto *simMenu = menuBar()->addMenu(tr("&Simulation"));
     m_runSimAction = simMenu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
-                                        tr("&Run NGSpice"), this,
-                                        &MainWindow::runNgspiceSimulation);
+                                        tr("&Run Simulation"), this,
+                                        &MainWindow::runActiveSimulation);
     m_runSimAction->setShortcut(QKeySequence(Qt::Key_F5));
 
     m_stopSimAction = simMenu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")),
                                          tr("&Stop Simulation"), this,
-                                         &MainWindow::stopNgspiceSimulation);
+                                         &MainWindow::stopActiveSimulation);
     m_stopSimAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F5));
     m_stopSimAction->setEnabled(false);
 
     simMenu->addSeparator();
+    auto *engineMenu = simMenu->addMenu(tr("Simulation &Engine"));
+    for (const auto &eng : simulation::SimulationEngineRegistry::allEngines()) {
+        engineMenu->addAction(eng.displayName, this, [this, id = eng.id]() {
+            onSimulationEngineSelected(id);
+        });
+    }
+
+    simMenu->addSeparator();
     simMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
-                       tr("Re&generate SPICE Netlist"), this,
+                       tr("Re&generate Netlist / Script"), this,
                        [this]() { syncNetlistToEditor(true); });
     simMenu->addAction(QIcon::fromTheme(QStringLiteral("system-run")),
-                       tr("Check &Simulators (NGSpice)"), this, &MainWindow::checkSimulators);
+                       tr("Check &Simulators"), this, &MainWindow::checkSimulators);
 
-    // Tools menu (Symbol authoring & libraries)
+    // Tools menu (Symbol authoring, LaTeX export & libraries)
     auto *toolsMenu = menuBar()->addMenu(tr("&Tools"));
     toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("draw-freehand")),
                          tr("&Symbol Editor..."), this,
@@ -652,18 +649,9 @@ void MainWindow::setupMenusAndToolbars() {
                          tr("Import SPICE &.subckt Symbol Wizard..."), this,
                          &MainWindow::openSubcktWizard);
     toolsMenu->addSeparator();
-    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("accessories-calculator")),
-                         tr("&Lcapy && Symbolic Analysis"), this, [this]() {
-                             syncLcapyContext();
-                             m_lcapyDock->showPanel();
-                             m_lcapyPanel->refreshExports();
-                         });
-    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("document-export")),
-                         tr("Export LaTeX / &CircuiTikZ..."), this, [this]() {
-                             syncLcapyContext();
-                             m_lcapyDock->showPanel();
-                             m_lcapyPanel->showCircuiTikzTab();
-                         });
+    m_exportLatexAction = toolsMenu->addAction(
+        QIcon::fromTheme(QStringLiteral("document-export")),
+        tr("Export LaTeX / &CircuiTikZ..."), this, &MainWindow::openCircuitikzExportDialog);
     toolsMenu->addSeparator();
     toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
                          tr("&Reload Symbol Libraries"), this,
@@ -674,32 +662,51 @@ void MainWindow::setupMenusAndToolbars() {
     helpMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
                         &MainWindow::showAboutDialog);
 
-    // Main Toolbar
-    auto *mainToolbar = addToolBar(tr("Main"));
-    mainToolbar->setObjectName(QStringLiteral("MainToolBar"));
-    mainToolbar->addAction(newSchAct);
-    mainToolbar->addAction(openSchAct);
-    mainToolbar->addAction(saveSchAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(undoAct);
-    mainToolbar->addAction(redoAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(selectAct);
-    mainToolbar->addAction(wireAct);
-    mainToolbar->addAction(labelAct);
-    mainToolbar->addAction(codeBlockAct);
-    mainToolbar->addAction(probeAct);
-    mainToolbar->addAction(moveTextAct);
-    mainToolbar->addAction(rotateAct);
-    mainToolbar->addAction(mirrorAct);
-    mainToolbar->addAction(deleteAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(zoomInAct);
-    mainToolbar->addAction(zoomOutAct);
-    mainToolbar->addAction(resetViewAct);
-    mainToolbar->addSeparator();
-    mainToolbar->addAction(m_runSimAction);
-    mainToolbar->addAction(m_stopSimAction);
+    // Main Toolbar (modular sections toggleable from View -> Main Toolbar)
+    m_mainToolbar = addToolBar(tr("Main"));
+    m_mainToolbar->setObjectName(QStringLiteral("MainToolBar"));
+
+    m_engineCombo = new QComboBox(m_mainToolbar);
+    m_engineCombo->setToolTip(tr("Select the simulation engine for the active schematic"));
+    for (const auto &eng : simulation::SimulationEngineRegistry::allEngines()) {
+        m_engineCombo->addItem(eng.displayName, eng.id);
+    }
+    connect(m_engineCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        if (idx >= 0) {
+            onSimulationEngineSelected(m_engineCombo->itemData(idx).toString());
+        }
+    });
+    m_engineComboAction = m_mainToolbar->addWidget(m_engineCombo);
+    m_engineComboAction->setParent(this);
+
+    m_tbFileActions = {newSchAct, openSchAct, saveSchAct};
+    m_tbEditActions = {undoAct, redoAct};
+    m_tbToolsActions = {selectAct, wireAct, labelAct, codeBlockAct, probeAct,
+                        moveTextAct, rotateAct, mirrorAct, deleteAct};
+    m_tbZoomActions = {zoomInAct, zoomOutAct, resetViewAct};
+    m_tbSimActions = {m_engineComboAction, m_runSimAction, m_stopSimAction};
+
+    toolbarMenu->addAction(m_mainToolbar->toggleViewAction());
+    toolbarMenu->addSeparator();
+
+    auto makeSectionToggle = [this, toolbarMenu](const QString &label, bool &flag) -> QAction * {
+        auto *act = toolbarMenu->addAction(label);
+        act->setCheckable(true);
+        act->setChecked(flag);
+        connect(act, &QAction::toggled, this, [this, &flag](bool checked) {
+            flag = checked;
+            rebuildMainToolbar();
+            savePreferences();
+        });
+        return act;
+    };
+    m_tbToggleFile = makeSectionToggle(tr("File (New / Open / Save)"), m_tbShowFile);
+    m_tbToggleEdit = makeSectionToggle(tr("Undo / Redo"), m_tbShowEdit);
+    m_tbToggleTools = makeSectionToggle(tr("Schematic Tools"), m_tbShowTools);
+    m_tbToggleZoom = makeSectionToggle(tr("Zoom Controls"), m_tbShowZoom);
+    m_tbToggleSim = makeSectionToggle(tr("Simulation Controls"), m_tbShowSim);
+
+    rebuildMainToolbar();
 }
 
 void MainWindow::setupStatusBar() {
@@ -710,21 +717,18 @@ void MainWindow::setupStatusBar() {
     m_modeLabel = new QLabel(tr("Mode: Select"), sb);
     sb->addWidget(m_modeLabel);
 
-    const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
-    const QString ngText = ngspice.available
-                               ? (ngspice.version.isEmpty() ? ngspice.displayName : ngspice.version)
-                               : tr("NGSpice: not found");
-    m_ngspiceVersionLabel = new QLabel(ngText, sb);
+    m_engineStatusLabel = new QLabel(tr("NGSpice"), sb);
     m_coordsLabel = new QLabel(tr("X: 0  Y: 0"), sb);
     m_zoomLabel = new QLabel(tr("100%"), sb);
 
-    m_ngspiceVersionLabel->setContentsMargins(8, 0, 8, 0);
+    m_engineStatusLabel->setContentsMargins(8, 0, 8, 0);
     m_coordsLabel->setContentsMargins(8, 0, 8, 0);
     m_zoomLabel->setContentsMargins(8, 0, 4, 0);
 
-    sb->addPermanentWidget(m_ngspiceVersionLabel);
+    sb->addPermanentWidget(m_engineStatusLabel);
     sb->addPermanentWidget(m_coordsLabel);
     sb->addPermanentWidget(m_zoomLabel);
+    updateEngineStatusBadge();
 }
 
 QList<schematic::SchematicCanvas *> MainWindow::allCanvases() const {
@@ -777,7 +781,6 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
             m_plotWorkspace->setEquationBlocks(canvas->document().codeBlocks());
             refreshInspector();
             syncNetlistToEditor(false);
-            syncLcapyContext();
             updateWindowTitle();
         }
     });
@@ -799,15 +802,13 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
     connect(canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
             &MainWindow::openResultTablePropertiesDialog);
     connect(canvas, &schematic::SchematicCanvas::symbolicCardDoubleClicked, this,
-            [this, canvas](const QString &cardId) {
+            [this, canvas](const QString &) {
                 if (canvas != m_canvas) {
                     return;
                 }
-                if (const auto *sc = canvas->document().findSymbolicCard(cardId)) {
-                    syncLcapyContext();
-                    m_lcapyDock->showPanel();
-                    m_lcapyPanel->loadSymbolicCardForEdit(*sc);
-                }
+                m_outputDock->showPanel();
+                statusBar()->showMessage(
+                    tr("Edit your Lcapy box on the schematic and press F5 to recompute."), 3500);
             });
     connect(canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
             &MainWindow::openLabelRenameDialog);
@@ -866,8 +867,7 @@ void MainWindow::onActiveTabChanged(int index) {
         m_modeLabel->setText(tr("Mode: Select"));
     }
     refreshInspector();
-    syncNetlistToEditor(false);
-    syncLcapyContext();
+    applyActiveEngineUi(m_canvas->document().simulationEngine());
     updateWindowTitle();
 }
 
@@ -956,8 +956,8 @@ void MainWindow::openSchematicPath(const QString &filePath) {
     if (!savedPlots.isEmpty()) {
         m_plotWorkspace->restoreWorkspaceFigures(savedPlots);
     }
-    if (m_lcapyPanel && target && !target->document().symbolicCards().isEmpty()) {
-        m_lcapyPanel->rehydrateCardSvgs(target->document().symbolicCards());
+    if (target && !target->document().symbolicCards().isEmpty()) {
+        rehydrateSymbolicCardSvgs(target);
     }
     statusBar()->showMessage(tr("Loaded schematic %1").arg(absPath), 3000);
 }
@@ -1143,12 +1143,124 @@ void MainWindow::revealProjectInFileManager() {
     m_fileBrowser->revealInSystemFileManager(m_fileBrowser->rootDirectory());
 }
 
+QString MainWindow::activeSimulationEngine() const {
+    if (m_canvas) {
+        return m_canvas->document().simulationEngine();
+    }
+    return QStringLiteral("ngspice");
+}
+
+void MainWindow::onSimulationEngineSelected(const QString &engineId) {
+    const QString key =
+        engineId.trimmed().isEmpty() ? QStringLiteral("ngspice") : engineId.trimmed().toLower();
+    if (m_canvas && m_canvas->document().simulationEngine() != key) {
+        m_canvas->mutableDocument().setSimulationEngine(key);
+    }
+    applyActiveEngineUi(key);
+    const auto spec = simulation::SimulationEngineRegistry::findEngine(key);
+    statusBar()->showMessage(tr("Simulation engine switched to %1.").arg(spec.displayName), 3000);
+}
+
+void MainWindow::applyActiveEngineUi(const QString &engineId) {
+    const auto spec = simulation::SimulationEngineRegistry::findEngine(engineId);
+    if (m_engineCombo) {
+        const int idx = m_engineCombo->findData(spec.id);
+        if (idx >= 0 && m_engineCombo->currentIndex() != idx) {
+            m_engineCombo->blockSignals(true);
+            m_engineCombo->setCurrentIndex(idx);
+            m_engineCombo->blockSignals(false);
+        }
+    }
+    if (m_paletteWidget) {
+        m_paletteWidget->setActiveEngine(spec.id);
+    }
+    if (m_outputPanel) {
+        m_outputPanel->setActiveEngine(spec.id, spec.displayName);
+    }
+    if (m_runSimAction) {
+        m_runSimAction->setText(tr("&Run %1").arg(spec.displayName));
+    }
+    if (m_exportLatexAction) {
+        const bool isLcapy = (spec.id == QStringLiteral("lcapy"));
+        m_exportLatexAction->setEnabled(isLcapy);
+        m_exportLatexAction->setToolTip(
+            isLcapy ? tr("Export the active schematic to LaTeX / CircuiTikZ with SVG preview")
+                    : tr("LaTeX / CircuiTikZ export is currently enabled when using Lcapy (Symbolic)"));
+    }
+    updateEngineStatusBadge();
+    syncNetlistToEditor(true);
+}
+
+void MainWindow::updateEngineStatusBadge() {
+    if (!m_engineStatusLabel) {
+        return;
+    }
+    const QString engId = activeSimulationEngine();
+    const auto spec = simulation::SimulationEngineRegistry::findEngine(engId);
+    if (spec.kind == simulation::EngineKind::PythonSymbolic) {
+        const auto info = m_pythonBridge ? m_pythonBridge->environmentInfo()
+                                         : integrations::PythonEnvironmentInfo{};
+        if (info.available && info.hasPackage(QStringLiteral("lcapy"))) {
+            m_engineStatusLabel->setText(
+                tr("Lcapy %1").arg(info.packages.value(QStringLiteral("lcapy"))));
+        } else if (info.available) {
+            m_engineStatusLabel->setText(tr("Lcapy: missing (Python %1)").arg(info.pythonVersion));
+        } else {
+            m_engineStatusLabel->setText(tr("Lcapy: checking..."));
+        }
+        return;
+    }
+
+    const simulation::SimulatorInfo cli = m_ngspiceRunner->detectEngine(spec.id);
+    const QString txt = cli.available
+                            ? (cli.version.isEmpty() ? cli.displayName : cli.version)
+                            : tr("%1: not found").arg(spec.displayName);
+    m_engineStatusLabel->setText(txt);
+}
+
+void MainWindow::openCircuitikzExportDialog() {
+    if (!m_canvas || activeSimulationEngine() != QStringLiteral("lcapy")) {
+        return;
+    }
+    CircuitikzExportDialog dialog(m_pythonBridge, m_canvas->document(), activeSymbolSearchPaths(),
+                                  m_showScrollBars, this);
+    connect(&dialog, &CircuitikzExportDialog::openTextInEditorRequested, this,
+            [this](const QString &text, const QString &mode) {
+                m_liveSyncCheck->setChecked(false);
+                m_textEditor->setText(text);
+                m_textEditor->setHighlightingMode(mode);
+                m_editorDock->showPanel();
+                statusBar()->showMessage(
+                    tr("Opened CircuiTikZ LaTeX in editor (Live Sync paused)."), 3500);
+            });
+    dialog.exec();
+}
+
 void MainWindow::syncNetlistToEditor(bool force) {
     if (!m_canvas || (!force && (!m_liveSyncCheck || !m_liveSyncCheck->isChecked()))) {
         return;
     }
-    const core::NetlistResult net =
-        core::NetlistGenerator::generate(m_canvas->document(), m_symbolLibrary);
+
+    const QString engId = activeSimulationEngine();
+    if (engId == QStringLiteral("lcapy")) {
+        if (!m_pythonBridge) {
+            return;
+        }
+        QJsonObject params;
+        params.insert(QStringLiteral("schematic"),
+                      core::SchematicSerializer::toJsonObject(m_canvas->document()));
+        QJsonArray symPaths;
+        for (const QString &p : activeSymbolSearchPaths()) {
+            symPaths.append(p);
+        }
+        params.insert(QStringLiteral("symbol_paths"), symPaths);
+        m_pendingLcapySyncId =
+            m_pythonBridge->sendRequest(QStringLiteral("export_lcapy_script"), params);
+        return;
+    }
+
+    const core::NetlistResult net = core::NetlistGenerator::generate(
+        m_canvas->document(), m_symbolLibrary, core::NetlistGenerator::dialectForEngine(engId));
     QString text = net.netlist;
     if (!net.warnings.isEmpty()) {
         QString header;
@@ -1161,14 +1273,25 @@ void MainWindow::syncNetlistToEditor(bool force) {
     m_textEditor->setHighlightingMode(QStringLiteral("SPICE"));
 }
 
-void MainWindow::runNgspiceSimulation() {
+void MainWindow::runActiveSimulation() {
+    const QString engId = activeSimulationEngine();
+    if (engId == QStringLiteral("lcapy")) {
+        if (m_liveSyncCheck->isChecked()) {
+            m_runLcapyAfterSync = true;
+            syncNetlistToEditor(true);
+        } else {
+            executeLcapyScriptFromEditor();
+        }
+        return;
+    }
+
     if (m_liveSyncCheck->isChecked()) {
         syncNetlistToEditor(true);
     }
     const QString netlistText = m_textEditor->text();
     if (netlistText.trimmed().isEmpty()) {
         QMessageBox::information(this, tr("Empty Netlist"),
-                                 tr("The SPICE netlist editor is empty."));
+                                 tr("The netlist editor is empty."));
         return;
     }
 
@@ -1178,20 +1301,145 @@ void MainWindow::runNgspiceSimulation() {
         workDir = QFileInfo(schPath).absolutePath();
     }
 
-    m_ngspiceRunner->runNetlist(netlistText, workDir);
+    m_ngspiceRunner->runNetlistForEngine(engId, netlistText, workDir);
 }
 
-void MainWindow::stopNgspiceSimulation() {
+void MainWindow::executeLcapyScriptFromEditor() {
+    if (!m_pythonBridge) {
+        return;
+    }
+    const QString scriptText = m_textEditor->text();
+    if (scriptText.trimmed().isEmpty()) {
+        QMessageBox::information(this, tr("Empty Lcapy Script"),
+                                 tr("The Lcapy script editor is empty."));
+        return;
+    }
+
+    m_runSimAction->setEnabled(false);
+    m_stopSimAction->setEnabled(true);
+    m_outputPanel->resetForNewLcapyRun();
+    if (m_autoShowSimOutputOnRun) {
+        m_outputDock->showPanel();
+    }
+    statusBar()->showMessage(tr("Running Lcapy symbolic script..."));
+
+    QJsonObject params;
+    params.insert(QStringLiteral("script"), scriptText);
+    if (m_canvas) {
+        params.insert(QStringLiteral("schematic"),
+                      core::SchematicSerializer::toJsonObject(m_canvas->document()));
+    }
+    QJsonArray symPaths;
+    for (const QString &p : activeSymbolSearchPaths()) {
+        symPaths.append(p);
+    }
+    params.insert(QStringLiteral("symbol_paths"), symPaths);
+    params.insert(QStringLiteral("render_svg"), true);
+    params.insert(QStringLiteral("fg_hex"), palette().color(QPalette::Text).name(QColor::HexRgb));
+    m_pendingLcapyRunId = m_pythonBridge->sendRequest(QStringLiteral("run_lcapy_script"), params);
+}
+
+void MainWindow::stopActiveSimulation() {
+    if (activeSimulationEngine() == QStringLiteral("lcapy")) {
+        if (m_pythonBridge) {
+            m_pythonBridge->restart();
+        }
+        m_pendingLcapyRunId = 0;
+        m_runLcapyAfterSync = false;
+        m_runSimAction->setEnabled(true);
+        m_stopSimAction->setEnabled(false);
+        statusBar()->showMessage(tr("Lcapy execution aborted (Python worker restarted)."), 3500);
+        return;
+    }
     m_ngspiceRunner->stop();
 }
 
+void MainWindow::rehydrateSymbolicCardSvgs(schematic::SchematicCanvas *canvas) {
+    if (!m_pythonBridge || !canvas) {
+        return;
+    }
+    const QString fgHex = palette().color(QPalette::Text).name(QColor::HexRgb);
+    for (const auto &card : canvas->document().symbolicCards()) {
+        if (!card.cachedSvg.isEmpty() || card.latex.trimmed().isEmpty()) {
+            continue;
+        }
+        QJsonObject params;
+        params.insert(QStringLiteral("tex"), card.latex);
+        params.insert(QStringLiteral("is_math"), card.analysisType != QStringLiteral("diagram"));
+        params.insert(QStringLiteral("fg_hex"), fgHex);
+        const quint64 reqId = m_pythonBridge->sendRequest(QStringLiteral("render_svg"), params);
+        m_pendingCardSvgIds.insert(reqId, card.id);
+    }
+}
+
+void MainWindow::onPythonBridgeResponse(quint64 requestId,
+                                        const QJsonObject &result,
+                                        const QString &error) {
+    if (requestId == m_pendingLcapySyncId && requestId != 0) {
+        m_pendingLcapySyncId = 0;
+        const bool runNext = m_runLcapyAfterSync;
+        m_runLcapyAfterSync = false;
+
+        if (!error.isEmpty()) {
+            m_textEditor->setText(tr("# Error generating Lcapy script:\n# %1\n").arg(error));
+            m_textEditor->setHighlightingMode(QStringLiteral("Python"));
+            return;
+        }
+        if (activeSimulationEngine() == QStringLiteral("lcapy")) {
+            m_textEditor->setText(result.value(QStringLiteral("script")).toString());
+            m_textEditor->setHighlightingMode(QStringLiteral("Python"));
+            if (runNext) {
+                executeLcapyScriptFromEditor();
+            }
+        }
+        return;
+    }
+
+    if (requestId == m_pendingLcapyRunId && requestId != 0) {
+        m_pendingLcapyRunId = 0;
+        m_runSimAction->setEnabled(true);
+        m_stopSimAction->setEnabled(false);
+        const QString title =
+            m_canvas ? m_canvas->document().title() : QStringLiteral("Lcapy Result");
+        m_outputPanel->showLcapyResult(result, error, title);
+        const bool ok = error.isEmpty() && result.value(QStringLiteral("ok")).toBool(false);
+        statusBar()->showMessage(ok ? tr("Lcapy symbolic evaluation finished.")
+                                    : tr("Lcapy evaluation failed."),
+                                 4000);
+        return;
+    }
+
+    if (m_pendingCardSvgIds.contains(requestId)) {
+        const QString cardId = m_pendingCardSvgIds.take(requestId);
+        if (error.isEmpty() && result.value(QStringLiteral("ok")).toBool(false)) {
+            const QString svg = result.value(QStringLiteral("svg")).toString();
+            if (!svg.isEmpty()) {
+                for (auto *c : allCanvases()) {
+                    if (c->document().findSymbolicCard(cardId)) {
+                        c->setSymbolicCardCachedSvg(cardId, svg);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 void MainWindow::checkSimulators() {
-    const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
-    const QString status = ngspice.available
-                               ? tr("Detected at:\n%1").arg(ngspice.executablePath)
-                               : tr("Not found in PATH. Install ngspice to run simulations.");
-    QMessageBox::information(this, tr("Simulator Status"),
-                             tr("%1 (%2)\n%3").arg(ngspice.displayName, ngspice.id, status));
+    QStringList lines;
+    for (const auto &spec : simulation::SimulationEngineRegistry::allEngines()) {
+        if (spec.kind == simulation::EngineKind::PythonSymbolic) {
+            const auto info = m_pythonBridge ? m_pythonBridge->environmentInfo()
+                                             : integrations::PythonEnvironmentInfo{};
+            lines << QStringLiteral("• %1: %2").arg(spec.displayName, info.summaryString());
+        } else {
+            const auto cli = m_ngspiceRunner->detectEngine(spec.id);
+            lines << QStringLiteral("• %1: %2")
+                         .arg(spec.displayName,
+                              cli.available ? cli.executablePath : tr("Not found in PATH"));
+        }
+    }
+    QMessageBox::information(this, tr("Simulation Engines Status"), lines.join(QLatin1Char('\n')));
 }
 
 void MainWindow::openPreferences() {
@@ -1206,7 +1454,6 @@ void MainWindow::openPreferences() {
     current.showInspectorOnStart = m_showInspectorOnStart;
     current.showSimOutputOnStart = m_showSimOutputOnStart;
     current.showPlotOnStart = m_showPlotOnStart;
-    current.showLcapyOnStart = m_showLcapyOnStart;
     current.autoShowSimOutputOnRun = m_autoShowSimOutputOnRun;
     current.statusShowZoom = m_statusShowZoom;
     current.statusShowCoords = m_statusShowCoords;
@@ -1232,8 +1479,8 @@ void MainWindow::openPreferences() {
     m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
     m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
     m_inspectorWidget->setScrollBarsVisible(m_showScrollBars);
-    if (m_lcapyPanel) {
-        m_lcapyPanel->setScrollBarsVisible(m_showScrollBars);
+    if (m_outputPanel) {
+        m_outputPanel->setScrollBarsVisible(m_showScrollBars);
     }
     m_textEditor->setViModeEnabled(updated.kateViMode);
     m_inspectorWidget->setKateViMode(updated.kateViMode);
@@ -1244,7 +1491,6 @@ void MainWindow::openPreferences() {
     m_showInspectorOnStart = updated.showInspectorOnStart;
     m_showSimOutputOnStart = updated.showSimOutputOnStart;
     m_showPlotOnStart = updated.showPlotOnStart;
-    m_showLcapyOnStart = updated.showLcapyOnStart;
     m_autoShowSimOutputOnRun = updated.autoShowSimOutputOnRun;
     m_statusShowZoom = updated.statusShowZoom;
     m_statusShowCoords = updated.statusShowCoords;
@@ -1323,14 +1569,6 @@ QStringList MainWindow::activeSymbolSearchPaths() const {
     }
     extraPaths.removeDuplicates();
     return extraPaths;
-}
-
-void MainWindow::syncLcapyContext() {
-    if (!m_lcapyPanel || !m_canvas) {
-        return;
-    }
-    m_lcapyPanel->setSchematicContext(m_canvas->document(), m_symbolLibrary,
-                                      activeSymbolSearchPaths());
 }
 
 void MainWindow::reloadSymbolLibraries() {
@@ -1430,8 +1668,8 @@ void MainWindow::loadPreferences() {
     m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
     m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
     m_inspectorWidget->setScrollBarsVisible(m_showScrollBars);
-    if (m_lcapyPanel) {
-        m_lcapyPanel->setScrollBarsVisible(m_showScrollBars);
+    if (m_outputPanel) {
+        m_outputPanel->setScrollBarsVisible(m_showScrollBars);
     }
 
     const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
@@ -1444,7 +1682,6 @@ void MainWindow::loadPreferences() {
     m_showInspectorOnStart = settings.value(QStringLiteral("startup/showInspector"), true).toBool();
     m_showSimOutputOnStart = settings.value(QStringLiteral("startup/showSimOutput"), true).toBool();
     m_showPlotOnStart = settings.value(QStringLiteral("startup/showPlot"), false).toBool();
-    m_showLcapyOnStart = settings.value(QStringLiteral("startup/showLcapy"), false).toBool();
     m_autoShowSimOutputOnRun =
         settings.value(QStringLiteral("simulation/autoShowOutput"), true).toBool();
 
@@ -1452,6 +1689,26 @@ void MainWindow::loadPreferences() {
     m_statusShowCoords = settings.value(QStringLiteral("statusbar/showCoords"), true).toBool();
     m_statusShowNgspiceVersion =
         settings.value(QStringLiteral("statusbar/showNgspiceVersion"), true).toBool();
+
+    m_tbShowFile = settings.value(QStringLiteral("toolbar/showFile"), true).toBool();
+    m_tbShowEdit = settings.value(QStringLiteral("toolbar/showEdit"), true).toBool();
+    m_tbShowTools = settings.value(QStringLiteral("toolbar/showTools"), true).toBool();
+    m_tbShowZoom = settings.value(QStringLiteral("toolbar/showZoom"), true).toBool();
+    m_tbShowSim = settings.value(QStringLiteral("toolbar/showSimulation"), true).toBool();
+
+    auto syncToggle = [](QAction *act, bool checked) {
+        if (act) {
+            const bool prev = act->blockSignals(true);
+            act->setChecked(checked);
+            act->blockSignals(prev);
+        }
+    };
+    syncToggle(m_tbToggleFile, m_tbShowFile);
+    syncToggle(m_tbToggleEdit, m_tbShowEdit);
+    syncToggle(m_tbToggleTools, m_tbShowTools);
+    syncToggle(m_tbToggleZoom, m_tbShowZoom);
+    syncToggle(m_tbToggleSim, m_tbShowSim);
+    rebuildMainToolbar();
 
     m_userSymbolPaths = settings.value(QStringLiteral("symbols/userPaths")).toStringList();
     m_pythonExecutable = settings.value(QStringLiteral("python/executable")).toString();
@@ -1471,18 +1728,65 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("startup/showInspector"), m_showInspectorOnStart);
     settings.setValue(QStringLiteral("startup/showSimOutput"), m_showSimOutputOnStart);
     settings.setValue(QStringLiteral("startup/showPlot"), m_showPlotOnStart);
-    settings.setValue(QStringLiteral("startup/showLcapy"), m_showLcapyOnStart);
     settings.setValue(QStringLiteral("simulation/autoShowOutput"), m_autoShowSimOutputOnRun);
 
     settings.setValue(QStringLiteral("statusbar/showZoom"), m_statusShowZoom);
     settings.setValue(QStringLiteral("statusbar/showCoords"), m_statusShowCoords);
     settings.setValue(QStringLiteral("statusbar/showNgspiceVersion"), m_statusShowNgspiceVersion);
+
+    settings.setValue(QStringLiteral("toolbar/showFile"), m_tbShowFile);
+    settings.setValue(QStringLiteral("toolbar/showEdit"), m_tbShowEdit);
+    settings.setValue(QStringLiteral("toolbar/showTools"), m_tbShowTools);
+    settings.setValue(QStringLiteral("toolbar/showZoom"), m_tbShowZoom);
+    settings.setValue(QStringLiteral("toolbar/showSimulation"), m_tbShowSim);
+
     settings.setValue(QStringLiteral("symbols/userPaths"), m_userSymbolPaths);
     settings.setValue(QStringLiteral("python/executable"), m_pythonExecutable);
 }
 
+void MainWindow::rebuildMainToolbar() {
+    if (!m_mainToolbar) {
+        return;
+    }
+
+    // Remove all current actions from the toolbar (deleting only transient separators)
+    const QList<QAction *> existing = m_mainToolbar->actions();
+    for (QAction *act : existing) {
+        m_mainToolbar->removeAction(act);
+        if (act->isSeparator()) {
+            act->deleteLater();
+        }
+    }
+
+    auto appendSection = [this](bool visible, const QList<QAction *> &acts, bool &anyAdded) {
+        if (!visible || acts.isEmpty()) {
+            return;
+        }
+        if (anyAdded) {
+            m_mainToolbar->addSeparator();
+        }
+        for (QAction *act : acts) {
+            if (act) {
+                m_mainToolbar->addAction(act);
+            }
+        }
+        anyAdded = true;
+    };
+
+    bool anyAdded = false;
+    appendSection(m_tbShowFile, m_tbFileActions, anyAdded);
+    appendSection(m_tbShowEdit, m_tbEditActions, anyAdded);
+    appendSection(m_tbShowTools, m_tbToolsActions, anyAdded);
+    appendSection(m_tbShowZoom, m_tbZoomActions, anyAdded);
+    appendSection(m_tbShowSim, m_tbSimActions, anyAdded);
+
+    if (m_engineCombo) {
+        m_engineCombo->setVisible(m_tbShowSim);
+    }
+}
+
 void MainWindow::applyStatusBarVisibility() {
-    m_ngspiceVersionLabel->setVisible(m_statusShowNgspiceVersion);
+    m_engineStatusLabel->setVisible(m_statusShowNgspiceVersion);
     m_coordsLabel->setVisible(m_statusShowCoords);
     m_zoomLabel->setVisible(m_statusShowZoom);
 }
@@ -1498,8 +1802,8 @@ void MainWindow::applyStartupDocks() {
     m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
     m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
     m_inspectorWidget->setScrollBarsVisible(m_showScrollBars);
-    if (m_lcapyPanel) {
-        m_lcapyPanel->setScrollBarsVisible(m_showScrollBars);
+    if (m_outputPanel) {
+        m_outputPanel->setScrollBarsVisible(m_showScrollBars);
     }
 
     auto applyDock = [](ToolDockWidget *dock, bool show) {
@@ -1516,15 +1820,14 @@ void MainWindow::applyStartupDocks() {
     applyDock(m_filesDock, m_showFilesOnStart);
     applyDock(m_editorDock, m_showEditorOnStart);
     applyDock(m_inspectorDock, m_showInspectorOnStart);
-    applyDock(m_simDock, m_showSimOutputOnStart);
+    applyDock(m_outputDock, m_showSimOutputOnStart);
     applyDock(m_plotDock, m_showPlotOnStart);
-    applyDock(m_lcapyDock, m_showLcapyOnStart);
 
     if (m_showPaletteOnStart && !m_paletteDock->isPoppedOut()) {
         m_paletteDock->raise();
     }
-    if (m_showSimOutputOnStart && !m_simDock->isPoppedOut()) {
-        m_simDock->raise();
+    if (m_showSimOutputOnStart && !m_outputDock->isPoppedOut()) {
+        m_outputDock->raise();
     }
 }
 
@@ -1532,8 +1835,15 @@ void MainWindow::showAboutDialog() {
     const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
     const integrations::PythonEnvironmentInfo pyInfo =
         m_pythonBridge ? m_pythonBridge->environmentInfo() : integrations::PythonEnvironmentInfo{};
-    QMessageBox::about(
-        this, tr("About %1").arg(core::applicationName()),
+
+    QMessageBox aboutBox(this);
+    aboutBox.setWindowTitle(tr("About %1").arg(core::applicationName()));
+    aboutBox.setTextFormat(Qt::RichText);
+    const QPixmap iconPm = windowIcon().pixmap(96, 96);
+    if (!iconPm.isNull()) {
+        aboutBox.setIconPixmap(iconPm);
+    }
+    aboutBox.setText(
         tr("<h3>%1 %2</h3>"
            "<p>Modern, clean-room electronic schematic, SPICE simulation, and symbolic analysis studio.</p>"
            "<p><b>License:</b> MIT</p>"
@@ -1548,6 +1858,7 @@ void MainWindow::showAboutDialog() {
             .arg(m_textEditor->backendName(), m_fileBrowser->backendName(),
                  ngspice.available ? ngspice.executablePath : tr("Not detected"),
                  pyInfo.summaryString()));
+    aboutBox.exec();
 }
 
 void MainWindow::refreshInspector() {

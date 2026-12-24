@@ -9,6 +9,12 @@
 
 namespace qucsse::core {
 
+enum class NetlistDialect {
+    Ngspice,
+    Xyce,
+    SpiceOpus,
+};
+
 struct NetlistResult {
     QString netlist;
     QStringList warnings;
@@ -19,7 +25,11 @@ struct NetlistResult {
 
 class NetlistGenerator {
 public:
-    static NetlistResult generate(const SchematicDocument &doc, const SymbolLibrary &library);
+    static NetlistResult generate(const SchematicDocument &doc,
+                                  const SymbolLibrary &library,
+                                  NetlistDialect dialect = NetlistDialect::Ngspice);
+    static NetlistDialect dialectForEngine(const QString &engineId);
+    static bool isSymbolCompatibleWithEngine(const SymbolDefinition &sym, const QString &engineId);
     static QString resolveNetAtPoint(const SchematicDocument &doc,
                                      const SymbolLibrary &library,
                                      const QPointF &scenePos,

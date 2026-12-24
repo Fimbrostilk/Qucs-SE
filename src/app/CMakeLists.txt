@@ -18,16 +18,18 @@ add_executable(qucs-se
     src/preferences_dialog.cpp
     src/property_inspector_widget.h
     src/property_inspector_widget.cpp
-    src/lcapy_panel_widget.h
-    src/lcapy_panel_widget.cpp
-    src/simulation_panel_widget.h
-    src/simulation_panel_widget.cpp
+    src/svg_preview_canvas.h
+    src/output_panel_widget.h
+    src/output_panel_widget.cpp
+    src/circuitikz_export_dialog.h
+    src/circuitikz_export_dialog.cpp
     src/subckt_wizard_dialog.h
     src/subckt_wizard_dialog.cpp
     src/symbol_editor_dialog.h
     src/symbol_editor_dialog.cpp
     src/main_window.h
     src/main_window.cpp
+    resources/app.qrc
 )
 
 target_link_libraries(qucs-se
@@ -72,4 +74,12 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/python
 
 install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py
     DESTINATION share/qucs-se/tools
+)
+
+install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/qucs-se.svg
+    DESTINATION share/icons/hicolor/scalable/apps
+)
+
+install(FILES ${CMAKE_SOURCE_DIR}/assets/qucs-se.desktop
+    DESTINATION share/applications
 )

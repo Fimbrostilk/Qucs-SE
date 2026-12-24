@@ -21,9 +21,13 @@ public:
 
     bool isRunning() const;
     SimulatorInfo detectBackend() const;
+    SimulatorInfo detectEngine(const QString &engineId) const;
 
 public slots:
     void runNetlist(const QString &netlist, const QString &workingDirectory = {});
+    void runNetlistForEngine(const QString &engineId,
+                             const QString &netlist,
+                             const QString &workingDirectory = {});
     void stop();
 
 signals:

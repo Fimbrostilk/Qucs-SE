@@ -30,7 +30,6 @@ struct AppPreferences {
     bool showInspectorOnStart = true;
     bool showSimOutputOnStart = true;
     bool showPlotOnStart = false;
-    bool showLcapyOnStart = false;
     bool autoShowSimOutputOnRun = true;
 
     bool statusShowZoom = true;
@@ -66,7 +65,6 @@ private:
     QCheckBox *m_showInspectorCheck = nullptr;
     QCheckBox *m_showSimOutputCheck = nullptr;
     QCheckBox *m_showPlotCheck = nullptr;
-    QCheckBox *m_showLcapyCheck = nullptr;
     QCheckBox *m_autoShowSimCheck = nullptr;
 
     QCheckBox *m_statusShowZoomCheck = nullptr;
