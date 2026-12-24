@@ -237,11 +237,23 @@ class SymbolLibrary:
         share_symbols = Path(__file__).resolve().parent.parent.parent / "symbols"
         if share_symbols.is_dir() and share_symbols not in paths:
             paths.append(share_symbols)
-        # 3. User symbols directory (~/.local/share/qucs-se/symbols)
-        xdg_data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-        user_symbols = xdg_data / "qucs-se" / "symbols"
-        if user_symbols.is_dir():
-            paths.append(user_symbols)
+        # 3. User symbols directory (~/.local/share/qucs-se/symbols or %APPDATA%/Qucs-SE/symbols)
+        try:
+            home_dir = Path.home()
+        except RuntimeError:
+            home_dir = None
+        if os.environ.get("XDG_DATA_HOME"):
+            user_symbols = Path(os.environ["XDG_DATA_HOME"]) / "qucs-se" / "symbols"
+            if user_symbols.is_dir():
+                paths.append(user_symbols)
+        elif home_dir is not None:
+            user_symbols = home_dir / ".local" / "share" / "qucs-se" / "symbols"
+            if user_symbols.is_dir():
+                paths.append(user_symbols)
+        if os.environ.get("APPDATA"):
+            win_symbols = Path(os.environ["APPDATA"]) / "Qucs-SE" / "symbols"
+            if win_symbols.is_dir() and win_symbols not in paths:
+                paths.append(win_symbols)
         return paths
 
     def load_directory(self, directory: Path) -> int:

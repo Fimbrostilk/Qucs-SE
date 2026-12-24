@@ -55,7 +55,7 @@ jobs:
         run: |
           cmake -S . -B build-release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="${Qt6_DIR}" \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}" \
             -DCMAKE_INSTALL_PREFIX=/usr \
             -DQUCSSE_ENABLE_KF6=OFF \
             -DQUCSSE_BUILD_TESTS=ON
@@ -64,7 +64,7 @@ jobs:
       - name: Run CTest
         env:
           QT_QPA_PLATFORM: offscreen
-          LD_LIBRARY_PATH: ${{ env.Qt6_DIR }}/lib
+          LD_LIBRARY_PATH: ${{ env.QT_ROOT_DIR }}/lib
         run: ctest --test-dir build-release --output-on-failure
 
       - name: Stage AppDir and build AppImage
@@ -84,12 +84,20 @@ jobs:
           chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
 
           export APPIMAGE_EXTRACT_AND_RUN=1
-          export QMAKE="${Qt6_DIR}/bin/qmake"
+          if [[ -x "${QT_ROOT_DIR}/bin/qmake" ]]; then
+            export QMAKE="${QT_ROOT_DIR}/bin/qmake"
+          elif [[ -x "${QT_ROOT_DIR}/bin/qmake6" ]]; then
+            export QMAKE="${QT_ROOT_DIR}/bin/qmake6"
+          else
+            echo "ERROR: qmake not found under QT_ROOT_DIR=${QT_ROOT_DIR}" >&2
+            exit 1
+          fi
+          echo "Using QMAKE=${QMAKE}"
 
           # Dynamically collect existing Qt plugin dirs and platform plugins
           QT_PLUGINS=""
           for d in iconengines imageformats wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client platformthemes tls; do
-            if [[ -d "${Qt6_DIR}/plugins/${d}" ]]; then
+            if [[ -d "${QT_ROOT_DIR}/plugins/${d}" ]]; then
               QT_PLUGINS="${QT_PLUGINS:+${QT_PLUGINS};}${d}"
             fi
           done
@@ -97,7 +105,7 @@ jobs:
 
           PLAT_PLUGINS=""
           for p in libqxcb.so libqwayland-generic.so libqwayland-egl.so libqwayland.so; do
-            if [[ -f "${Qt6_DIR}/plugins/platforms/${p}" ]]; then
+            if [[ -f "${QT_ROOT_DIR}/plugins/platforms/${p}" ]]; then
               PLAT_PLUGINS="${PLAT_PLUGINS:+${PLAT_PLUGINS};}${p}"
             fi
           done
@@ -159,7 +167,7 @@ jobs:
         run: |
           cmake -S . -B build-release -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
             -DCMAKE_INSTALL_PREFIX="$PWD/dist/Qucs-SE" `
             -DQUCSSE_ENABLE_KF6=OFF `
             -DQUCSSE_BUILD_TESTS=ON
@@ -170,7 +178,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
+          $env:PATH = "$env:QT_ROOT_DIR\bin;$env:PATH"
           ctest --test-dir build-release --output-on-failure
 
       - name: Deploy Qt runtime & package Windows ZIP
@@ -180,7 +188,7 @@ jobs:
         run: |
           cmake --install build-release
           Copy-Item LICENSE, README.md -Destination "dist/Qucs-SE/"
-          & "$env:Qt6_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "dist/Qucs-SE/qucs-se.exe"
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "dist/Qucs-SE/qucs-se.exe"
 
           # Verify installed binary runs cleanly offscreen
           $env:QT_QPA_PLATFORM = "offscreen"

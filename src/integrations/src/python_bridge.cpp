@@ -45,6 +45,7 @@ QProcessEnvironment buildWorkerEnvironment() {
         }
     }
     env.insert(QStringLiteral("PYTHONUNBUFFERED"), QStringLiteral("1"));
+    env.insert(QStringLiteral("PYTHONUTF8"), QStringLiteral("1"));
     return env;
 }
 

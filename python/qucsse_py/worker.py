@@ -189,6 +189,10 @@ class WorkerServer:
 
 
 def main() -> int:
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     server = WorkerServer()
     real_stdout = sys.stdout
     for raw_line in sys.stdin:

@@ -70,7 +70,7 @@ jobs:
         run: |
           cmake -S . -B build-win -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
             -DQUCSSE_ENABLE_KF6=OFF `
             -DQUCSSE_BUILD_TESTS=ON
           cmake --build build-win -j
@@ -80,5 +80,5 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
+          $env:PATH = "$env:QT_ROOT_DIR\bin;$env:PATH"
           ctest --test-dir build-win --output-on-failure

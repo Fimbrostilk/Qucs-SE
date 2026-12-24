@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -115,7 +116,9 @@ class TestQucsSePythonPackage(unittest.TestCase):
             + json.dumps({"id": 3, "method": "shutdown", "params": {}})
             + "\n"
         )
-        env = dict(**{"PYTHONPATH": str(PYTHON_DIR)})
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(PYTHON_DIR)
+        env["PYTHONUTF8"] = "1"
         proc = subprocess.run(
             [sys.executable, "-u", "-m", "qucsse_py.worker"],
             input=requests,
