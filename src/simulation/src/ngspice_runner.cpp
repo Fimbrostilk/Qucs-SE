@@ -1,6 +1,7 @@
 #include "qucsse/simulation/ngspice_runner.h"
 
 #include "qucsse/simulation/raw_file_parser.h"
+#include "qucsse/simulation/simulation_engine.h"
 
 #include <QDir>
 #include <QFile>
@@ -102,21 +103,36 @@ SimulatorInfo NgspiceRunner::detectBackend() const {
     return m_backend.detect();
 }
 
+SimulatorInfo NgspiceRunner::detectEngine(const QString &engineId) const {
+    if (engineId.isEmpty() || engineId.compare(QStringLiteral("ngspice"), Qt::CaseInsensitive) == 0) {
+        return m_backend.detect();
+    }
+    return SimulationEngineRegistry::detectCliEngine(engineId);
+}
+
 void NgspiceRunner::runNetlist(const QString &netlist, const QString &workingDirectory) {
+    runNetlistForEngine(QStringLiteral("ngspice"), netlist, workingDirectory);
+}
+
+void NgspiceRunner::runNetlistForEngine(const QString &engineId,
+                                        const QString &netlist,
+                                        const QString &workingDirectory) {
+    const QString key =
+        engineId.trimmed().isEmpty() ? QStringLiteral("ngspice") : engineId.trimmed().toLower();
     if (isRunning()) {
         SimulationRunResult busy;
         busy.success = false;
-        busy.errorMessage = QStringLiteral("NGSpice simulation is already running.");
+        busy.errorMessage = QStringLiteral("A simulation is already running.");
         emit finished(busy);
         return;
     }
 
-    const SimulatorInfo info = m_backend.detect();
+    const SimulatorInfo info = detectEngine(key);
     if (!info.available) {
         SimulationRunResult missing;
         missing.success = false;
-        missing.errorMessage =
-            QStringLiteral("NGSpice executable was not found in PATH. Install ngspice first.");
+        missing.errorMessage = QStringLiteral("%1 executable was not found in PATH.")
+                                   .arg(info.displayName.isEmpty() ? key : info.displayName);
         emit finished(missing);
         return;
     }
@@ -155,8 +171,13 @@ void NgspiceRunner::runNetlist(const QString &netlist, const QString &workingDir
     netFile.close();
 
     m_process->setWorkingDirectory(workDir);
-    const QStringList args{QStringLiteral("-b"), QStringLiteral("-r"), m_activeRawPath,
-                           m_activeNetlistPath};
+    QStringList args;
+    if (key == QStringLiteral("xyce")) {
+        args = {QStringLiteral("-r"), m_activeRawPath, m_activeNetlistPath};
+    } else {
+        // ngspice & spiceopus share `-b -r <raw> <cir>` batch invocation
+        args = {QStringLiteral("-b"), QStringLiteral("-r"), m_activeRawPath, m_activeNetlistPath};
+    }
 
     emit started();
     m_process->start(info.executablePath, args);

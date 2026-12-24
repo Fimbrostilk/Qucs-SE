@@ -334,6 +334,7 @@ void PropertyInspectorWidget::setupCodeBlockPage() {
 
     m_cbKindCombo = new QComboBox(metaGroup);
     m_cbKindCombo->addItem(tr("SPICE Directives"), QStringLiteral("spice_code"));
+    m_cbKindCombo->addItem(tr("Lcapy Symbolic Box (Python)"), QStringLiteral("lcapy_code"));
     m_cbKindCombo->addItem(tr("Equations (Post-Sim)"), QStringLiteral("equations"));
     connect(m_cbKindCombo, &QComboBox::currentIndexChanged, this,
             [this]() { scheduleCodeBlockEdit(true); });
@@ -661,7 +662,8 @@ void PropertyInspectorWidget::showCodeBlock(const core::CodeBlockInstance &block
     m_cbOrderSpin->setValue(block.order);
     if (m_cbCodeEditor) {
         m_cbCodeEditor->setText(block.code);
-        m_cbCodeEditor->setHighlightingMode(QStringLiteral("SPICE"));
+        m_cbCodeEditor->setHighlightingMode(block.isLcapyBlock() ? QStringLiteral("Python")
+                                                                 : QStringLiteral("SPICE"));
     }
 
     m_stack->setCurrentIndex(PageCodeBlock);

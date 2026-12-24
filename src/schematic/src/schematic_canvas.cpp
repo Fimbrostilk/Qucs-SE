@@ -397,15 +397,23 @@ void SchematicCanvas::startPlaceCodeBlock(const QString &title,
     applyModeCursor();
     setFocus();
     viewport()->update();
-    emit editorModeChanged(m_mode, kind == QStringLiteral("equations")
-                                       ? tr("Mode: Place Equations Block")
-                                       : tr("Mode: Place Code Block"));
+    const QString modeHint =
+        (kind == QStringLiteral("equations"))
+            ? tr("Mode: Place Equations Block")
+            : ((kind == QStringLiteral("lcapy_code")) ? tr("Mode: Place Lcapy Box")
+                                                      : tr("Mode: Place Code Block"));
+    emit editorModeChanged(m_mode, modeHint);
 }
 
 void SchematicCanvas::startPlaceEquationsBlock() {
     startPlaceCodeBlock(QStringLiteral("Equations"),
                         QStringLiteral("I_tot = ac.v(ch2) / 100\nZ = ac.v(ch1) / I_tot"),
                         core::CodeBlockPlacement::Footer, QStringLiteral("equations"));
+}
+
+void SchematicCanvas::startPlaceLcapyBlock(const QString &title, const QString &initialCode) {
+    startPlaceCodeBlock(title, initialCode, core::CodeBlockPlacement::Footer,
+                        QStringLiteral("lcapy_code"));
 }
 
 void SchematicCanvas::startPlaceResultTable() {

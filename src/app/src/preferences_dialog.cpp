@@ -118,20 +118,18 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     auto *startupLayout = new QVBoxLayout(startupGroup);
 
     auto *checksGrid = new QGridLayout();
-    m_showPaletteCheck = new QCheckBox(tr("Components (CircuiTikZ)"), startupGroup);
+    m_showPaletteCheck = new QCheckBox(tr("Components"), startupGroup);
     m_showPaletteCheck->setChecked(current.showPaletteOnStart);
     m_showFilesCheck = new QCheckBox(tr("Project Files"), startupGroup);
     m_showFilesCheck->setChecked(current.showFilesOnStart);
-    m_showEditorCheck = new QCheckBox(tr("SPICE Netlist && Editor"), startupGroup);
+    m_showEditorCheck = new QCheckBox(tr("Netlist && Editor"), startupGroup);
     m_showEditorCheck->setChecked(current.showEditorOnStart);
     m_showInspectorCheck = new QCheckBox(tr("Properties"), startupGroup);
     m_showInspectorCheck->setChecked(current.showInspectorOnStart);
-    m_showSimOutputCheck = new QCheckBox(tr("Simulation Output (NGSpice)"), startupGroup);
+    m_showSimOutputCheck = new QCheckBox(tr("Output"), startupGroup);
     m_showSimOutputCheck->setChecked(current.showSimOutputOnStart);
     m_showPlotCheck = new QCheckBox(tr("Plot Workspace"), startupGroup);
     m_showPlotCheck->setChecked(current.showPlotOnStart);
-    m_showLcapyCheck = new QCheckBox(tr("Lcapy && Symbolic"), startupGroup);
-    m_showLcapyCheck->setChecked(current.showLcapyOnStart);
 
     checksGrid->addWidget(m_showPaletteCheck, 0, 0);
     checksGrid->addWidget(m_showFilesCheck, 0, 1);
@@ -139,11 +137,10 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     checksGrid->addWidget(m_showInspectorCheck, 1, 1);
     checksGrid->addWidget(m_showSimOutputCheck, 2, 0);
     checksGrid->addWidget(m_showPlotCheck, 2, 1);
-    checksGrid->addWidget(m_showLcapyCheck, 3, 0);
     startupLayout->addLayout(checksGrid);
 
     m_autoShowSimCheck =
-        new QCheckBox(tr("Automatically show Simulation Output panel when running NGSpice (F5)"),
+        new QCheckBox(tr("Automatically show Output panel when running simulation (F5)"),
                       startupGroup);
     m_autoShowSimCheck->setChecked(current.autoShowSimOutputOnRun);
     startupLayout->addWidget(m_autoShowSimCheck);
@@ -153,7 +150,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     // Status Bar group
     auto *statusGroup = new QGroupBox(tr("Status Bar"), content);
     auto *statusRow = new QHBoxLayout(statusGroup);
-    m_statusShowNgspiceCheck = new QCheckBox(tr("NGSpice Version"), statusGroup);
+    m_statusShowNgspiceCheck = new QCheckBox(tr("Active Simulation Engine"), statusGroup);
     m_statusShowNgspiceCheck->setChecked(current.statusShowNgspiceVersion);
     m_statusShowCoordsCheck = new QCheckBox(tr("Coordinates (X, Y)"), statusGroup);
     m_statusShowCoordsCheck->setChecked(current.statusShowCoords);
@@ -301,7 +298,6 @@ AppPreferences PreferencesDialog::preferences() const {
     prefs.showInspectorOnStart = m_showInspectorCheck->isChecked();
     prefs.showSimOutputOnStart = m_showSimOutputCheck->isChecked();
     prefs.showPlotOnStart = m_showPlotCheck->isChecked();
-    prefs.showLcapyOnStart = m_showLcapyCheck->isChecked();
     prefs.autoShowSimOutputOnRun = m_autoShowSimCheck->isChecked();
     prefs.statusShowZoom = m_statusShowZoomCheck->isChecked();
     prefs.statusShowCoords = m_statusShowCoordsCheck->isChecked();

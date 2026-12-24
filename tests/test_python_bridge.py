@@ -199,6 +199,38 @@ class TestQucsSePythonPackage(unittest.TestCase):
         ck = to_circuitikz(sch, symbolic=False)
         self.assertIn(r"\frac{1}{8}", ck["latex"])
 
+    @unittest.skipUnless(HAS_LCAPY, "lcapy not installed in test python interpreter")
+    def test_kiss_lcapy_script_box_execution_and_variables(self) -> None:
+        from qucsse_py import build_lcapy_script, run_lcapy_script
+
+        sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
+        sch.code_blocks.append(
+            {
+                "title": "Transfer H(s)",
+                "kind": "lcapy_code",
+                "enabled": True,
+                "order": 0,
+                "code": (
+                    "H = cct_sym.transfer('in', 0, 'out', 0)\n"
+                    "show('H(s)', H(s).simplify())\n"
+                    "eval_at('H', H, f='1k', unit='H')\n"
+                ),
+            }
+        )
+        built = build_lcapy_script(sch)
+        self.assertIn("cct = Circuit(NETLIST)", built["script"])
+        self.assertIn("cct_sym = Circuit(NETLIST_SYM)", built["script"])
+        self.assertIn("H = cct_sym.transfer", built["script"])
+
+        run = run_lcapy_script(built["script"], schematic=sch, render_svg=False)
+        self.assertTrue(run["ok"], run.get("error"))
+        self.assertIn("C1*R1*s + 1", run["summary_text"])
+        self.assertIn("dB", run["summary_text"])
+        var_names = {v["name"] for v in run["variables"]}
+        self.assertIn("H", var_names)
+        self.assertIn("cct", var_names)
+        self.assertIn("cct_sym", var_names)
+
 
 if __name__ == "__main__":
     unittest.main()

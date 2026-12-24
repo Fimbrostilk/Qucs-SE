@@ -18,10 +18,11 @@ add_executable(qucs-se
     src/preferences_dialog.cpp
     src/property_inspector_widget.h
     src/property_inspector_widget.cpp
-    src/lcapy_panel_widget.h
-    src/lcapy_panel_widget.cpp
-    src/simulation_panel_widget.h
-    src/simulation_panel_widget.cpp
+    src/svg_preview_canvas.h
+    src/output_panel_widget.h
+    src/output_panel_widget.cpp
+    src/circuitikz_export_dialog.h
+    src/circuitikz_export_dialog.cpp
     src/subckt_wizard_dialog.h
     src/subckt_wizard_dialog.cpp
     src/symbol_editor_dialog.h

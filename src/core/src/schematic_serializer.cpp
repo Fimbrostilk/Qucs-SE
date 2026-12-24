@@ -39,6 +39,7 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
     root.insert(QStringLiteral("schemaVersion"), 1);
     root.insert(QStringLiteral("title"), doc.title());
     root.insert(QStringLiteral("gridStep"), doc.gridStep());
+    root.insert(QStringLiteral("simulationEngine"), doc.simulationEngine());
 
     QJsonArray compsArr;
     for (const auto &comp : doc.components()) {
@@ -261,6 +262,8 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
 
     SchematicDocument doc(obj.value(QStringLiteral("title")).toString(QStringLiteral("Untitled")));
     doc.setGridStep(obj.value(QStringLiteral("gridStep")).toInt(20));
+    doc.setSimulationEngine(
+        obj.value(QStringLiteral("simulationEngine")).toString(QStringLiteral("ngspice")));
 
     for (const QJsonValue &val : obj.value(QStringLiteral("components")).toArray()) {
         const QJsonObject co = val.toObject();

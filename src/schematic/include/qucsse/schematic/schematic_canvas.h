@@ -113,6 +113,7 @@ public slots:
                              core::CodeBlockPlacement placement = core::CodeBlockPlacement::Footer,
                              const QString &kind = QStringLiteral("spice_code"));
     void startPlaceEquationsBlock();
+    void startPlaceLcapyBlock(const QString &title, const QString &initialCode);
     void startPlaceResultTable();
     void startDrawWire();
     void startPlaceLabel();

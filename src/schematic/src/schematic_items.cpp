@@ -851,20 +851,24 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
     }
     painter->restore();
 
-    // Header left icon badge ("</>" for SPICE code, "fx" for Equations)
+    // Header left icon badge ("</>" for SPICE code, "fx" for Equations, "λ" for Lcapy)
     const QFont badgeFont = codeBlockBadgeFont();
     painter->setFont(badgeFont);
     const QRectF iconRect(m_cardRect.left() + 7.0, m_cardRect.top() + 4.5, 22.0, 15.0);
-    const QColor badgeCol =
-        m_instance.isEquationsBlock() ? QColor(126, 206, 134) : theme.accent;
+    const QColor badgeCol = m_instance.isEquationsBlock()
+                                ? QColor(126, 206, 134)
+                                : (m_instance.isLcapyBlock() ? QColor(196, 138, 245) : theme.accent);
     QColor iconFill = badgeCol;
     iconFill.setAlphaF(0.18);
     painter->setPen(QPen(badgeCol, 0.9));
     painter->setBrush(iconFill);
     painter->drawRoundedRect(iconRect, 3.0, 3.0);
     painter->setPen(badgeCol);
-    painter->drawText(iconRect, Qt::AlignCenter,
-                      m_instance.isEquationsBlock() ? QStringLiteral("fx") : QStringLiteral("</>"));
+    const QString badgeTxt = m_instance.isEquationsBlock()
+                                 ? QStringLiteral("fx")
+                                 : (m_instance.isLcapyBlock() ? QStringLiteral("λ")
+                                                              : QStringLiteral("</>"));
+    painter->drawText(iconRect, Qt::AlignCenter, badgeTxt);
 
     // Right-side status pills
     qreal pillRight = m_cardRect.right() - 6.0;
@@ -888,7 +892,8 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
     if (!m_instance.showCode) {
         drawPill(QStringLiteral("HIDDEN"), theme.muted);
     }
-    if (!m_instance.isEquationsBlock() && m_instance.placement == core::CodeBlockPlacement::Header) {
+    if (!m_instance.isEquationsBlock() && !m_instance.isLcapyBlock() &&
+        m_instance.placement == core::CodeBlockPlacement::Header) {
         drawPill(QStringLiteral("HDR"), theme.accent);
     }
 
@@ -919,11 +924,15 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
             emptyFont.setItalic(true);
             painter->setFont(emptyFont);
             painter->setPen(theme.muted);
-            painter->drawText(QPointF(startX, baselineY),
-                              QStringLiteral("Double-click to edit SPICE directives..."));
+            painter->drawText(
+                QPointF(startX, baselineY),
+                m_instance.isLcapyBlock() ? QStringLiteral("Double-click to edit Lcapy code...")
+                                          : QStringLiteral("Double-click to edit directives..."));
         } else {
+            const QString syntaxMode =
+                m_instance.isLcapyBlock() ? QStringLiteral("Python") : QStringLiteral("SPICE");
             const QList<HighlightedCodeLine> highlighted =
-                m_syntaxProvider ? m_syntaxProvider->highlightSpice(effective, pal)
+                m_syntaxProvider ? m_syntaxProvider->highlightCode(effective, syntaxMode, pal)
                                  : fallbackHighlightLines(effective, pal);
 
             for (const auto &hl : highlighted) {

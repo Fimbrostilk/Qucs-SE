@@ -397,6 +397,45 @@ private slots:
         QCOMPARE(r.summaryText, sc.summaryText);
         QVERIFY(r.cachedSvg.isEmpty());
     }
+
+    void multiEngineDocumentFieldCompatibilityAndDialects() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+
+        // Compatibility filter: resistor & opamp OK in Lcapy, diode & NPN excluded
+        const auto *rSym = lib.find(QStringLiteral("circuitikz:R"));
+        const auto *opSym = lib.find(QStringLiteral("circuitikz:opamp"));
+        const auto *dSym = lib.find(QStringLiteral("circuitikz:D"));
+        const auto *qSym = lib.find(QStringLiteral("circuitikz:npn"));
+        QVERIFY(rSym && opSym && dSym && qSym);
+        QVERIFY(qucsse::core::NetlistGenerator::isSymbolCompatibleWithEngine(*rSym, QStringLiteral("lcapy")));
+        QVERIFY(qucsse::core::NetlistGenerator::isSymbolCompatibleWithEngine(*opSym, QStringLiteral("lcapy")));
+        QVERIFY(!qucsse::core::NetlistGenerator::isSymbolCompatibleWithEngine(*dSym, QStringLiteral("lcapy")));
+        QVERIFY(!qucsse::core::NetlistGenerator::isSymbolCompatibleWithEngine(*qSym, QStringLiteral("lcapy")));
+        QVERIFY(qucsse::core::NetlistGenerator::isSymbolCompatibleWithEngine(*qSym, QStringLiteral("ngspice")));
+
+        // Engine round-trip + lcapy_code skipped in SPICE + Xyce .PRINT emission
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        doc.setSimulationEngine(QStringLiteral("xyce"));
+        qucsse::core::CodeBlockInstance lc;
+        lc.id = QStringLiteral("lc-1");
+        lc.title = QStringLiteral("Impedance");
+        lc.kind = QStringLiteral("lcapy_code");
+        lc.code = QStringLiteral("Z = cct_z('in', 0)");
+        doc.addCodeBlock(lc);
+
+        QString err;
+        const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
+        const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
+        QVERIFY2(restored.has_value(), qPrintable(err));
+        QCOMPARE(restored->simulationEngine(), QStringLiteral("xyce"));
+
+        const auto xyceNet = qucsse::core::NetlistGenerator::generate(
+            *restored, lib, qucsse::core::NetlistDialect::Xyce);
+        QVERIFY(!xyceNet.netlist.contains(QStringLiteral("cct_z")));
+        QVERIFY(xyceNet.netlist.contains(QStringLiteral(".PRINT TRAN FORMAT=RAW")));
+        QVERIFY(xyceNet.netlist.contains(QStringLiteral(".PRINT AC FORMAT=RAW")));
+    }
 };
 
 QTEST_MAIN(CoreTest)

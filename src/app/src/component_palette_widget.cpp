@@ -2,8 +2,10 @@
 
 #include "scroll_fade_overlay.h"
 
+#include "qucsse/core/netlist_generator.h"
 #include "qucsse/schematic/symbol_renderer.h"
 
+#include <QCheckBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -56,9 +58,14 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
     filterRow->setSpacing(4);
 
     m_searchEdit = new QLineEdit(this);
-    m_searchEdit->setPlaceholderText(tr("Filter symbols (e.g. npn, opamp, diode)..."));
+    m_searchEdit->setPlaceholderText(tr("Filter components..."));
     m_searchEdit->setClearButtonEnabled(true);
     connect(m_searchEdit, &QLineEdit::textChanged, this, &ComponentPaletteWidget::populate);
+
+    m_showAllCheck = new QCheckBox(tr("All"), this);
+    m_showAllCheck->setToolTip(
+        tr("Show all library symbols even if not directly supported by the active simulation engine"));
+    connect(m_showAllCheck, &QCheckBox::toggled, this, &ComponentPaletteWidget::populate);
 
     auto *newSymBtn = new QToolButton(this);
     newSymBtn->setIcon(QIcon::fromTheme(QStringLiteral("document-new")));
@@ -75,6 +82,7 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
             &ComponentPaletteWidget::reloadLibrariesRequested);
 
     filterRow->addWidget(m_searchEdit, 1);
+    filterRow->addWidget(m_showAllCheck);
     filterRow->addWidget(newSymBtn);
     filterRow->addWidget(reloadBtn);
     layout->addLayout(filterRow);
@@ -101,6 +109,13 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
         }
         if (symbolId == QStringLiteral("__special:result_table__")) {
             emit resultTableModeRequested();
+            return;
+        }
+        if (symbolId.startsWith(QStringLiteral("__simbox:"))) {
+            const QString boxTitle = item->data(0, Qt::UserRole + 1).toString();
+            const QString boxCode = item->data(0, Qt::UserRole + 2).toString();
+            const QString boxKind = item->data(0, Qt::UserRole + 3).toString();
+            emit simulationBoxRequested(boxTitle, boxCode, boxKind);
             return;
         }
         if (!symbolId.isEmpty()) {
@@ -138,6 +153,16 @@ void ComponentPaletteWidget::setSymbolLibrary(const core::SymbolLibrary *library
     populate();
 }
 
+void ComponentPaletteWidget::setActiveEngine(const QString &engineId) {
+    const QString key =
+        engineId.trimmed().isEmpty() ? QStringLiteral("ngspice") : engineId.trimmed().toLower();
+    if (key == m_activeEngineId) {
+        return;
+    }
+    m_activeEngineId = key;
+    populate();
+}
+
 void ComponentPaletteWidget::setScrollBarsVisible(bool visible) {
     const Qt::ScrollBarPolicy policy =
         visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
@@ -160,8 +185,12 @@ void ComponentPaletteWidget::populate() {
     const QList<core::SymbolDefinition> symbols =
         query.isEmpty() ? m_library->allSymbols() : m_library->search(query);
 
+    const bool showAll = m_showAllCheck && m_showAllCheck->isChecked();
     QMap<QString, QList<core::SymbolDefinition>> byCat;
     for (const auto &sym : symbols) {
+        if (!showAll && !core::NetlistGenerator::isSymbolCompatibleWithEngine(sym, m_activeEngineId)) {
+            continue;
+        }
         byCat[sym.category].push_back(sym);
     }
 
@@ -185,28 +214,112 @@ void ComponentPaletteWidget::populate() {
         catItem->setExpanded(true);
     }
 
-    // Built-in Simulation / Equations / Results Table entries (Qucs-S & Xschem workflow)
+    // Engine-specific Simulation Boxes (KISS Qucs-S style)
     struct SpecialItem {
         QString label;
         QString id;
         QString keywords;
         QString tip;
         QString icon;
+        QString boxTitle;
+        QString boxCode;
+        QString boxKind;
     };
-    const QList<SpecialItem> specials = {
-        {tr("SPICE Code Block"), QStringLiteral("__special:spice_code_block__"),
-         QStringLiteral("simulation directives spice tran ac dc param control"),
-         tr("Editable SPICE directives block emitted to NGSpice (supports Header/Footer & Kate theme)."),
-         QStringLiteral("code-context")},
-        {tr("Equations Block (fx)"), QStringLiteral("__special:equations_block__"),
-         QStringLiteral("simulation equations math calc formula impedance z"),
-         tr("Post-simulation equations block (Qucs-S style: e.g. Z = ac.v(ch1)/(ac.v(ch2)/100))."),
-         QStringLiteral("accessories-calculator")},
-        {tr("Results Table (Σ)"), QStringLiteral("__special:result_table__"),
-         QStringLiteral("simulation table tabular results calculations impedance complex"),
-         tr("On-canvas calculations table showing Polar/Rectangular complex values, scalars, or sweeps."),
-         QStringLiteral("view-form-table")},
-    };
+
+    QList<SpecialItem> specials;
+    const bool isLcapy = (m_activeEngineId == QStringLiteral("lcapy"));
+    if (isLcapy) {
+        specials = {
+            {tr("Impedance Z(s) / Z(jω)"), QStringLiteral("__simbox:lcapy_z__"),
+             QStringLiteral("lcapy symbolic impedance z omega"),
+             tr("Symbolic port impedance Z(s), Z(jω) and optional ω/f evaluation."),
+             QStringLiteral("accessories-calculator"), QStringLiteral("Impedance Z(s)"),
+             QStringLiteral("Z = cct_z('in', 0, symbolic=True)\n"
+                            "show('Z(s)', Z(s).simplify())\n"
+                            "show('Z(jω)', Z(j * omega).simplify())\n"
+                            "# eval_at('Z', Z, omega=4, unit='Z')"),
+             QStringLiteral("lcapy_code")},
+            {tr("Transfer Function H(s)"), QStringLiteral("__simbox:lcapy_h__"),
+             QStringLiteral("lcapy symbolic transfer h poles zeros"),
+             tr("Symbolic transfer function H(s), H(jω), and poles."),
+             QStringLiteral("accessories-calculator"), QStringLiteral("Transfer H(s)"),
+             QStringLiteral("H = cct_sym.transfer('in', 0, 'out', 0)\n"
+                            "show('H(s)', H(s).simplify())\n"
+                            "show('H(jω)', H(j * omega).simplify())\n"
+                            "show('Poles', H(s).poles())"),
+             QStringLiteral("lcapy_code")},
+            {tr("Node Voltage V(s)"), QStringLiteral("__simbox:lcapy_v__"),
+             QStringLiteral("lcapy symbolic node voltage v"),
+             tr("Symbolic Laplace node voltage V(node)(s)."),
+             QStringLiteral("accessories-calculator"), QStringLiteral("Node Voltage"),
+             QStringLiteral("V = cct_sym['out'].V(s).simplify()\n"
+                            "show('V(out)(s)', V)"),
+             QStringLiteral("lcapy_code")},
+            {tr("Thevenin Equivalent"), QStringLiteral("__simbox:lcapy_th__"),
+             QStringLiteral("lcapy symbolic thevenin voc zth"),
+             tr("Symbolic Thevenin equivalent Voc(s) and Zth(s)."),
+             QStringLiteral("accessories-calculator"), QStringLiteral("Thevenin"),
+             QStringLiteral("th = cct_sym.thevenin('out', 0)\n"
+                            "show('V_th(s)', th.Voc(s).simplify())\n"
+                            "show('Z_th(s)', th.Z(s).simplify())"),
+             QStringLiteral("lcapy_code")},
+            {tr("Norton Equivalent"), QStringLiteral("__simbox:lcapy_no__"),
+             QStringLiteral("lcapy symbolic norton isc yn"),
+             tr("Symbolic Norton equivalent Isc(s) and Yn(s)."),
+             QStringLiteral("accessories-calculator"), QStringLiteral("Norton"),
+             QStringLiteral("no = cct_sym.norton('out', 0)\n"
+                            "show('I_N(s)', no.Isc(s).simplify())\n"
+                            "show('Y_N(s)', no.Y(s).simplify())"),
+             QStringLiteral("lcapy_code")},
+            {tr("Nodal Equations"), QStringLiteral("__simbox:lcapy_nodal__"),
+             QStringLiteral("lcapy symbolic nodal equations kcl"),
+             tr("Display all symbolic nodal equations for the circuit."),
+             QStringLiteral("accessories-calculator"), QStringLiteral("Nodal Equations"),
+             QStringLiteral("show_nodal(cct_sym)"), QStringLiteral("lcapy_code")},
+            {tr("Lcapy Custom Script"), QStringLiteral("__simbox:lcapy_custom__"),
+             QStringLiteral("lcapy python script custom symbolic code"),
+             tr("Free Python/Lcapy script box with cct, cct_sym, s, j, omega, show(), eval_at()."),
+             QStringLiteral("code-context"), QStringLiteral("Lcapy Script"),
+             QStringLiteral("# cct (exact/numeric) & cct_sym (symbolic) are ready\n"
+                            "# show('label', expr)\n"),
+             QStringLiteral("lcapy_code")},
+        };
+    } else {
+        specials = {
+            {tr("Transient (.tran)"), QStringLiteral("__simbox:spice_tran__"),
+             QStringLiteral("simulation transient tran time spice"),
+             tr("Place a Transient simulation box (.tran)."),
+             QStringLiteral("code-context"), QStringLiteral("Transient"),
+             QStringLiteral(".tran 5u 2m"), QStringLiteral("spice_code")},
+            {tr("AC Sweep (.ac)"), QStringLiteral("__simbox:spice_ac__"),
+             QStringLiteral("simulation ac frequency bode sweep spice"),
+             tr("Place an AC frequency sweep simulation box (.ac)."),
+             QStringLiteral("code-context"), QStringLiteral("AC Sweep"),
+             QStringLiteral(".ac dec 20 10 1Meg"), QStringLiteral("spice_code")},
+            {tr("DC Sweep (.dc)"), QStringLiteral("__simbox:spice_dc__"),
+             QStringLiteral("simulation dc sweep spice"),
+             tr("Place a DC sweep simulation box (.dc)."),
+             QStringLiteral("code-context"), QStringLiteral("DC Sweep"),
+             QStringLiteral(".dc V1 0 5 0.1"), QStringLiteral("spice_code")},
+            {tr("Operating Point (.op)"), QStringLiteral("__simbox:spice_op__"),
+             QStringLiteral("simulation op operating point bias spice"),
+             tr("Place a DC Operating Point box (.op)."),
+             QStringLiteral("code-context"), QStringLiteral("Operating Point"),
+             QStringLiteral(".op"), QStringLiteral("spice_code")},
+            {tr("SPICE Code Block"), QStringLiteral("__special:spice_code_block__"),
+             QStringLiteral("simulation directives spice param control model include"),
+             tr("Editable SPICE directives block emitted to the simulator netlist."),
+             QStringLiteral("code-context"), QString(), QString(), QString()},
+            {tr("Equations Block (fx)"), QStringLiteral("__special:equations_block__"),
+             QStringLiteral("simulation equations math calc formula impedance z"),
+             tr("Post-simulation equations block (Qucs-S style: e.g. Z = ac.v(ch1)/(ac.v(ch2)/100))."),
+             QStringLiteral("accessories-calculator"), QString(), QString(), QString()},
+            {tr("Results Table (Σ)"), QStringLiteral("__special:result_table__"),
+             QStringLiteral("simulation table tabular results calculations impedance complex"),
+             tr("On-canvas calculations table showing Polar/Rectangular complex values, scalars, or sweeps."),
+             QStringLiteral("view-form-table"), QString(), QString(), QString()},
+        };
+    }
 
     QList<SpecialItem> matchedSpecials;
     for (const auto &s : specials) {
@@ -216,8 +329,10 @@ void ComponentPaletteWidget::populate() {
         }
     }
     if (!matchedSpecials.isEmpty()) {
-        auto *simCat = new QTreeWidgetItem(
-            m_tree, {tr("Simulation (%1)").arg(matchedSpecials.size())});
+        const QString simCatTitle =
+            isLcapy ? tr("Simulation — Lcapy (%1)").arg(matchedSpecials.size())
+                    : tr("Simulation (%1)").arg(matchedSpecials.size());
+        auto *simCat = new QTreeWidgetItem(m_tree, {simCatTitle});
         simCat->setFlags(Qt::ItemIsEnabled);
         QFont f = simCat->font(0);
         f.setBold(true);
@@ -226,6 +341,11 @@ void ComponentPaletteWidget::populate() {
         for (const auto &s : matchedSpecials) {
             auto *item = new QTreeWidgetItem(simCat, {s.label});
             item->setData(0, Qt::UserRole, s.id);
+            if (!s.boxKind.isEmpty()) {
+                item->setData(0, Qt::UserRole + 1, s.boxTitle);
+                item->setData(0, Qt::UserRole + 2, s.boxCode);
+                item->setData(0, Qt::UserRole + 3, s.boxKind);
+            }
             item->setToolTip(0, s.tip);
             QIcon ic = QIcon::fromTheme(s.icon);
             if (ic.isNull()) {

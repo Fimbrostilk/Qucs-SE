@@ -11,7 +11,14 @@ import sys
 import traceback
 from typing import Any, Dict
 
-from .lcapy_bridge import render_tex_to_svg, run_symbolic_analysis, to_circuitikz, to_lcapy_netlist
+from .lcapy_bridge import (
+    build_lcapy_script,
+    render_tex_to_svg,
+    run_lcapy_script,
+    run_symbolic_analysis,
+    to_circuitikz,
+    to_lcapy_netlist,
+)
 from .schematic import Schematic
 
 
@@ -69,6 +76,26 @@ def _handle_export_lcapy(params: Dict[str, Any]) -> Dict[str, Any]:
         sch,
         symbolic=bool(params.get("symbolic", True)),
         include_hints=bool(params.get("include_hints", True)),
+    )
+
+
+def _handle_export_lcapy_script(params: Dict[str, Any]) -> Dict[str, Any]:
+    sch = _load_schematic_from_params(params)
+    return build_lcapy_script(sch)
+
+
+def _handle_run_lcapy_script(params: Dict[str, Any]) -> Dict[str, Any]:
+    sch = None
+    if params.get("schematic") or params.get("schematic_path"):
+        try:
+            sch = _load_schematic_from_params(params)
+        except Exception:
+            sch = None
+    return run_lcapy_script(
+        script_code=str(params.get("script", "")),
+        schematic=sch,
+        fg_hex=params.get("fg_hex") or None,
+        render_svg=bool(params.get("render_svg", True)),
     )
 
 
@@ -145,6 +172,8 @@ class WorkerServer:
             "ping": _handle_ping,
             "inspect_schematic": _handle_inspect_schematic,
             "export_lcapy": _handle_export_lcapy,
+            "export_lcapy_script": _handle_export_lcapy_script,
+            "run_lcapy_script": _handle_run_lcapy_script,
             "export_circuitikz": _handle_export_circuitikz,
             "render_svg": _handle_render_svg,
             "symbolic_analysis": _handle_symbolic_analysis,
