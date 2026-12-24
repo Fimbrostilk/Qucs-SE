@@ -57,7 +57,7 @@ PythonEnvironmentInfo parsePingResult(const QJsonObject &result, const QString &
     info.hasDvisvgm = result.value(QStringLiteral("has_dvisvgm")).toBool(false);
 
     const QJsonObject pkgs = result.value(QStringLiteral("packages")).toObject();
-    for (auto it = pkgs.cbegin(); it != pkgs.cend(); ++it) {
+    for (auto it = pkgs.constBegin(); it != pkgs.constEnd(); ++it) {
         if (it.value().isString() && !it.value().toString().isEmpty()) {
             info.packages.insert(it.key(), it.value().toString());
         }
