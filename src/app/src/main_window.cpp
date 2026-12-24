@@ -3,6 +3,7 @@
 #include "code_block_properties_dialog.h"
 #include "component_palette_widget.h"
 #include "component_properties_dialog.h"
+#include "lcapy_panel_widget.h"
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
 #include "result_table_properties_dialog.h"
@@ -15,6 +16,7 @@
 #include "qucsse/core/schematic_serializer.h"
 #include "qucsse/core/version.h"
 #include "qucsse/integrations/file_browser_host.h"
+#include "qucsse/integrations/python_bridge.h"
 #include "qucsse/integrations/syntax_highlight_service.h"
 #include "qucsse/integrations/text_editor_host.h"
 #include "qucsse/plotting/plot_workspace.h"
@@ -93,7 +95,9 @@ private:
 } // namespace
 
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), m_ngspiceRunner(new simulation::NgspiceRunner(this)) {
+    : QMainWindow(parent),
+      m_ngspiceRunner(new simulation::NgspiceRunner(this)),
+      m_pythonBridge(new integrations::PythonBridge(this)) {
     resize(1440, 880);
     setDockNestingEnabled(true);
 
@@ -132,6 +136,7 @@ MainWindow::MainWindow(QWidget *parent)
         m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
         refreshInspector();
         syncNetlistToEditor(false);
+        syncLcapyContext();
         updateWindowTitle();
     });
 
@@ -282,11 +287,16 @@ MainWindow::MainWindow(QWidget *parent)
     applyStartupDocks();
     applyStatusBarVisibility();
     m_canvas->setSelectMode();
+    m_pythonBridge->setPythonExecutable(m_pythonExecutable);
+    syncLcapyContext();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
-    for (ToolDockWidget *dock :
-         {m_filesDock, m_paletteDock, m_editorDock, m_inspectorDock, m_simDock, m_plotDock}) {
+    if (m_pythonBridge) {
+        m_pythonBridge->stop();
+    }
+    for (ToolDockWidget *dock : {m_filesDock, m_paletteDock, m_editorDock, m_inspectorDock,
+                                 m_simDock, m_plotDock, m_lcapyDock}) {
         if (dock) {
             dock->closePoppedOutWindow();
         }
@@ -369,10 +379,39 @@ void MainWindow::setupDocks() {
     m_plotDock->setPanelWidget(m_plotWorkspace);
     addDockWidget(Qt::BottomDockWidgetArea, m_plotDock);
     tabifyDockWidget(m_simDock, m_plotDock);
+
+    m_lcapyDock = new ToolDockWidget(tr("Lcapy & Symbolic"), this);
+    m_lcapyDock->setObjectName(QStringLiteral("LcapySymbolicDock"));
+    m_lcapyPanel = new LcapyPanelWidget(m_pythonBridge, m_lcapyDock);
+    m_lcapyDock->setPanelWidget(m_lcapyPanel);
+    addDockWidget(Qt::BottomDockWidgetArea, m_lcapyDock);
+    tabifyDockWidget(m_plotDock, m_lcapyDock);
     m_simDock->raise();
 
+    connect(m_lcapyPanel, &LcapyPanelWidget::openTextInEditorRequested, this,
+            [this](const QString &text, const QString &mode) {
+                m_liveSyncCheck->setChecked(false);
+                m_textEditor->setText(text);
+                if (!mode.isEmpty()) {
+                    m_textEditor->setHighlightingMode(mode);
+                }
+                m_editorDock->showPanel();
+                statusBar()->showMessage(
+                    tr("Loaded generated %1 code into editor (Live Netlist Sync paused).").arg(mode),
+                    4000);
+            });
+    connect(m_lcapyPanel, &LcapyPanelWidget::configurePythonRequested, this,
+            &MainWindow::openPreferences);
+    connect(m_lcapyPanel, &LcapyPanelWidget::statusMessageRequested, this,
+            [this](const QString &msg) { statusBar()->showMessage(msg, 3500); });
+    connect(m_lcapyDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (visible && m_lcapyPanel) {
+            m_lcapyPanel->refreshExports();
+        }
+    });
+
     // Ensure status bar stays visible and properly laid out whenever bottom docks toggle/close
-    for (ToolDockWidget *dock : {m_simDock, m_plotDock}) {
+    for (ToolDockWidget *dock : {m_simDock, m_plotDock, m_lcapyDock}) {
         connect(dock, &QDockWidget::visibilityChanged, this, [this](bool) {
             QTimer::singleShot(0, this, [this]() {
                 if (auto *sb = statusBar()) {
@@ -384,7 +423,7 @@ void MainWindow::setupDocks() {
     }
 
     resizeDocks({m_paletteDock, m_editorDock}, {250, 360}, Qt::Horizontal);
-    resizeDocks({m_simDock, m_plotDock}, {240, 240}, Qt::Vertical);
+    resizeDocks({m_simDock, m_plotDock, m_lcapyDock}, {240, 240, 240}, Qt::Vertical);
 }
 
 void MainWindow::setupMenusAndToolbars() {
@@ -516,6 +555,7 @@ void MainWindow::setupMenusAndToolbars() {
     viewMenu->addAction(m_inspectorDock->toggleViewAction());
     viewMenu->addAction(m_simDock->toggleViewAction());
     viewMenu->addAction(m_plotDock->toggleViewAction());
+    viewMenu->addAction(m_lcapyDock->toggleViewAction());
 
     // Simulation menu
     auto *simMenu = menuBar()->addMenu(tr("&Simulation"));
@@ -545,6 +585,19 @@ void MainWindow::setupMenusAndToolbars() {
     toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("document-import")),
                          tr("Import SPICE &.subckt Symbol Wizard..."), this,
                          &MainWindow::openSubcktWizard);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("accessories-calculator")),
+                         tr("&Lcapy && Symbolic Analysis"), this, [this]() {
+                             syncLcapyContext();
+                             m_lcapyDock->showPanel();
+                             m_lcapyPanel->refreshExports();
+                         });
+    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("document-export")),
+                         tr("Export LaTeX / &CircuiTikZ..."), this, [this]() {
+                             syncLcapyContext();
+                             m_lcapyDock->showPanel();
+                             m_lcapyPanel->showCircuiTikzTab();
+                         });
     toolsMenu->addSeparator();
     toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
                          tr("&Reload Symbol Libraries"), this,
@@ -831,13 +884,16 @@ void MainWindow::openPreferences() {
     current.showInspectorOnStart = m_showInspectorOnStart;
     current.showSimOutputOnStart = m_showSimOutputOnStart;
     current.showPlotOnStart = m_showPlotOnStart;
+    current.showLcapyOnStart = m_showLcapyOnStart;
     current.autoShowSimOutputOnRun = m_autoShowSimOutputOnRun;
     current.statusShowZoom = m_statusShowZoom;
     current.statusShowCoords = m_statusShowCoords;
     current.statusShowNgspiceVersion = m_statusShowNgspiceVersion;
     current.userSymbolPaths = m_userSymbolPaths;
+    current.pythonExecutable = m_pythonExecutable;
 
-    PreferencesDialog dialog(current, m_textEditor, this);
+    PreferencesDialog dialog(current, m_textEditor,
+                             m_fileBrowser ? m_fileBrowser->rootDirectory() : QString(), this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -848,6 +904,9 @@ void MainWindow::openPreferences() {
     m_plotWorkspace->setScrollBarsVisible(updated.showScrollBars);
     m_paletteWidget->setScrollBarsVisible(updated.showScrollBars);
     m_inspectorWidget->setScrollBarsVisible(updated.showScrollBars);
+    if (m_lcapyPanel) {
+        m_lcapyPanel->setScrollBarsVisible(updated.showScrollBars);
+    }
     m_canvas->setGridStep(updated.gridStep);
     m_textEditor->setViModeEnabled(updated.kateViMode);
     m_inspectorWidget->setKateViMode(updated.kateViMode);
@@ -858,16 +917,22 @@ void MainWindow::openPreferences() {
     m_showInspectorOnStart = updated.showInspectorOnStart;
     m_showSimOutputOnStart = updated.showSimOutputOnStart;
     m_showPlotOnStart = updated.showPlotOnStart;
+    m_showLcapyOnStart = updated.showLcapyOnStart;
     m_autoShowSimOutputOnRun = updated.autoShowSimOutputOnRun;
     m_statusShowZoom = updated.statusShowZoom;
     m_statusShowCoords = updated.statusShowCoords;
     m_statusShowNgspiceVersion = updated.statusShowNgspiceVersion;
     const bool pathsChanged = (m_userSymbolPaths != updated.userSymbolPaths);
     m_userSymbolPaths = updated.userSymbolPaths;
+    const bool pythonChanged = (m_pythonExecutable != updated.pythonExecutable);
+    m_pythonExecutable = updated.pythonExecutable;
 
     savePreferences();
     if (pathsChanged) {
         reloadSymbolLibraries();
+    }
+    if (pythonChanged && m_pythonBridge) {
+        m_pythonBridge->setPythonExecutable(m_pythonExecutable);
     }
     applyStartupDocks();
     applyStatusBarVisibility();
@@ -920,7 +985,7 @@ void MainWindow::openSubcktWizard() {
     }
 }
 
-void MainWindow::reloadSymbolLibraries() {
+QStringList MainWindow::activeSymbolSearchPaths() const {
     QStringList extraPaths = m_userSymbolPaths;
     if (m_fileBrowser && !m_fileBrowser->rootDirectory().isEmpty()) {
         extraPaths << QDir(m_fileBrowser->rootDirectory()).filePath(QStringLiteral("symbols"));
@@ -930,6 +995,19 @@ void MainWindow::reloadSymbolLibraries() {
         extraPaths << QDir(QFileInfo(schPath).absolutePath()).filePath(QStringLiteral("symbols"));
     }
     extraPaths.removeDuplicates();
+    return extraPaths;
+}
+
+void MainWindow::syncLcapyContext() {
+    if (!m_lcapyPanel || !m_canvas) {
+        return;
+    }
+    m_lcapyPanel->setSchematicContext(m_canvas->document(), m_symbolLibrary,
+                                      activeSymbolSearchPaths());
+}
+
+void MainWindow::reloadSymbolLibraries() {
+    const QStringList extraPaths = activeSymbolSearchPaths();
 
     QStringList errors;
     m_symbolLibrary.loadAllSearchPaths(extraPaths, &errors);
@@ -1009,6 +1087,9 @@ void MainWindow::loadPreferences() {
     m_plotWorkspace->setScrollBarsVisible(showScrollBars);
     m_paletteWidget->setScrollBarsVisible(showScrollBars);
     m_inspectorWidget->setScrollBarsVisible(showScrollBars);
+    if (m_lcapyPanel) {
+        m_lcapyPanel->setScrollBarsVisible(showScrollBars);
+    }
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
@@ -1023,6 +1104,7 @@ void MainWindow::loadPreferences() {
     m_showInspectorOnStart = settings.value(QStringLiteral("startup/showInspector"), true).toBool();
     m_showSimOutputOnStart = settings.value(QStringLiteral("startup/showSimOutput"), true).toBool();
     m_showPlotOnStart = settings.value(QStringLiteral("startup/showPlot"), false).toBool();
+    m_showLcapyOnStart = settings.value(QStringLiteral("startup/showLcapy"), false).toBool();
     m_autoShowSimOutputOnRun =
         settings.value(QStringLiteral("simulation/autoShowOutput"), true).toBool();
 
@@ -1032,6 +1114,7 @@ void MainWindow::loadPreferences() {
         settings.value(QStringLiteral("statusbar/showNgspiceVersion"), true).toBool();
 
     m_userSymbolPaths = settings.value(QStringLiteral("symbols/userPaths")).toStringList();
+    m_pythonExecutable = settings.value(QStringLiteral("python/executable")).toString();
 }
 
 void MainWindow::savePreferences() {
@@ -1048,12 +1131,14 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("startup/showInspector"), m_showInspectorOnStart);
     settings.setValue(QStringLiteral("startup/showSimOutput"), m_showSimOutputOnStart);
     settings.setValue(QStringLiteral("startup/showPlot"), m_showPlotOnStart);
+    settings.setValue(QStringLiteral("startup/showLcapy"), m_showLcapyOnStart);
     settings.setValue(QStringLiteral("simulation/autoShowOutput"), m_autoShowSimOutputOnRun);
 
     settings.setValue(QStringLiteral("statusbar/showZoom"), m_statusShowZoom);
     settings.setValue(QStringLiteral("statusbar/showCoords"), m_statusShowCoords);
     settings.setValue(QStringLiteral("statusbar/showNgspiceVersion"), m_statusShowNgspiceVersion);
     settings.setValue(QStringLiteral("symbols/userPaths"), m_userSymbolPaths);
+    settings.setValue(QStringLiteral("python/executable"), m_pythonExecutable);
 }
 
 void MainWindow::applyStatusBarVisibility() {
@@ -1070,6 +1155,9 @@ void MainWindow::applyStartupDocks() {
     m_plotWorkspace->setScrollBarsVisible(showScrollBars);
     m_paletteWidget->setScrollBarsVisible(showScrollBars);
     m_inspectorWidget->setScrollBarsVisible(showScrollBars);
+    if (m_lcapyPanel) {
+        m_lcapyPanel->setScrollBarsVisible(showScrollBars);
+    }
 
     const int gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     m_canvas->setGridStep(gridStep);
@@ -1090,6 +1178,7 @@ void MainWindow::applyStartupDocks() {
     applyDock(m_inspectorDock, m_showInspectorOnStart);
     applyDock(m_simDock, m_showSimOutputOnStart);
     applyDock(m_plotDock, m_showPlotOnStart);
+    applyDock(m_lcapyDock, m_showLcapyOnStart);
 
     if (m_showPaletteOnStart && !m_paletteDock->isPoppedOut()) {
         m_paletteDock->raise();
@@ -1101,6 +1190,8 @@ void MainWindow::applyStartupDocks() {
 
 void MainWindow::showAboutDialog() {
     const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
+    const integrations::PythonEnvironmentInfo pyInfo =
+        m_pythonBridge ? m_pythonBridge->environmentInfo() : integrations::PythonEnvironmentInfo{};
     QMessageBox::about(
         this, tr("About %1").arg(core::applicationName()),
         tr("<h3>%1 %2</h3>"
@@ -1110,11 +1201,13 @@ void MainWindow::showAboutDialog() {
            "<p><b>Active Backends:</b><br>"
            "• Text Editor: %4<br>"
            "• File Browser: %5<br>"
-           "• NGSpice: %6</p>")
+           "• NGSpice: %6<br>"
+           "• Python / Lcapy: %7</p>")
             .arg(core::applicationName(), core::applicationVersion())
             .arg(m_symbolLibrary.allSymbols().size())
             .arg(m_textEditor->backendName(), m_fileBrowser->backendName(),
-                 ngspice.available ? ngspice.executablePath : tr("Not detected")));
+                 ngspice.available ? ngspice.executablePath : tr("Not detected"),
+                 pyInfo.summaryString()));
 }
 
 void MainWindow::refreshInspector() {

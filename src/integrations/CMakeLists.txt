@@ -2,12 +2,14 @@ set(INTEGRATIONS_SOURCES
     include/qucsse/integrations/text_editor_host.h
     include/qucsse/integrations/file_browser_host.h
     include/qucsse/integrations/syntax_highlight_service.h
+    include/qucsse/integrations/python_bridge.h
     src/fallback_text_editor_host.h
     src/fallback_text_editor_host.cpp
     src/fallback_file_browser_host.h
     src/fallback_file_browser_host.cpp
     src/fallback_syntax_highlight_service.h
     src/fallback_syntax_highlight_service.cpp
+    src/python_bridge.cpp
     src/integrations_factory.cpp
 )
 
@@ -38,6 +40,11 @@ target_link_libraries(qucsse_integrations
         Qt6::Widgets
     PRIVATE
         qucsse_warnings
+)
+
+target_compile_definitions(qucsse_integrations
+    PRIVATE
+        QUCSSE_SOURCE_PYTHON_DIR="${CMAKE_SOURCE_DIR}/python"
 )
 
 if(QUCSSE_HAVE_KF6)

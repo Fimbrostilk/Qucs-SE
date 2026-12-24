@@ -1,8 +1,10 @@
 #include "preferences_dialog.h"
 
 #include "qucsse/core/symbol_library.h"
+#include "qucsse/integrations/python_bridge.h"
 #include "qucsse/integrations/text_editor_host.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -12,6 +14,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QScrollArea>
@@ -22,10 +25,11 @@ namespace qucsse::app {
 
 PreferencesDialog::PreferencesDialog(const AppPreferences &current,
                                      integrations::ITextEditorHost *textEditor,
+                                     const QString &projectDir,
                                      QWidget *parent)
-    : QDialog(parent) {
+    : QDialog(parent), m_projectDir(projectDir) {
     setWindowTitle(tr("Preferences — Qucs-SE"));
-    resize(560, 620);
+    resize(600, 680);
 
     auto *outerLayout = new QVBoxLayout(this);
     outerLayout->setSpacing(10);
@@ -122,6 +126,8 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     m_showSimOutputCheck->setChecked(current.showSimOutputOnStart);
     m_showPlotCheck = new QCheckBox(tr("Plot Workspace"), startupGroup);
     m_showPlotCheck->setChecked(current.showPlotOnStart);
+    m_showLcapyCheck = new QCheckBox(tr("Lcapy && Symbolic"), startupGroup);
+    m_showLcapyCheck->setChecked(current.showLcapyOnStart);
 
     checksGrid->addWidget(m_showPaletteCheck, 0, 0);
     checksGrid->addWidget(m_showFilesCheck, 0, 1);
@@ -129,6 +135,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     checksGrid->addWidget(m_showInspectorCheck, 1, 1);
     checksGrid->addWidget(m_showSimOutputCheck, 2, 0);
     checksGrid->addWidget(m_showPlotCheck, 2, 1);
+    checksGrid->addWidget(m_showLcapyCheck, 3, 0);
     startupLayout->addLayout(checksGrid);
 
     m_autoShowSimCheck =
@@ -185,6 +192,59 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     }
 
     rootLayout->addWidget(editorGroup);
+
+    // Python & Lcapy Environment group
+    auto *pyGroup = new QGroupBox(tr("Python && Lcapy Environment"), content);
+    auto *pyLayout = new QVBoxLayout(pyGroup);
+
+    auto *pyHint = new QLabel(
+        tr("Select a Python interpreter or virtualenv (e.g. <code>.venv/bin/python</code>) "
+           "with <b>lcapy</b> / <b>sympy</b> installed for symbolic circuit analysis."),
+        pyGroup);
+    pyHint->setWordWrap(true);
+    pyHint->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    pyLayout->addWidget(pyHint);
+
+    auto *pyPathRow = new QHBoxLayout();
+    m_pythonPathEdit = new QLineEdit(current.pythonExecutable, pyGroup);
+    m_pythonPathEdit->setPlaceholderText(tr("Auto-detect (.venv / python3)"));
+    auto *pyBrowseBtn = new QPushButton(tr("Browse..."), pyGroup);
+    connect(pyBrowseBtn, &QPushButton::clicked, this, [this]() {
+        const QString startDir = m_pythonPathEdit->text().trimmed().isEmpty()
+                                     ? (m_projectDir.isEmpty() ? QDir::homePath() : m_projectDir)
+                                     : QFileInfo(m_pythonPathEdit->text().trimmed()).absolutePath();
+        const QString file = QFileDialog::getOpenFileName(
+            this, tr("Select Python Interpreter"), startDir, tr("Python Executable (*)"));
+        if (!file.isEmpty()) {
+            m_pythonPathEdit->setText(file);
+            testPythonEnvironment();
+        }
+    });
+    pyPathRow->addWidget(m_pythonPathEdit, 1);
+    pyPathRow->addWidget(pyBrowseBtn);
+    pyLayout->addLayout(pyPathRow);
+
+    auto *pyActionsRow = new QHBoxLayout();
+    auto *pyAutoBtn = new QPushButton(tr("Auto-Detect"), pyGroup);
+    connect(pyAutoBtn, &QPushButton::clicked, this, [this]() {
+        m_pythonPathEdit->setText(integrations::PythonBridge::detectBestPythonExecutable(m_projectDir));
+        testPythonEnvironment();
+    });
+    auto *pyTestBtn = new QPushButton(tr("Test Environment"), pyGroup);
+    connect(pyTestBtn, &QPushButton::clicked, this, &PreferencesDialog::testPythonEnvironment);
+    pyActionsRow->addWidget(pyAutoBtn);
+    pyActionsRow->addWidget(pyTestBtn);
+    pyActionsRow->addStretch(1);
+    pyLayout->addLayout(pyActionsRow);
+
+    m_pythonStatusLabel = new QLabel(
+        tr("Click 'Test Environment' to inspect Python, Lcapy, SymPy, and LaTeX/dvisvgm availability."),
+        pyGroup);
+    m_pythonStatusLabel->setWordWrap(true);
+    m_pythonStatusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    pyLayout->addWidget(m_pythonStatusLabel);
+
+    rootLayout->addWidget(pyGroup);
     rootLayout->addStretch(1);
 
     scroll->setWidget(content);
@@ -195,6 +255,33 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     outerLayout->addWidget(buttons);
+}
+
+void PreferencesDialog::testPythonEnvironment() {
+    m_pythonStatusLabel->setText(tr("Probing Python environment..."));
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const integrations::PythonEnvironmentInfo info =
+        integrations::PythonBridge::probeExecutableSync(m_pythonPathEdit->text().trimmed());
+    QApplication::restoreOverrideCursor();
+
+    if (!info.available) {
+        m_pythonStatusLabel->setText(tr("Error: %1").arg(info.errorMessage));
+        return;
+    }
+
+    QStringList pkgBadges;
+    for (const QString &name : {QStringLiteral("lcapy"), QStringLiteral("sympy"),
+                                QStringLiteral("numpy"), QStringLiteral("scipy"),
+                                QStringLiteral("matplotlib")}) {
+        const QString ver = info.packages.value(name);
+        pkgBadges << (ver.isEmpty() ? QStringLiteral("%1: missing").arg(name)
+                                    : QStringLiteral("%1 %2").arg(name, ver));
+    }
+    const QString texStatus =
+        (info.hasLatex && info.hasDvisvgm) ? tr("latex + dvisvgm ready") : tr("latex/dvisvgm missing");
+    m_pythonStatusLabel->setText(
+        tr("OK — Python %1 (%2)\nPackages: %3\nLaTeX Preview: %4")
+            .arg(info.pythonVersion, info.executable, pkgBadges.join(QStringLiteral(", ")), texStatus));
 }
 
 AppPreferences PreferencesDialog::preferences() const {
@@ -210,6 +297,7 @@ AppPreferences PreferencesDialog::preferences() const {
     prefs.showInspectorOnStart = m_showInspectorCheck->isChecked();
     prefs.showSimOutputOnStart = m_showSimOutputCheck->isChecked();
     prefs.showPlotOnStart = m_showPlotCheck->isChecked();
+    prefs.showLcapyOnStart = m_showLcapyCheck->isChecked();
     prefs.autoShowSimOutputOnRun = m_autoShowSimCheck->isChecked();
     prefs.statusShowZoom = m_statusShowZoomCheck->isChecked();
     prefs.statusShowCoords = m_statusShowCoordsCheck->isChecked();
@@ -221,6 +309,7 @@ AppPreferences PreferencesDialog::preferences() const {
             prefs.userSymbolPaths << p;
         }
     }
+    prefs.pythonExecutable = m_pythonPathEdit->text().trimmed();
     return prefs;
 }
 

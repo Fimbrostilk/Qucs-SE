@@ -1,0 +1,861 @@
+"""Lcapy symbolic analysis, Lcapy netlist generation, and exact-coordinate CircuiTikZ export."""
+
+from __future__ import annotations
+
+import math
+import re
+import shutil
+import subprocess
+import tempfile
+from collections import Counter
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .schematic import ResolvedComponent, Schematic, parse_si_value
+
+_SIN_RE = re.compile(
+    r"sin\s*\(\s*([^\s,]+)\s+([^\s,]+)\s+([^\s,)]+)(?:\s+([^\s,)]+))?",
+    re.IGNORECASE,
+)
+_AC_RE = re.compile(r"\bac\s+([^\s)]+)(?:\s+([^\s)]+))?", re.IGNORECASE)
+_DC_RE = re.compile(r"\bdc\s+([^\s)]+)", re.IGNORECASE)
+
+
+def _format_number(val: float) -> str:
+    if val == 0.0:
+        return "0"
+    if abs(val) >= 1e-3 and abs(val) < 1e6 and abs(val - round(val)) < 1e-12:
+        return str(int(round(val)))
+    return f"{val:.12g}"
+
+
+def _format_designator_latex(des: str) -> str:
+    """Convert 'R1' -> 'R_{1}', 'V_in' -> 'V_{in}' for crisp LaTeX math labels."""
+    m = re.match(r"^([A-Za-z]+)_?([A-Za-z0-9]+)$", des.strip())
+    if m:
+        return f"{m.group(1)}_{{{m.group(2)}}}"
+    return _escape_latex_text(des)
+
+
+def _escape_latex_text(text: str) -> str:
+    repl = {
+        "\\": r"\textbackslash{}",
+        "&": r"\&",
+        "%": r"\%",
+        "$": r"\$",
+        "#": r"\#",
+        "_": r"\_",
+        "{": r"\{",
+        "}": r"\}",
+        "~": r"\textasciitilde{}",
+        "^": r"\textasciicircum{}",
+    }
+    return "".join(repl.get(ch, ch) for ch in text)
+
+
+def _format_value_latex(raw_val: str, prefix: str) -> str:
+    """Format a component value nicely for CircuiTikZ labels (e.g. '4.7k' -> '$4.7\\,\\mathrm{k\\Omega}$')."""
+    txt = raw_val.strip()
+    if not txt:
+        return ""
+    unit_map = {"R": r"\Omega", "C": "F", "L": "H"}
+    unit = unit_map.get(prefix.upper(), "")
+    m = re.match(
+        r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(meg|[tgkmunpfµμ])?$",
+        txt,
+        re.IGNORECASE,
+    )
+    if m and unit:
+        num = m.group(1)
+        suf = m.group(2) or ""
+        if suf.lower() == "meg":
+            suf_tex = "M"
+        elif suf.lower() in ("u", "µ", "μ"):
+            suf_tex = r"\mu "
+        elif suf.lower() == "k":
+            suf_tex = "k"
+        else:
+            suf_tex = suf
+        return f"${num}\\,\\mathrm{{{suf_tex}{unit}}}$"
+    return _escape_latex_text(txt)
+
+
+def _direction_hint(p1: Tuple[float, float], p2: Tuple[float, float]) -> str:
+    dx = p2[0] - p1[0]
+    dy = p2[1] - p1[1]
+    if abs(dx) >= abs(dy):
+        return "right" if dx >= 0 else "left"
+    # Qt Y grows downward
+    return "down" if dy >= 0 else "up"
+
+
+def _source_lcapy_spec(raw_value: str, symbolic: bool) -> str:
+    """Translate a SPICE V/I value expression into an Lcapy source value specification."""
+    if symbolic:
+        # Bare symbolic source (e.g. 'V1 in 0') lets Lcapy treat it as general V1(s)
+        # across transfer(), impedance(), node_voltage(), thevenin(), and nodal_analysis().
+        return ""
+
+    txt = raw_value.strip()
+    if not txt:
+        return "dc 1"
+
+    m_sin = _SIN_RE.search(txt)
+    if m_sin:
+        va = parse_si_value(m_sin.group(2))
+        freq = parse_si_value(m_sin.group(3))
+        if va is not None and freq is not None:
+            return f"ac {_format_number(va)} 0 {_format_number(freq)}"
+
+    m_ac = _AC_RE.search(txt)
+    if m_ac:
+        mag = parse_si_value(m_ac.group(1))
+        if mag is not None:
+            return f"ac {_format_number(mag)}"
+
+    m_dc = _DC_RE.search(txt)
+    if m_dc:
+        dc = parse_si_value(m_dc.group(1))
+        if dc is not None:
+            return f"dc {_format_number(dc)}"
+
+    scalar = parse_si_value(txt)
+    if scalar is not None:
+        return f"dc {_format_number(scalar)}"
+    return ""
+
+
+def _sanitize_lcapy_node(net: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", net.strip())
+    return cleaned or "NC"
+
+
+def _lcapy_component_line(
+    comp: ResolvedComponent,
+    symbolic: bool,
+    include_hints: bool,
+    warnings: List[str],
+) -> Optional[str]:
+    if comp.is_ground or comp.is_power_rail:
+        return None
+    if not comp.symbol:
+        warnings.append(f"Skipped '{comp.designator}': symbol '{comp.symbol_id}' not found.")
+        return None
+
+    prefix = comp.lcapy_prefix.upper()
+    des = re.sub(r"[^A-Za-z0-9_]", "_", comp.designator.strip()) or "X1"
+    pins = comp.pin_order
+
+    def net(pin_name: str) -> str:
+        return _sanitize_lcapy_node(comp.pin_nets.get(pin_name, "NC"))
+
+    hint = ""
+    if include_hints and len(pins) >= 2:
+        c1 = comp.pin_coords.get(pins[0])
+        c2 = comp.pin_coords.get(pins[1])
+        if c1 and c2:
+            hint = f"; {_direction_hint(c1, c2)}"
+
+    # Passive bipoles: R, C, L
+    if prefix in ("R", "C", "L") and len(pins) >= 2:
+        n1, n2 = net(pins[0]), net(pins[1])
+        if not des.upper().startswith(prefix):
+            des = f"{prefix}_{des}"
+        if symbolic:
+            return f"{des} {n1} {n2}{hint}"
+        val = parse_si_value(comp.value)
+        if val is not None:
+            return f"{des} {n1} {n2} {_format_number(val)}{hint}"
+        warnings.append(
+            f"Could not parse numeric value '{comp.value}' for {comp.designator}; using symbolic."
+        )
+        return f"{des} {n1} {n2}{hint}"
+
+    # Independent sources: V, I
+    if prefix in ("V", "I") and len(pins) >= 2:
+        n_pos = net("+" if "+" in comp.pin_nets else pins[0])
+        n_neg = net("-" if "-" in comp.pin_nets else pins[1])
+        if not des.upper().startswith(prefix):
+            des = f"{prefix}_{des}"
+        spec = _source_lcapy_spec(comp.value, symbolic=symbolic)
+        val_part = f" {spec}" if spec else ""
+        return f"{des} {n_pos} {n_neg}{val_part}{hint}"
+
+    # Ideal op-amp (3-pin or 5-pin)
+    if comp.symbol_id in ("circuitikz:opamp", "circuitikz:opamp_5pin"):
+        n_out = net("out" if "out" in comp.pin_nets else pins[-1])
+        n_p = net("+" if "+" in comp.pin_nets else pins[0])
+        n_m = net("-" if "-" in comp.pin_nets else pins[1])
+        op_des = des if des.upper().startswith("E") else f"E_{des}"
+        return f"{op_des} {n_out} 0 opamp {n_p} {n_m}"
+
+    # Controlled sources E (VCVS) and G (VCCS)
+    if prefix in ("E", "G") and len(pins) >= 4:
+        n_p = net("n+" if "n+" in comp.pin_nets else pins[0])
+        n_m = net("n-" if "n-" in comp.pin_nets else pins[1])
+        nc_p = net("nc+" if "nc+" in comp.pin_nets else pins[2])
+        nc_m = net("nc-" if "nc-" in comp.pin_nets else pins[3])
+        if not des.upper().startswith(prefix):
+            des = f"{prefix}_{des}"
+        if symbolic:
+            return f"{des} {n_p} {n_m} {nc_p} {nc_m}"
+        val = parse_si_value(comp.value)
+        val_s = _format_number(val) if val is not None else comp.value
+        return f"{des} {n_p} {n_m} {nc_p} {nc_m} {val_s}"
+
+    # Transformer (ideal)
+    if prefix == "TF" and len(pins) >= 4:
+        p1, p2, s1, s2 = net("P1"), net("P2"), net("S1"), net("S2")
+        tf_des = des if des.upper().startswith("TF") else f"TF_{des}"
+        return f"{tf_des} {s1} {s2} {p1} {p2}"
+
+    # Nonlinear / digital components — emit comment + warning
+    if prefix in ("D", "Q", "M", "U", "SW", "F", "H"):
+        warnings.append(
+            f"Component '{comp.designator}' ({comp.symbol_id}) is nonlinear or unsupported for "
+            f"direct linear Lcapy Laplace analysis; emitted as comment."
+        )
+        pin_str = " ".join(f"{p}={net(p)}" for p in pins)
+        return f"# {des} ({comp.symbol_id}): {pin_str}"
+
+    warnings.append(
+        f"Component '{comp.designator}' ({comp.symbol_id}) has no Lcapy mapping; skipped."
+    )
+    return None
+
+
+def to_lcapy_netlist(
+    schematic: Schematic,
+    symbolic: bool = True,
+    include_hints: bool = True,
+    exclude_port_sources: Optional[Tuple[str, str]] = None,
+) -> Dict[str, Any]:
+    """Generate an Lcapy netlist string and starter Python script from a Schematic."""
+    warnings: List[str] = list(schematic.warnings)
+    lines: List[str] = []
+
+    port_pair: Optional[frozenset[str]] = None
+    if exclude_port_sources is not None:
+        port_pair = frozenset(
+            (_sanitize_lcapy_node(exclude_port_sources[0]), _sanitize_lcapy_node(exclude_port_sources[1]))
+        )
+
+    for comp in schematic.components:
+        if port_pair is not None and comp.lcapy_prefix.upper() in ("V", "I"):
+            pins = comp.pin_order
+            if len(pins) >= 2:
+                n1 = _sanitize_lcapy_node(comp.pin_nets.get(pins[0], "NC"))
+                n2 = _sanitize_lcapy_node(comp.pin_nets.get(pins[1], "NC"))
+                if frozenset((n1, n2)) == port_pair:
+                    warnings.append(
+                        f"Ignored independent source {comp.designator} across port "
+                        f"({exclude_port_sources[0]}, {exclude_port_sources[1]}) to compute port impedance."
+                    )
+                    continue
+        line = _lcapy_component_line(
+            comp, symbolic=symbolic, include_hints=include_hints, warnings=warnings
+        )
+        if line:
+            lines.append(line)
+
+    netlist = "\n".join(lines) + ("\n" if lines else "")
+
+    sample_node = next((n for n in schematic.nets if n != "0"), "N001")
+    script = (
+        "from lcapy import Circuit, s, j, omega\n\n"
+        f"# Generated by Qucs-SE from: {schematic.title}\n"
+        'cct = Circuit("""\n'
+        f"{netlist}"
+        '""")\n\n'
+        f"# Example symbolic queries:\n"
+        f"print('Node {sample_node} voltage V(s):', cct['{sample_node}'].V(s))\n"
+        f"# print('Impedance Z(s):', cct.impedance('{sample_node}', 0)(s))\n"
+        f"# print('Transfer H(s):', cct.transfer('in', 0, 'out', 0)(s))\n"
+    )
+
+    return {
+        "netlist": netlist,
+        "python_script": script,
+        "nets": schematic.nets,
+        "warnings": warnings,
+    }
+
+
+def _expr_to_record(name: str, expr: Any) -> Dict[str, str]:
+    try:
+        latex_str = expr.latex()
+    except Exception:
+        latex_str = str(expr)
+    return {
+        "name": name,
+        "text": str(expr),
+        "latex": latex_str,
+    }
+
+
+def run_symbolic_analysis(
+    schematic: Schematic,
+    analysis_type: str = "impedance",
+    node_pos: str = "",
+    node_neg: str = "0",
+    in_pos: str = "",
+    in_neg: str = "0",
+    symbolic: bool = True,
+    domain: str = "s",
+    remove_port_sources: bool = True,
+) -> Dict[str, Any]:
+    """Run Lcapy symbolic analysis on a Qucs-SE schematic."""
+    try:
+        from lcapy import Circuit, j, omega, s  # type: ignore
+    except ImportError as exc:
+        return {
+            "ok": False,
+            "error": (
+                f"Python package 'lcapy' is not installed in the active interpreter ({exc}). "
+                "Select a Python virtualenv with lcapy in Edit → Preferences → Python & Lcapy."
+            ),
+            "expressions": [],
+            "warnings": [],
+            "lcapy_netlist": "",
+        }
+
+    non_gnd = [n for n in schematic.nets if n != "0"]
+    if not node_pos:
+        node_pos = non_gnd[0] if non_gnd else "0"
+    if not node_neg:
+        node_neg = "0"
+    if not in_pos:
+        in_pos = non_gnd[0] if non_gnd else "0"
+    if not in_neg:
+        in_neg = "0"
+
+    exclude_pair: Optional[Tuple[str, str]] = None
+    if analysis_type == "impedance" and remove_port_sources:
+        exclude_pair = (node_pos, node_neg)
+
+    net_info = to_lcapy_netlist(
+        schematic,
+        symbolic=symbolic,
+        include_hints=False,
+        exclude_port_sources=exclude_pair,
+    )
+    netlist_str = net_info["netlist"]
+    warnings: List[str] = list(net_info["warnings"])
+
+    active_lines = [
+        ln for ln in netlist_str.splitlines() if ln.strip() and not ln.strip().startswith("#")
+    ]
+    if not active_lines:
+        return {
+            "ok": False,
+            "error": "No linear components available for Lcapy symbolic analysis.",
+            "expressions": [],
+            "warnings": warnings,
+            "lcapy_netlist": netlist_str,
+        }
+
+    try:
+        cct = Circuit(netlist_str)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Failed to construct Lcapy Circuit: {exc}",
+            "expressions": [],
+            "warnings": warnings,
+            "lcapy_netlist": netlist_str,
+        }
+
+    n_p = _sanitize_lcapy_node(node_pos)
+    n_n = _sanitize_lcapy_node(node_neg)
+    i_p = _sanitize_lcapy_node(in_pos)
+    i_n = _sanitize_lcapy_node(in_neg)
+
+    expressions: List[Dict[str, str]] = []
+    try:
+        if analysis_type == "impedance":
+            z_expr = cct.impedance(n_p, n_n)
+            z_s = z_expr(s).simplify()
+            expressions.append(_expr_to_record(f"Z({n_p}, {n_n})(s)", z_s))
+            if domain in ("jw", "both", "s"):
+                try:
+                    z_jw = z_s(j * omega).simplify()
+                    expressions.append(_expr_to_record(f"Z({n_p}, {n_n})(jω)", z_jw))
+                except Exception:
+                    pass
+        elif analysis_type == "transfer":
+            h_s = cct.transfer(i_p, i_n, n_p, n_n)(s).simplify()
+            expressions.append(_expr_to_record(f"H(s) = V({n_p},{n_n}) / V({i_p},{i_n})", h_s))
+            try:
+                h_jw = h_s(j * omega).simplify()
+                expressions.append(_expr_to_record("H(jω)", h_jw))
+            except Exception:
+                pass
+            try:
+                poles = h_s.poles()
+                if poles:
+                    expressions.append(
+                        {
+                            "name": "Poles",
+                            "text": ", ".join(f"{k} (mult {v})" for k, v in poles.items()),
+                            "latex": r",\ ".join(k.latex() for k in poles.keys()),
+                        }
+                    )
+            except Exception:
+                pass
+            try:
+                zeros = h_s.zeros()
+                if zeros:
+                    expressions.append(
+                        {
+                            "name": "Zeros",
+                            "text": ", ".join(f"{k} (mult {v})" for k, v in zeros.items()),
+                            "latex": r",\ ".join(k.latex() for k in zeros.keys()),
+                        }
+                    )
+            except Exception:
+                pass
+        elif analysis_type == "node_voltage":
+            if n_n == "0":
+                v_s = cct[n_p].V(s).simplify()
+                label = f"V({n_p})(s)"
+            else:
+                v_s = (cct[n_p].V(s) - cct[n_n].V(s)).simplify()
+                label = f"V({n_p}, {n_n})(s)"
+            expressions.append(_expr_to_record(label, v_s))
+            try:
+                v_jw = v_s(j * omega).simplify()
+                expressions.append(_expr_to_record(label.replace("(s)", "(jω)"), v_jw))
+            except Exception:
+                pass
+        elif analysis_type == "thevenin":
+            th = cct.thevenin(n_p, n_n)
+            v_th = th.Voc(s).simplify()
+            z_th = th.Z(s).simplify()
+            expressions.append(_expr_to_record(f"V_th({n_p}, {n_n})(s)", v_th))
+            expressions.append(_expr_to_record(f"Z_th({n_p}, {n_n})(s)", z_th))
+        elif analysis_type == "norton":
+            no = cct.norton(n_p, n_n)
+            i_n_expr = no.Isc(s).simplify()
+            y_n_expr = no.Y(s).simplify()
+            expressions.append(_expr_to_record(f"I_N({n_p}, {n_n})(s)", i_n_expr))
+            expressions.append(_expr_to_record(f"Y_N({n_p}, {n_n})(s)", y_n_expr))
+        elif analysis_type == "nodal_equations":
+            na = cct.nodal_analysis()
+            eqs = na.nodal_equations()
+            for node_key, eq in eqs.items():
+                expressions.append(_expr_to_record(f"Node {node_key}", eq))
+        else:
+            return {
+                "ok": False,
+                "error": f"Unknown analysis type '{analysis_type}'.",
+                "expressions": [],
+                "warnings": warnings,
+                "lcapy_netlist": netlist_str,
+            }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"Lcapy analysis failed: {exc}",
+            "expressions": expressions,
+            "warnings": warnings,
+            "lcapy_netlist": netlist_str,
+        }
+
+    summary_lines = [f"{rec['name']} = {rec['text']}" for rec in expressions]
+    aligned_rows = []
+    for rec in expressions:
+        lhs = _escape_latex_text(rec["name"]).replace("jω", r"$j\omega$")
+        if analysis_type == "nodal_equations":
+            aligned_rows.append(rf"\text{{{lhs}:}} \quad & {rec['latex']}")
+        else:
+            aligned_rows.append(rf"\text{{{lhs}}} &= {rec['latex']}")
+    combined_latex = (
+        "\\begin{aligned}\n" + " \\\\\n".join(aligned_rows) + "\n\\end{aligned}"
+        if aligned_rows
+        else ""
+    )
+
+    return {
+        "ok": True,
+        "summary_text": "\n".join(summary_lines),
+        "latex": combined_latex,
+        "expressions": expressions,
+        "lcapy_netlist": netlist_str,
+        "warnings": warnings,
+        "error": "",
+    }
+
+
+def _coord_fmt(v: float) -> str:
+    if abs(v) < 1e-6:
+        return "0"
+    return f"{v:.3f}".rstrip("0").rstrip(".")
+
+
+def to_circuitikz(
+    schematic: Schematic,
+    symbolic: bool = False,
+    standalone: bool = False,
+    units_per_cm: float = 40.0,
+) -> Dict[str, Any]:
+    """Generate exact-coordinate CircuiTikZ LaTeX directly from Qucs-SE schematic geometry."""
+    warnings: List[str] = list(schematic.warnings)
+
+    all_xs: List[float] = []
+    all_ys: List[float] = []
+    for w in schematic.wires:
+        all_xs.extend([w.x1, w.x2])
+        all_ys.extend([w.y1, w.y2])
+    for c in schematic.components:
+        all_xs.append(c.x)
+        all_ys.append(c.y)
+        for px, py in c.pin_coords.values():
+            all_xs.append(px)
+            all_ys.append(py)
+    for lbl in schematic.labels:
+        all_xs.append(lbl.x)
+        all_ys.append(lbl.y)
+
+    if not all_xs:
+        body = "\\begin{circuitikz}[american]\n    % Empty schematic\n\\end{circuitikz}\n"
+        return {"latex": body, "standalone_latex": _wrap_standalone(body), "warnings": warnings}
+
+    min_x = min(all_xs)
+    max_y = max(all_ys)
+
+    def to_tikz(x: float, y: float) -> Tuple[float, float]:
+        return ((x - min_x) / units_per_cm, (max_y - y) / units_per_cm)
+
+    def pt_str(x: float, y: float) -> str:
+        tx, ty = to_tikz(x, y)
+        return f"({_coord_fmt(tx)},{_coord_fmt(ty)})"
+
+    lines: List[str] = [
+        f"% Generated by Qucs-SE from: {schematic.title}",
+        "\\begin{circuitikz}[american, voltage shift=0.5]",
+    ]
+
+    # Track connection degree per grid point for junction dots
+    degree: Counter[Tuple[int, int]] = Counter()
+    for w in schematic.wires:
+        pa = (int(round(w.x1)), int(round(w.y1)))
+        pb = (int(round(w.x2)), int(round(w.y2)))
+        if pa != pb:
+            degree[pa] += 1
+            degree[pb] += 1
+    for c in schematic.components:
+        for px, py in c.pin_coords.values():
+            degree[(int(round(px)), int(round(py)))] += 1
+
+    # Also detect T-junctions where a point lies strictly inside a wire segment
+    t_junctions: set[Tuple[int, int]] = set()
+    all_pts = list(degree.keys())
+    for w in schematic.wires:
+        pa = (int(round(w.x1)), int(round(w.y1)))
+        pb = (int(round(w.x2)), int(round(w.y2)))
+        for pt in all_pts:
+            if pt != pa and pt != pb:
+                cross = (pb[0] - pa[0]) * (pt[1] - pa[1]) - (pb[1] - pa[1]) * (pt[0] - pa[0])
+                if (
+                    cross == 0
+                    and min(pa[0], pb[0]) <= pt[0] <= max(pa[0], pb[0])
+                    and min(pa[1], pb[1]) <= pt[1] <= max(pa[1], pb[1])
+                ):
+                    t_junctions.add(pt)
+
+    # 1. Wires
+    if schematic.wires:
+        lines.append("    % Wires")
+        for w in schematic.wires:
+            if abs(w.x1 - w.x2) < 1e-6 and abs(w.y1 - w.y2) < 1e-6:
+                continue
+            lines.append(f"    \\draw {pt_str(w.x1, w.y1)} -- {pt_str(w.x2, w.y2)};")
+
+    # 2. Components
+    lines.append("    % Components")
+    _bipole_elements = {
+        "R",
+        "european resistor",
+        "C",
+        "L",
+        "V",
+        "I",
+        "D",
+        "leD",
+        "sD",
+        "zD",
+        "cV",
+        "cI",
+    }
+
+    for c in schematic.components:
+        elem = c.circuitikz_element
+        pins = c.pin_order
+        prefix = c.lcapy_prefix.upper()
+
+        # Ground symbol
+        if c.is_ground:
+            p = c.pin_coords.get(pins[0], (c.x, c.y)) if pins else (c.x, c.y)
+            rot_opt = f", rotate={-c.rotation}" if c.rotation % 360 != 0 else ""
+            lines.append(f"    \\draw {pt_str(p[0], p[1])} node[ground{rot_opt}] {{}};")
+            continue
+
+        # Power rails & ports
+        if c.is_power_rail:
+            p = c.pin_coords.get(pins[0], (c.x, c.y)) if pins else (c.x, c.y)
+            rail_name = (
+                c.parameters.get("net")
+                or c.parameters.get("value")
+                or (c.symbol.get("defaultNetName", "") if c.symbol else "")
+                or c.designator
+            )
+            rail_tex = _escape_latex_text(rail_name)
+            if elem == "vcc":
+                lines.append(f"    \\draw {pt_str(p[0], p[1])} node[vcc] {{{rail_tex}}};")
+            elif elem == "vee":
+                lines.append(f"    \\draw {pt_str(p[0], p[1])} node[vee] {{{rail_tex}}};")
+            elif elem == "tground":
+                lines.append(
+                    f"    \\draw {pt_str(p[0], p[1])} node[vcc] {{{rail_tex}}};"
+                )
+            else:
+                lines.append(
+                    f"    \\draw {pt_str(p[0], p[1])} node[ocirc, label=above:{{{rail_tex}}}] {{}};"
+                )
+            continue
+
+        # 2-pin bipoles
+        if elem in _bipole_elements and len(pins) >= 2:
+            p1 = c.pin_coords.get(pins[0])
+            p2 = c.pin_coords.get(pins[1])
+            if p1 and p2:
+                # For voltage sources in CircuiTikZ american style, to[V] puts '+' at the first point
+                # when using invert? Actually in CircuiTikZ: to[V] draws '+' at the SECOND point!
+                # Our vsource pins are ['+', '-'] so drawing from '-' to '+' aligns '+' with our '+' pin!
+                if elem in ("V", "I", "cV", "cI") and "+" in c.pin_coords and "-" in c.pin_coords:
+                    start_p, end_p = c.pin_coords["-"], c.pin_coords["+"]
+                else:
+                    start_p, end_p = p1, p2
+
+                label_parts: List[str] = []
+                if c.show_designator and c.designator:
+                    label_parts.append(f"${_format_designator_latex(c.designator)}$")
+                if not symbolic and c.show_value and c.value:
+                    val_tex = _format_value_latex(c.value, prefix)
+                    if val_tex:
+                        label_parts.append(val_tex)
+
+                opt_parts = [elem]
+                if len(label_parts) == 2:
+                    opt_parts.append(f"l={{{label_parts[0]}}}")
+                    opt_parts.append(f"a={{{label_parts[1]}}}")
+                elif len(label_parts) == 1:
+                    opt_parts.append(f"l={{{label_parts[0]}}}")
+
+                opts = ", ".join(opt_parts)
+                lines.append(
+                    f"    \\draw {pt_str(start_p[0], start_p[1])} to[{opts}] {pt_str(end_p[0], end_p[1])};"
+                )
+                continue
+
+        # 3-pin / multi-pin node symbols (transistors, op-amps, logic gates)
+        if elem:
+            safe_id = re.sub(r"[^A-Za-z0-9]", "", c.designator or c.id) or "U1"
+            node_opts = [elem]
+            if c.mirror_x:
+                node_opts.append("xscale=-1")
+            if c.rotation % 360 != 0:
+                node_opts.append(f"rotate={-c.rotation}")
+            lbl_text = f"${_format_designator_latex(c.designator)}$" if c.show_designator else ""
+            lines.append(
+                f"    \\node[{', '.join(node_opts)}] ({safe_id}) at {pt_str(c.x, c.y)} {{{lbl_text}}};"
+            )
+            # Connect known anchors to exact schematic pin coordinates
+            anchor_map = {
+                "B": "B",
+                "C": "C",
+                "E": "E",
+                "G": "G",
+                "D": "D",
+                "S": "S",
+                "+": "+",
+                "-": "-",
+                "out": "out",
+                "Y": "out",
+                "A": "in 1",
+                "B_in": "in 2",
+            }
+            for pname in pins:
+                pc = c.pin_coords.get(pname)
+                if not pc:
+                    continue
+                if elem.endswith("port") and pname == "B":
+                    anchor = "in 2"
+                else:
+                    anchor = anchor_map.get(pname)
+                if anchor:
+                    lines.append(f"    \\draw ({safe_id}.{anchor}) -- {pt_str(pc[0], pc[1])};")
+            continue
+
+        warnings.append(
+            f"Component '{c.designator}' ({c.symbol_id}) has no CircuiTikZ mapping; omitted."
+        )
+
+    # 3. Junction dots
+    junction_pts = sorted(pt for pt, deg in degree.items() if deg >= 3 or pt in t_junctions)
+    if junction_pts:
+        lines.append("    % Junction dots")
+        for jx, jy in junction_pts:
+            lines.append(f"    \\node[circ] at {pt_str(float(jx), float(jy))} {{}};")
+
+    # 4. Net labels
+    visible_labels = [lbl for lbl in schematic.labels if lbl.name and lbl.name != "0"]
+    if visible_labels:
+        lines.append("    % Net labels")
+        for lbl in visible_labels:
+            anchor_dir = "above"
+            if lbl.text_offset:
+                ox, oy = lbl.text_offset
+                if abs(ox) > abs(oy):
+                    anchor_dir = "right" if ox > 0 else "left"
+                else:
+                    anchor_dir = "below" if oy > 0 else "above"
+            lines.append(
+                f"    \\node[ocirc, label={anchor_dir}:{{\\texttt{{{_escape_latex_text(lbl.name)}}}}}] "
+                f"at {pt_str(lbl.x, lbl.y)} {{}};"
+            )
+
+    lines.append("\\end{circuitikz}")
+    body = "\n".join(lines) + "\n"
+    standalone_tex = _wrap_standalone(body)
+    return {
+        "latex": standalone_tex if standalone else body,
+        "snippet_latex": body,
+        "standalone_latex": standalone_tex,
+        "warnings": warnings,
+    }
+
+
+def _wrap_standalone(circuitikz_body: str, fg_hex: Optional[str] = None) -> str:
+    color_pkg = "\\usepackage{xcolor}\n" if fg_hex else ""
+    color_cmd = f"\\color[HTML]{{{fg_hex.lstrip('#')}}}\n" if fg_hex else ""
+    return (
+        "\\documentclass[dvisvgm,border=4pt]{standalone}\n"
+        "\\usepackage{amsmath,amssymb}\n"
+        f"{color_pkg}"
+        "\\usepackage{circuitikz}\n"
+        "\\begin{document}\n"
+        f"{color_cmd}"
+        f"{circuitikz_body}"
+        "\\end{document}\n"
+    )
+
+
+def render_tex_to_svg(
+    tex_body: str,
+    is_math: bool = False,
+    fg_hex: Optional[str] = None,
+    timeout_sec: int = 15,
+) -> Dict[str, Any]:
+    """Compile a CircuiTikZ or LaTeX math snippet to SVG via latex + dvisvgm (DVI pipeline)."""
+    latex_bin = shutil.which("latex")
+    pdflatex_bin = shutil.which("pdflatex")
+    dvisvgm_bin = shutil.which("dvisvgm")
+
+    if not (latex_bin or pdflatex_bin):
+        return {
+            "ok": False,
+            "svg": "",
+            "error": "TeX compiler ('latex' or 'pdflatex') not found in PATH.",
+        }
+    if not dvisvgm_bin:
+        return {
+            "ok": False,
+            "svg": "",
+            "error": "'dvisvgm' not found in PATH. Install TeX Live dvisvgm for SVG preview.",
+        }
+
+    if "\\documentclass" in tex_body:
+        full_tex = tex_body
+    elif is_math:
+        color_pkg = "\\usepackage{xcolor}\n" if fg_hex else ""
+        color_cmd = f"\\color[HTML]{{{fg_hex.lstrip('#')}}}\n" if fg_hex else ""
+        full_tex = (
+            "\\documentclass[dvisvgm,border=4pt]{standalone}\n"
+            "\\usepackage{amsmath,amssymb}\n"
+            f"{color_pkg}"
+            "\\begin{document}\n"
+            f"{color_cmd}"
+            f"$\\displaystyle {tex_body}$\n"
+            "\\end{document}\n"
+        )
+    else:
+        full_tex = _wrap_standalone(tex_body, fg_hex=fg_hex)
+
+    with tempfile.TemporaryDirectory(prefix="qucsse_tex_") as tmp:
+        tmp_path = Path(tmp)
+        tex_file = tmp_path / "preview.tex"
+        dvi_file = tmp_path / "preview.dvi"
+        svg_file = tmp_path / "preview.svg"
+        tex_file.write_text(full_tex, encoding="utf-8")
+
+        if latex_bin:
+            cmd = [latex_bin, "-interaction=nonstopmode", "-halt-on-error", str(tex_file)]
+        else:
+            cmd = [
+                pdflatex_bin,  # type: ignore[list-item]
+                "-output-format=dvi",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                str(tex_file),
+            ]
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "svg": "", "error": "LaTeX compilation timed out."}
+
+        if proc.returncode != 0 or not dvi_file.exists():
+            # Extract concise error lines from TeX log
+            err_lines = [
+                ln for ln in (proc.stdout + "\n" + proc.stderr).splitlines() if ln.startswith("!")
+            ]
+            msg = "\n".join(err_lines[:6]) or (proc.stdout[-400:] if proc.stdout else proc.stderr[-400:])
+            return {"ok": False, "svg": "", "error": f"LaTeX error:\n{msg.strip()}"}
+
+        try:
+            dvi_proc = subprocess.run(
+                [
+                    dvisvgm_bin,
+                    "--no-fonts",
+                    "-n",
+                    "--exact-bbox",
+                    "-o",
+                    str(svg_file),
+                    str(dvi_file),
+                ],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "svg": "", "error": "dvisvgm conversion timed out."}
+
+        if dvi_proc.returncode != 0 or not svg_file.exists():
+            return {
+                "ok": False,
+                "svg": "",
+                "error": f"dvisvgm failed: {dvi_proc.stderr.strip() or dvi_proc.stdout.strip()}",
+            }
+
+        return {
+            "ok": True,
+            "svg": svg_file.read_text(encoding="utf-8"),
+            "error": "",
+        }

@@ -1,0 +1,164 @@
+"""Automated unit tests for python/qucsse_py (schematic, raw_parser, lcapy_bridge, worker)."""
+
+from __future__ import annotations
+
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PYTHON_DIR = REPO_ROOT / "python"
+if str(PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(PYTHON_DIR))
+
+from qucsse_py import (  # noqa: E402
+    load_raw,
+    load_schematic,
+    parse_si_value,
+    run_symbolic_analysis,
+    to_circuitikz,
+    to_lcapy_netlist,
+)
+
+try:
+    import lcapy  # type: ignore # noqa: F401
+
+    HAS_LCAPY = True
+except ImportError:
+    HAS_LCAPY = False
+
+
+class TestQucsSePythonPackage(unittest.TestCase):
+    def test_si_value_parsing(self) -> None:
+        self.assertAlmostEqual(parse_si_value("4.7k") or 0.0, 4700.0)
+        self.assertAlmostEqual(parse_si_value("100n") or 0.0, 1e-7)
+        self.assertAlmostEqual(parse_si_value("1Meg") or 0.0, 1e6)
+        self.assertAlmostEqual(parse_si_value("2.2u") or 0.0, 2.2e-6)
+        self.assertIsNone(parse_si_value("DC 0 AC 1"))
+
+    def test_load_starter_rc_schematic_and_nets(self) -> None:
+        sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
+        self.assertEqual(sch.nets, ["in", "out", "0"])
+        r1 = sch.component_by_designator("R1")
+        self.assertIsNotNone(r1)
+        assert r1 is not None
+        self.assertEqual(r1.pin_nets["1"], "in")
+        self.assertEqual(r1.pin_nets["2"], "out")
+
+    def test_lcapy_netlist_symbolic_and_numeric(self) -> None:
+        sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
+        sym_out = to_lcapy_netlist(sch, symbolic=True, include_hints=True)
+        self.assertIn("V1 in 0; down", sym_out["netlist"])
+        self.assertIn("R1 in out; right", sym_out["netlist"])
+        self.assertIn("C1 out 0; down", sym_out["netlist"])
+        self.assertIn("from lcapy import Circuit", sym_out["python_script"])
+
+        num_out = to_lcapy_netlist(sch, symbolic=False, include_hints=False)
+        self.assertIn("R1 in out 1000", num_out["netlist"])
+        self.assertIn("C1 out 0 1e-07", num_out["netlist"])
+
+    def test_exact_coordinate_circuitikz_export(self) -> None:
+        sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
+        ck = to_circuitikz(sch, symbolic=False, standalone=False)
+        self.assertIn(r"\begin{circuitikz}", ck["latex"])
+        self.assertIn(r"to[R, l={$R_{1}$}, a={$1\,\mathrm{k\Omega}$}]", ck["latex"])
+        self.assertIn(r"node[ground]", ck["latex"])
+        self.assertIn(r"\texttt{out}", ck["latex"])
+        self.assertIn(r"\documentclass[dvisvgm,border=4pt]{standalone}", ck["standalone_latex"])
+
+    def test_binary_raw_parser(self) -> None:
+        header = (
+            "Title: Test Raw\n"
+            "Date: Today\n"
+            "Plotname: Transient Analysis\n"
+            "Flags: real\n"
+            "No. Variables: 2\n"
+            "No. Points: 3\n"
+            "Variables:\n"
+            "\t0\ttime\ttime\n"
+            "\t1\tv(out)\tvoltage\n"
+            "Binary:\n"
+        ).encode("utf-8")
+        payload = struct.pack("<6d", 0.0, 0.0, 1e-3, 2.5, 2e-3, 5.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "test.raw"
+            p.write_bytes(header + payload)
+            ds = load_raw(p)
+            self.assertEqual(len(ds), 1)
+            plot = ds.tran
+            self.assertIsNotNone(plot)
+            assert plot is not None
+            self.assertEqual(len(plot["v(out)"]), 3)
+            self.assertAlmostEqual(float(plot["v(out)"][1]), 2.5)
+
+    def test_worker_json_rpc_roundtrip(self) -> None:
+        requests = (
+            json.dumps({"id": 1, "method": "ping", "params": {}})
+            + "\n"
+            + json.dumps(
+                {
+                    "id": 2,
+                    "method": "export_circuitikz",
+                    "params": {
+                        "schematic_path": str(REPO_ROOT / "examples" / "circuit.qse.json"),
+                        "symbolic": True,
+                    },
+                }
+            )
+            + "\n"
+            + json.dumps({"id": 3, "method": "shutdown", "params": {}})
+            + "\n"
+        )
+        env = dict(**{"PYTHONPATH": str(PYTHON_DIR)})
+        proc = subprocess.run(
+            [sys.executable, "-u", "-m", "qucsse_py.worker"],
+            input=requests,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = [json.loads(ln) for ln in proc.stdout.splitlines() if ln.strip()]
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[0]["ok"])
+        self.assertIn("python_version", lines[0]["result"])
+        self.assertTrue(lines[1]["ok"])
+        self.assertIn(r"\begin{circuitikz}", lines[1]["result"]["latex"])
+        self.assertTrue(lines[2]["ok"])
+
+    @unittest.skipUnless(HAS_LCAPY, "lcapy not installed in test python interpreter")
+    def test_lcapy_symbolic_transfer_and_impedance(self) -> None:
+        sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
+        tr = run_symbolic_analysis(
+            sch,
+            analysis_type="transfer",
+            node_pos="out",
+            node_neg="0",
+            in_pos="in",
+            in_neg="0",
+            symbolic=True,
+        )
+        self.assertTrue(tr["ok"], tr.get("error"))
+        self.assertIn("C1*R1*s + 1", tr["summary_text"])
+
+        imp = run_symbolic_analysis(
+            sch,
+            analysis_type="impedance",
+            node_pos="in",
+            node_neg="0",
+            symbolic=True,
+            remove_port_sources=True,
+        )
+        self.assertTrue(imp["ok"], imp.get("error"))
+        self.assertIn("R1", imp["summary_text"])
+        self.assertIn("C1", imp["summary_text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

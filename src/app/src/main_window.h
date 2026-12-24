@@ -17,6 +17,7 @@ namespace qucsse::integrations {
 class IFileBrowserHost;
 class ISyntaxHighlightService;
 class ITextEditorHost;
+class PythonBridge;
 } // namespace qucsse::integrations
 
 namespace qucsse::plotting {
@@ -30,6 +31,7 @@ class SchematicCanvas;
 namespace qucsse::app {
 
 class ComponentPaletteWidget;
+class LcapyPanelWidget;
 class PropertyInspectorWidget;
 class SimulationPanelWidget;
 class ToolDockWidget;
@@ -82,9 +84,12 @@ private:
     void applyStartupDocks();
     void applyStatusBarVisibility();
     void updateWindowTitle();
+    void syncLcapyContext();
+    QStringList activeSymbolSearchPaths() const;
 
     core::SymbolLibrary m_symbolLibrary;
     simulation::NgspiceRunner *m_ngspiceRunner = nullptr;
+    integrations::PythonBridge *m_pythonBridge = nullptr;
 
     schematic::SchematicCanvas *m_canvas = nullptr;
     plotting::PlotWorkspace *m_plotWorkspace = nullptr;
@@ -96,6 +101,7 @@ private:
     ComponentPaletteWidget *m_paletteWidget = nullptr;
     PropertyInspectorWidget *m_inspectorWidget = nullptr;
     SimulationPanelWidget *m_simulationPanel = nullptr;
+    LcapyPanelWidget *m_lcapyPanel = nullptr;
     QCheckBox *m_liveSyncCheck = nullptr;
 
     ToolDockWidget *m_filesDock = nullptr;
@@ -104,6 +110,7 @@ private:
     ToolDockWidget *m_inspectorDock = nullptr;
     ToolDockWidget *m_simDock = nullptr;
     ToolDockWidget *m_plotDock = nullptr;
+    ToolDockWidget *m_lcapyDock = nullptr;
 
     QAction *m_runSimAction = nullptr;
     QAction *m_stopSimAction = nullptr;
@@ -119,6 +126,7 @@ private:
     bool m_showInspectorOnStart = true;
     bool m_showSimOutputOnStart = true;
     bool m_showPlotOnStart = false;
+    bool m_showLcapyOnStart = false;
     bool m_autoShowSimOutputOnRun = true;
 
     bool m_statusShowZoom = true;
@@ -126,6 +134,7 @@ private:
     bool m_statusShowNgspiceVersion = true;
 
     QStringList m_userSymbolPaths;
+    QString m_pythonExecutable;
 };
 
 } // namespace qucsse::app

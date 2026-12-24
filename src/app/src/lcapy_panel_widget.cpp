@@ -1,0 +1,716 @@
+#include "lcapy_panel_widget.h"
+
+#include "qucsse/core/netlist_generator.h"
+#include "qucsse/core/schematic_serializer.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFontDatabase>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QLabel>
+#include <QPainter>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QSet>
+#include <QSplitter>
+#include <QTabWidget>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+#ifdef QUCSSE_HAVE_QT_SVG
+#include <QSvgRenderer>
+#endif
+
+namespace qucsse::app {
+
+class SvgPreviewCanvas : public QWidget {
+public:
+    explicit SvgPreviewCanvas(QWidget *parent = nullptr) : QWidget(parent) {
+        setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
+    }
+
+    void setSvgData(const QByteArray &svgBytes, double scale = 1.35) {
+        m_errorMessage.clear();
+        m_scale = scale;
+#ifdef QUCSSE_HAVE_QT_SVG
+        m_valid = !svgBytes.isEmpty() && m_renderer.load(svgBytes);
+        if (m_valid) {
+            const QSizeF defSize = m_renderer.defaultSize();
+            const int w = std::max(120, static_cast<int>(defSize.width() * m_scale) + 24);
+            const int h = std::max(60, static_cast<int>(defSize.height() * m_scale) + 24);
+            setFixedSize(w, h);
+        } else {
+            setFixedSize(260, 72);
+        }
+#else
+        Q_UNUSED(svgBytes);
+        m_valid = false;
+        m_errorMessage = tr("Qt6::Svg was not enabled at build time.");
+        setFixedSize(260, 72);
+#endif
+        update();
+    }
+
+    void setPlaceholder(const QString &message) {
+        m_valid = false;
+        m_errorMessage = message;
+        setFixedSize(320, 72);
+        update();
+    }
+
+    bool hasSvg() const { return m_valid; }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.fillRect(rect(), palette().base());
+
+#ifdef QUCSSE_HAVE_QT_SVG
+        if (m_valid && m_renderer.isValid()) {
+            const QSizeF defSize = m_renderer.defaultSize();
+            const QSizeF targetSize = defSize * m_scale;
+            const QPointF topLeft((width() - targetSize.width()) * 0.5,
+                                  (height() - targetSize.height()) * 0.5);
+            m_renderer.render(&p, QRectF(topLeft, targetSize));
+            return;
+        }
+#endif
+        p.setPen(palette().color(QPalette::PlaceholderText));
+        p.drawText(rect().adjusted(10, 8, -10, -8), Qt::AlignCenter | Qt::TextWordWrap,
+                   m_errorMessage.isEmpty() ? tr("No SVG preview rendered yet.") : m_errorMessage);
+    }
+
+private:
+#ifdef QUCSSE_HAVE_QT_SVG
+    QSvgRenderer m_renderer;
+#endif
+    bool m_valid = false;
+    double m_scale = 1.35;
+    QString m_errorMessage;
+};
+
+namespace {
+
+void setComboPreservingValue(QComboBox *combo, const QStringList &items, const QString &fallback) {
+    const QString prev = combo->currentText();
+    combo->blockSignals(true);
+    combo->clear();
+    combo->addItems(items);
+    int idx = combo->findText(prev);
+    if (idx < 0 && !fallback.isEmpty()) {
+        idx = combo->findText(fallback);
+    }
+    if (idx >= 0) {
+        combo->setCurrentIndex(idx);
+    } else if (combo->count() > 0) {
+        combo->setCurrentIndex(0);
+    }
+    combo->blockSignals(false);
+}
+
+} // namespace
+
+LcapyPanelWidget::LcapyPanelWidget(integrations::PythonBridge *bridge, QWidget *parent)
+    : QWidget(parent), m_bridge(bridge) {
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(6, 6, 6, 6);
+    root->setSpacing(6);
+
+    const QFont monoFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+
+    // Top controls & environment status
+    auto *topRow = new QHBoxLayout();
+    auto *refreshBtn = new QPushButton(tr("Refresh"), this);
+    refreshBtn->setToolTip(tr("Sync active schematic to Lcapy netlist & CircuiTikZ LaTeX"));
+    connect(refreshBtn, &QPushButton::clicked, this, &LcapyPanelWidget::refreshExports);
+
+    m_valueModeCombo = new QComboBox(this);
+    m_valueModeCombo->addItem(tr("Symbolic (R1, C1)"), true);
+    m_valueModeCombo->addItem(tr("Numeric (1k, 100n)"), false);
+    connect(m_valueModeCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &LcapyPanelWidget::refreshExports);
+
+    m_envStatusLabel = new QLabel(tr("Checking Python environment..."), this);
+    m_envStatusLabel->setWordWrap(true);
+    m_envStatusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+    auto *cfgBtn = new QPushButton(tr("Python..."), this);
+    cfgBtn->setToolTip(tr("Configure Python interpreter / virtualenv in Preferences"));
+    connect(cfgBtn, &QPushButton::clicked, this, &LcapyPanelWidget::configurePythonRequested);
+
+    topRow->addWidget(refreshBtn);
+    topRow->addWidget(new QLabel(tr("Mode:"), this));
+    topRow->addWidget(m_valueModeCombo);
+    topRow->addWidget(m_envStatusLabel, 1);
+    topRow->addWidget(cfgBtn);
+    root->addLayout(topRow);
+
+    m_tabs = new QTabWidget(this);
+    root->addWidget(m_tabs, 1);
+
+    // =========================================================================
+    // Tab 1: Symbolic Analysis
+    // =========================================================================
+    auto *symTab = new QWidget(m_tabs);
+    auto *symLayout = new QVBoxLayout(symTab);
+    symLayout->setContentsMargins(6, 6, 6, 6);
+    symLayout->setSpacing(6);
+
+    auto *queryRow1 = new QHBoxLayout();
+    m_analysisTypeCombo = new QComboBox(symTab);
+    m_analysisTypeCombo->addItem(tr("Impedance Z(s) / Z(jω)"), QStringLiteral("impedance"));
+    m_analysisTypeCombo->addItem(tr("Transfer Function H(s)"), QStringLiteral("transfer"));
+    m_analysisTypeCombo->addItem(tr("Node Voltage V(s)"), QStringLiteral("node_voltage"));
+    m_analysisTypeCombo->addItem(tr("Thevenin Equivalent"), QStringLiteral("thevenin"));
+    m_analysisTypeCombo->addItem(tr("Norton Equivalent"), QStringLiteral("norton"));
+    m_analysisTypeCombo->addItem(tr("Nodal Equations"), QStringLiteral("nodal_equations"));
+    connect(m_analysisTypeCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &LcapyPanelWidget::onAnalysisTypeChanged);
+
+    m_computeBtn = new QPushButton(tr("Compute"), symTab);
+    connect(m_computeBtn, &QPushButton::clicked, this, &LcapyPanelWidget::runSymbolicAnalysis);
+
+    m_renderMathSvgCheck = new QCheckBox(tr("Render LaTeX SVG"), symTab);
+    m_renderMathSvgCheck->setChecked(true);
+
+    queryRow1->addWidget(new QLabel(tr("Analysis:"), symTab));
+    queryRow1->addWidget(m_analysisTypeCombo, 1);
+    queryRow1->addWidget(m_renderMathSvgCheck);
+    queryRow1->addWidget(m_computeBtn);
+    symLayout->addLayout(queryRow1);
+
+    auto *queryRow2 = new QHBoxLayout();
+    m_nodePosLabel = new QLabel(tr("Node +:"), symTab);
+    m_nodePosCombo = new QComboBox(symTab);
+    m_nodePosCombo->setEditable(true);
+    m_nodeNegLabel = new QLabel(tr("Node -:"), symTab);
+    m_nodeNegCombo = new QComboBox(symTab);
+    m_nodeNegCombo->setEditable(true);
+
+    m_inPosLabel = new QLabel(tr("In +:"), symTab);
+    m_inPosCombo = new QComboBox(symTab);
+    m_inPosCombo->setEditable(true);
+    m_inNegLabel = new QLabel(tr("In -:"), symTab);
+    m_inNegCombo = new QComboBox(symTab);
+    m_inNegCombo->setEditable(true);
+
+    m_removePortSourcesCheck = new QCheckBox(tr("Ignore source across port"), symTab);
+    m_removePortSourcesCheck->setChecked(true);
+    m_removePortSourcesCheck->setToolTip(
+        tr("Automatically ignore an independent voltage/current source directly across the "
+           "selected port so Z_in sees the passive network instead of 0 Ω."));
+
+    queryRow2->addWidget(m_inPosLabel);
+    queryRow2->addWidget(m_inPosCombo);
+    queryRow2->addWidget(m_inNegLabel);
+    queryRow2->addWidget(m_inNegCombo);
+    queryRow2->addWidget(m_nodePosLabel);
+    queryRow2->addWidget(m_nodePosCombo);
+    queryRow2->addWidget(m_nodeNegLabel);
+    queryRow2->addWidget(m_nodeNegCombo);
+    queryRow2->addWidget(m_removePortSourcesCheck);
+    queryRow2->addStretch(1);
+    symLayout->addLayout(queryRow2);
+
+    auto *symSplitter = new QSplitter(Qt::Vertical, symTab);
+    m_mathSvgScroll = new QScrollArea(symSplitter);
+    m_mathSvgScroll->setWidgetResizable(false);
+    m_mathSvgScroll->setAlignment(Qt::AlignCenter);
+    m_mathSvgView = new SvgPreviewCanvas(m_mathSvgScroll);
+    m_mathSvgView->setPlaceholder(tr("Click Compute to run Lcapy symbolic analysis."));
+    m_mathSvgScroll->setWidget(m_mathSvgView);
+
+    m_symbolicOutputEdit = new QPlainTextEdit(symSplitter);
+    m_symbolicOutputEdit->setReadOnly(true);
+    m_symbolicOutputEdit->setFont(monoFont);
+    m_symbolicOutputEdit->setPlaceholderText(
+        tr("Symbolic equations and LaTeX output will appear here..."));
+
+    symSplitter->addWidget(m_mathSvgScroll);
+    symSplitter->addWidget(m_symbolicOutputEdit);
+    symSplitter->setStretchFactor(0, 1);
+    symSplitter->setStretchFactor(1, 1);
+    symLayout->addWidget(symSplitter, 1);
+
+    auto *symBtns = new QHBoxLayout();
+    auto *copySymTextBtn = new QPushButton(tr("Copy Result"), symTab);
+    connect(copySymTextBtn, &QPushButton::clicked, this, [this]() {
+        if (!m_lastSymbolicText.isEmpty()) {
+            QApplication::clipboard()->setText(m_lastSymbolicText);
+            emit statusMessageRequested(tr("Copied symbolic result to clipboard."));
+        }
+    });
+    auto *copySymLatexBtn = new QPushButton(tr("Copy LaTeX"), symTab);
+    connect(copySymLatexBtn, &QPushButton::clicked, this, [this]() {
+        if (!m_lastSymbolicLatex.isEmpty()) {
+            QApplication::clipboard()->setText(m_lastSymbolicLatex);
+            emit statusMessageRequested(tr("Copied LaTeX equation to clipboard."));
+        }
+    });
+    symBtns->addWidget(copySymTextBtn);
+    symBtns->addWidget(copySymLatexBtn);
+    symBtns->addStretch(1);
+    symLayout->addLayout(symBtns);
+
+    m_tabs->addTab(symTab, tr("Symbolic Analysis"));
+
+    // =========================================================================
+    // Tab 2: Lcapy Netlist & Python Script
+    // =========================================================================
+    auto *lcTab = new QWidget(m_tabs);
+    auto *lcLayout = new QVBoxLayout(lcTab);
+    lcLayout->setContentsMargins(6, 6, 6, 6);
+    lcLayout->setSpacing(6);
+
+    auto *lcBar = new QHBoxLayout();
+    m_fullScriptCheck = new QCheckBox(tr("Include runnable Python script wrapper"), lcTab);
+    m_fullScriptCheck->setChecked(true);
+    connect(m_fullScriptCheck, &QCheckBox::toggled, this, &LcapyPanelWidget::updateLcapyTextDisplay);
+
+    auto *copyLcBtn = new QPushButton(tr("Copy"), lcTab);
+    connect(copyLcBtn, &QPushButton::clicked, this, [this]() {
+        QApplication::clipboard()->setText(m_lcapyEdit->toPlainText());
+        emit statusMessageRequested(tr("Copied Lcapy code to clipboard."));
+    });
+    auto *openLcBtn = new QPushButton(tr("Open in Editor"), lcTab);
+    connect(openLcBtn, &QPushButton::clicked, this, [this]() {
+        emit openTextInEditorRequested(m_lcapyEdit->toPlainText(), QStringLiteral("Python"));
+    });
+    auto *saveLcBtn = new QPushButton(tr("Save .py..."), lcTab);
+    connect(saveLcBtn, &QPushButton::clicked, this, &LcapyPanelWidget::saveLcapyScriptToFile);
+
+    lcBar->addWidget(m_fullScriptCheck);
+    lcBar->addStretch(1);
+    lcBar->addWidget(copyLcBtn);
+    lcBar->addWidget(openLcBtn);
+    lcBar->addWidget(saveLcBtn);
+    lcLayout->addLayout(lcBar);
+
+    m_lcapyEdit = new QPlainTextEdit(lcTab);
+    m_lcapyEdit->setFont(monoFont);
+    m_lcapyEdit->setReadOnly(true);
+    lcLayout->addWidget(m_lcapyEdit, 1);
+
+    m_tabs->addTab(lcTab, tr("Lcapy Netlist"));
+
+    // =========================================================================
+    // Tab 3: LaTeX / CircuiTikZ Export & Live SVG Preview
+    // =========================================================================
+    auto *texTab = new QWidget(m_tabs);
+    auto *texLayout = new QVBoxLayout(texTab);
+    texLayout->setContentsMargins(6, 6, 6, 6);
+    texLayout->setSpacing(6);
+
+    auto *texBar = new QHBoxLayout();
+    m_standaloneTexCheck = new QCheckBox(tr("Standalone .tex"), texTab);
+    m_standaloneTexCheck->setChecked(false);
+    connect(m_standaloneTexCheck, &QCheckBox::toggled, this,
+            &LcapyPanelWidget::requestCircuiTikzExport);
+
+    auto *renderTexBtn = new QPushButton(tr("Render SVG Preview"), texTab);
+    connect(renderTexBtn, &QPushButton::clicked, this, &LcapyPanelWidget::renderCircuiTikzSvg);
+
+    auto *copyTexBtn = new QPushButton(tr("Copy LaTeX"), texTab);
+    connect(copyTexBtn, &QPushButton::clicked, this, [this]() {
+        QApplication::clipboard()->setText(m_circuitikzEdit->toPlainText());
+        emit statusMessageRequested(tr("Copied CircuiTikZ LaTeX to clipboard."));
+    });
+    auto *openTexBtn = new QPushButton(tr("Open in Editor"), texTab);
+    connect(openTexBtn, &QPushButton::clicked, this, [this]() {
+        emit openTextInEditorRequested(m_circuitikzEdit->toPlainText(), QStringLiteral("LaTeX"));
+    });
+    auto *exportTexBtn = new QPushButton(tr("Export .tex..."), texTab);
+    connect(exportTexBtn, &QPushButton::clicked, this, &LcapyPanelWidget::exportCircuiTikzToFile);
+
+    texBar->addWidget(m_standaloneTexCheck);
+    texBar->addStretch(1);
+    texBar->addWidget(renderTexBtn);
+    texBar->addWidget(copyTexBtn);
+    texBar->addWidget(openTexBtn);
+    texBar->addWidget(exportTexBtn);
+    texLayout->addLayout(texBar);
+
+    auto *texSplitter = new QSplitter(Qt::Horizontal, texTab);
+    m_circuitikzEdit = new QPlainTextEdit(texSplitter);
+    m_circuitikzEdit->setFont(monoFont);
+    m_circuitikzEdit->setPlaceholderText(tr("CircuiTikZ LaTeX code will appear here..."));
+
+    m_circuitikzSvgScroll = new QScrollArea(texSplitter);
+    m_circuitikzSvgScroll->setWidgetResizable(false);
+    m_circuitikzSvgScroll->setAlignment(Qt::AlignCenter);
+    m_circuitikzSvgView = new SvgPreviewCanvas(m_circuitikzSvgScroll);
+    m_circuitikzSvgView->setPlaceholder(tr("Click 'Render SVG Preview' to compile CircuiTikZ."));
+    m_circuitikzSvgScroll->setWidget(m_circuitikzSvgView);
+
+    texSplitter->addWidget(m_circuitikzEdit);
+    texSplitter->addWidget(m_circuitikzSvgScroll);
+    texSplitter->setStretchFactor(0, 1);
+    texSplitter->setStretchFactor(1, 1);
+    texLayout->addWidget(texSplitter, 1);
+
+    m_circuitikzStatusLabel = new QLabel(this);
+    m_circuitikzStatusLabel->setWordWrap(true);
+    m_circuitikzStatusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    texLayout->addWidget(m_circuitikzStatusLabel);
+
+    m_tabs->addTab(texTab, tr("LaTeX / CircuiTikZ"));
+
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this](int idx) {
+        if (idx == 1 && m_lcapyEdit->toPlainText().isEmpty()) {
+            requestLcapyExport();
+        } else if (idx == 2 && m_circuitikzEdit->toPlainText().isEmpty()) {
+            requestCircuiTikzExport();
+        }
+    });
+
+    if (m_bridge) {
+        connect(m_bridge, &integrations::PythonBridge::environmentReady, this,
+                &LcapyPanelWidget::onEnvironmentReady);
+        connect(m_bridge, &integrations::PythonBridge::responseReceived, this,
+                &LcapyPanelWidget::onBridgeResponse);
+    }
+
+    onAnalysisTypeChanged();
+}
+
+void LcapyPanelWidget::setSchematicContext(const core::SchematicDocument &doc,
+                                           const core::SymbolLibrary &library,
+                                           const QStringList &symbolSearchPaths) {
+    m_cachedSchematicJson = core::SchematicSerializer::toJsonObject(doc);
+    m_symbolPaths = symbolSearchPaths;
+    m_documentTitle = doc.title();
+
+    // Populate node selectors immediately from C++ NetlistGenerator (zero latency)
+    const core::NetlistResult netRes = core::NetlistGenerator::generate(doc, library);
+    QSet<QString> netSet;
+    for (const auto &pinMap : netRes.componentPinNets) {
+        for (const QString &n : pinMap) {
+            if (!n.isEmpty() && n != QStringLiteral("NC")) {
+                netSet.insert(n);
+            }
+        }
+    }
+    for (const QString &n : netRes.labelNets) {
+        if (!n.isEmpty() && n != QStringLiteral("NC")) {
+            netSet.insert(n);
+        }
+    }
+    QStringList named;
+    QStringList autoNets;
+    bool hasGnd = false;
+    static const QRegularExpression autoRe(QStringLiteral("^N\\d{3,}$"));
+    for (const QString &n : netSet) {
+        if (n == QStringLiteral("0")) {
+            hasGnd = true;
+        } else if (autoRe.match(n).hasMatch()) {
+            autoNets << n;
+        } else {
+            named << n;
+        }
+    }
+    std::sort(named.begin(), named.end());
+    std::sort(autoNets.begin(), autoNets.end());
+    QStringList ordered = named + autoNets;
+    if (hasGnd) {
+        ordered << QStringLiteral("0");
+    }
+    updateNodeSelectors(ordered);
+
+    if (isVisible()) {
+        refreshExports();
+    }
+}
+
+void LcapyPanelWidget::setScrollBarsVisible(bool visible) {
+    const Qt::ScrollBarPolicy pol = visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
+    for (QScrollArea *sa : {m_mathSvgScroll, m_circuitikzSvgScroll}) {
+        if (sa) {
+            sa->setHorizontalScrollBarPolicy(pol);
+            sa->setVerticalScrollBarPolicy(pol);
+        }
+    }
+    for (QPlainTextEdit *ed : {m_symbolicOutputEdit, m_lcapyEdit, m_circuitikzEdit}) {
+        if (ed) {
+            ed->setHorizontalScrollBarPolicy(pol);
+            ed->setVerticalScrollBarPolicy(pol);
+        }
+    }
+}
+
+void LcapyPanelWidget::refreshExports() {
+    if (!m_bridge || m_cachedSchematicJson.isEmpty()) {
+        return;
+    }
+    requestLcapyExport();
+    requestCircuiTikzExport();
+}
+
+void LcapyPanelWidget::showCircuiTikzTab() {
+    m_tabs->setCurrentIndex(2);
+    requestCircuiTikzExport();
+}
+
+void LcapyPanelWidget::onEnvironmentReady(const integrations::PythonEnvironmentInfo &info) {
+    m_envStatusLabel->setText(info.summaryString());
+    m_hasLatexSvgSupport = info.hasLatex && info.hasDvisvgm;
+    m_renderMathSvgCheck->setEnabled(m_hasLatexSvgSupport);
+    if (!m_hasLatexSvgSupport) {
+        m_renderMathSvgCheck->setChecked(false);
+    }
+}
+
+void LcapyPanelWidget::onAnalysisTypeChanged() {
+    const QString kind = m_analysisTypeCombo->currentData().toString();
+    const bool isTransfer = (kind == QStringLiteral("transfer"));
+    const bool isNodal = (kind == QStringLiteral("nodal_equations"));
+    const bool isImpedance = (kind == QStringLiteral("impedance"));
+
+    m_nodePosLabel->setText(isTransfer ? tr("Out +:") : tr("Node +:"));
+    m_nodeNegLabel->setText(isTransfer ? tr("Out -:") : tr("Node -:"));
+
+    m_nodePosLabel->setVisible(!isNodal);
+    m_nodePosCombo->setVisible(!isNodal);
+    m_nodeNegLabel->setVisible(!isNodal);
+    m_nodeNegCombo->setVisible(!isNodal);
+
+    m_inPosLabel->setVisible(isTransfer);
+    m_inPosCombo->setVisible(isTransfer);
+    m_inNegLabel->setVisible(isTransfer);
+    m_inNegCombo->setVisible(isTransfer);
+
+    m_removePortSourcesCheck->setVisible(isImpedance);
+}
+
+QJsonObject LcapyPanelWidget::baseRequestParams() const {
+    QJsonObject params;
+    params.insert(QStringLiteral("schematic"), m_cachedSchematicJson);
+    QJsonArray symPaths;
+    for (const QString &p : m_symbolPaths) {
+        symPaths.append(p);
+    }
+    params.insert(QStringLiteral("symbol_paths"), symPaths);
+    params.insert(QStringLiteral("symbolic"), m_valueModeCombo->currentData().toBool());
+    return params;
+}
+
+QString LcapyPanelWidget::currentThemeForegroundHex() const {
+    return palette().color(QPalette::Text).name(QColor::HexRgb);
+}
+
+void LcapyPanelWidget::updateNodeSelectors(const QStringList &nets) {
+    QStringList nonGnd;
+    for (const QString &n : nets) {
+        if (n != QStringLiteral("0")) {
+            nonGnd << n;
+        }
+    }
+    const QString firstNet = nonGnd.isEmpty() ? QStringLiteral("0") : nonGnd.first();
+    const QString secondNet = nonGnd.size() > 1 ? nonGnd.at(1) : firstNet;
+
+    setComboPreservingValue(m_inPosCombo, nets, firstNet);
+    setComboPreservingValue(m_inNegCombo, nets, QStringLiteral("0"));
+    setComboPreservingValue(m_nodePosCombo, nets,
+                            m_analysisTypeCombo->currentData().toString() == QStringLiteral("transfer")
+                                ? secondNet
+                                : firstNet);
+    setComboPreservingValue(m_nodeNegCombo, nets, QStringLiteral("0"));
+}
+
+void LcapyPanelWidget::runSymbolicAnalysis() {
+    if (!m_bridge) {
+        return;
+    }
+    QJsonObject params = baseRequestParams();
+    params.insert(QStringLiteral("analysis_type"), m_analysisTypeCombo->currentData().toString());
+    params.insert(QStringLiteral("node_pos"), m_nodePosCombo->currentText().trimmed());
+    params.insert(QStringLiteral("node_neg"), m_nodeNegCombo->currentText().trimmed());
+    params.insert(QStringLiteral("in_pos"), m_inPosCombo->currentText().trimmed());
+    params.insert(QStringLiteral("in_neg"), m_inNegCombo->currentText().trimmed());
+    params.insert(QStringLiteral("remove_port_sources"), m_removePortSourcesCheck->isChecked());
+    params.insert(QStringLiteral("render_svg"),
+                  m_renderMathSvgCheck->isEnabled() && m_renderMathSvgCheck->isChecked());
+    params.insert(QStringLiteral("fg_hex"), currentThemeForegroundHex());
+
+    m_computeBtn->setEnabled(false);
+    m_symbolicOutputEdit->setPlainText(tr("Running Lcapy symbolic analysis..."));
+    m_pendingAnalysisId = m_bridge->sendRequest(QStringLiteral("symbolic_analysis"), params);
+}
+
+void LcapyPanelWidget::requestLcapyExport() {
+    if (!m_bridge || m_cachedSchematicJson.isEmpty()) {
+        return;
+    }
+    m_pendingLcapyId = m_bridge->sendRequest(QStringLiteral("export_lcapy"), baseRequestParams());
+}
+
+void LcapyPanelWidget::requestCircuiTikzExport() {
+    if (!m_bridge || m_cachedSchematicJson.isEmpty()) {
+        return;
+    }
+    QJsonObject params = baseRequestParams();
+    params.insert(QStringLiteral("standalone"), m_standaloneTexCheck->isChecked());
+    m_pendingCircuitikzId =
+        m_bridge->sendRequest(QStringLiteral("export_circuitikz"), params);
+}
+
+void LcapyPanelWidget::renderCircuiTikzSvg() {
+    if (!m_bridge) {
+        return;
+    }
+    const QString tex = m_circuitikzEdit->toPlainText().trimmed();
+    if (tex.isEmpty()) {
+        return;
+    }
+    m_circuitikzStatusLabel->setText(tr("Compiling CircuiTikZ preview via latex + dvisvgm..."));
+    QJsonObject params;
+    params.insert(QStringLiteral("tex"), tex);
+    params.insert(QStringLiteral("is_math"), false);
+    params.insert(QStringLiteral("fg_hex"), currentThemeForegroundHex());
+    m_pendingSvgId = m_bridge->sendRequest(QStringLiteral("render_svg"), params);
+}
+
+void LcapyPanelWidget::onBridgeResponse(quint64 requestId,
+                                        const QJsonObject &result,
+                                        const QString &error) {
+    if (requestId == m_pendingAnalysisId) {
+        m_pendingAnalysisId = 0;
+        m_computeBtn->setEnabled(true);
+        if (!error.isEmpty()) {
+            m_symbolicOutputEdit->setPlainText(tr("Bridge error:\n%1").arg(error));
+            m_mathSvgView->setPlaceholder(error);
+            return;
+        }
+        const bool ok = result.value(QStringLiteral("ok")).toBool(false);
+        QStringList outLines;
+        const QJsonArray warns = result.value(QStringLiteral("warnings")).toArray();
+        for (const QJsonValue &w : warns) {
+            outLines << tr("Note: %1").arg(w.toString());
+        }
+        if (!ok) {
+            outLines << tr("Error: %1").arg(result.value(QStringLiteral("error")).toString());
+            m_symbolicOutputEdit->setPlainText(outLines.join(QLatin1Char('\n')));
+            m_mathSvgView->setPlaceholder(result.value(QStringLiteral("error")).toString());
+            return;
+        }
+
+        m_lastSymbolicText = result.value(QStringLiteral("summary_text")).toString();
+        m_lastSymbolicLatex = result.value(QStringLiteral("latex")).toString();
+
+        if (!outLines.isEmpty()) {
+            outLines << QString();
+        }
+        outLines << m_lastSymbolicText;
+        outLines << QString();
+        outLines << QStringLiteral("% LaTeX:");
+        outLines << m_lastSymbolicLatex;
+        m_symbolicOutputEdit->setPlainText(outLines.join(QLatin1Char('\n')));
+
+        const QString svg = result.value(QStringLiteral("svg")).toString();
+        if (!svg.isEmpty()) {
+            m_mathSvgView->setSvgData(svg.toUtf8(), 1.35);
+        } else {
+            const QString svgErr = result.value(QStringLiteral("svg_error")).toString();
+            m_mathSvgView->setPlaceholder(
+                svgErr.isEmpty() ? tr("SVG math preview disabled.") : svgErr);
+        }
+        return;
+    }
+
+    if (requestId == m_pendingLcapyId) {
+        m_pendingLcapyId = 0;
+        if (!error.isEmpty()) {
+            m_lcapyEdit->setPlainText(tr("# Error generating Lcapy netlist:\n# %1").arg(error));
+            return;
+        }
+        m_lastLcapyNetlist = result.value(QStringLiteral("netlist")).toString();
+        m_lastLcapyScript = result.value(QStringLiteral("python_script")).toString();
+        updateLcapyTextDisplay();
+        return;
+    }
+
+    if (requestId == m_pendingCircuitikzId) {
+        m_pendingCircuitikzId = 0;
+        if (!error.isEmpty()) {
+            m_circuitikzStatusLabel->setText(tr("CircuiTikZ export error: %1").arg(error));
+            return;
+        }
+        m_circuitikzEdit->setPlainText(result.value(QStringLiteral("latex")).toString());
+        const QJsonArray warns = result.value(QStringLiteral("warnings")).toArray();
+        if (!warns.isEmpty()) {
+            QStringList ws;
+            for (const QJsonValue &w : warns) {
+                ws << w.toString();
+            }
+            m_circuitikzStatusLabel->setText(ws.join(QStringLiteral(" | ")));
+        } else {
+            m_circuitikzStatusLabel->setText(
+                tr("Exact-coordinate CircuiTikZ generated. Click 'Render SVG Preview' to compile."));
+        }
+        return;
+    }
+
+    if (requestId == m_pendingSvgId) {
+        m_pendingSvgId = 0;
+        if (!error.isEmpty()) {
+            m_circuitikzStatusLabel->setText(tr("Render error: %1").arg(error));
+            m_circuitikzSvgView->setPlaceholder(error);
+            return;
+        }
+        if (result.value(QStringLiteral("ok")).toBool(false)) {
+            const QString svg = result.value(QStringLiteral("svg")).toString();
+            m_circuitikzSvgView->setSvgData(svg.toUtf8(), 1.15);
+            m_circuitikzStatusLabel->setText(tr("CircuiTikZ SVG preview rendered."));
+        } else {
+            const QString err = result.value(QStringLiteral("error")).toString();
+            m_circuitikzStatusLabel->setText(err);
+            m_circuitikzSvgView->setPlaceholder(err);
+        }
+    }
+}
+
+void LcapyPanelWidget::updateLcapyTextDisplay() {
+    m_lcapyEdit->setPlainText(m_fullScriptCheck->isChecked() ? m_lastLcapyScript
+                                                             : m_lastLcapyNetlist);
+}
+
+void LcapyPanelWidget::exportCircuiTikzToFile() {
+    const QString suggested = QDir::current().filePath(QStringLiteral("schematic.tex"));
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Export CircuiTikZ LaTeX"), suggested, tr("LaTeX Files (*.tex);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        file.write(m_circuitikzEdit->toPlainText().toUtf8());
+        emit statusMessageRequested(tr("Exported CircuiTikZ LaTeX to %1").arg(path));
+    }
+}
+
+void LcapyPanelWidget::saveLcapyScriptToFile() {
+    const QString suggested = QDir::current().filePath(QStringLiteral("analysis_lcapy.py"));
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Save Lcapy Python Script"), suggested, tr("Python Files (*.py);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        const QString content =
+            m_lastLcapyScript.isEmpty() ? m_lcapyEdit->toPlainText() : m_lastLcapyScript;
+        file.write(content.toUtf8());
+        emit statusMessageRequested(tr("Saved Lcapy script to %1").arg(path));
+    }
+}
+
+} // namespace qucsse::app

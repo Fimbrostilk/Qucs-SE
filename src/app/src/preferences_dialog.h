@@ -7,6 +7,8 @@
 
 class QCheckBox;
 class QComboBox;
+class QLabel;
+class QLineEdit;
 class QListWidget;
 class QSpinBox;
 
@@ -28,6 +30,7 @@ struct AppPreferences {
     bool showInspectorOnStart = true;
     bool showSimOutputOnStart = true;
     bool showPlotOnStart = false;
+    bool showLcapyOnStart = false;
     bool autoShowSimOutputOnRun = true;
 
     bool statusShowZoom = true;
@@ -35,6 +38,7 @@ struct AppPreferences {
     bool statusShowNgspiceVersion = true;
 
     QStringList userSymbolPaths;
+    QString pythonExecutable;
 };
 
 class PreferencesDialog : public QDialog {
@@ -43,11 +47,14 @@ class PreferencesDialog : public QDialog {
 public:
     PreferencesDialog(const AppPreferences &current,
                       integrations::ITextEditorHost *textEditor,
+                      const QString &projectDir = QString(),
                       QWidget *parent = nullptr);
 
     AppPreferences preferences() const;
 
 private:
+    void testPythonEnvironment();
+
     QComboBox *m_wheelCombo = nullptr;
     QCheckBox *m_showScrollBarsCheck = nullptr;
     QSpinBox *m_gridStepSpin = nullptr;
@@ -59,6 +66,7 @@ private:
     QCheckBox *m_showInspectorCheck = nullptr;
     QCheckBox *m_showSimOutputCheck = nullptr;
     QCheckBox *m_showPlotCheck = nullptr;
+    QCheckBox *m_showLcapyCheck = nullptr;
     QCheckBox *m_autoShowSimCheck = nullptr;
 
     QCheckBox *m_statusShowZoomCheck = nullptr;
@@ -66,6 +74,9 @@ private:
     QCheckBox *m_statusShowNgspiceCheck = nullptr;
 
     QListWidget *m_symbolPathsList = nullptr;
+    QLineEdit *m_pythonPathEdit = nullptr;
+    QLabel *m_pythonStatusLabel = nullptr;
+    QString m_projectDir;
 };
 
 } // namespace qucsse::app

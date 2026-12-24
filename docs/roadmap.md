@@ -46,8 +46,14 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [ ] Optional `libngspice` shared-library backend for interactive in-memory simulation
 - [ ] Additional SPICE simulator backends (Xyce, LTspice native/Wine, Generic Custom SPICE) via `ISimulatorBackend`
 
-## Phase 4 — Native Lcapy & Jupyter Integration
-- [ ] Companion Python package (`python/qucsse_py`) reading Qucs-SE schematics and `.raw` outputs
-- [ ] Out-of-process JSON-RPC Python bridge (works with user virtualenvs/Conda)
-- [ ] Native Lcapy export to LaTeX/CircuiTikZ and in-app symbolic analysis ($H(s)$, impedances, nodal equations)
-- [ ] Native Jupyter Notebook workflow (kernel/notebook integration with live access to active schematic & simulation data)
+## Phase 4 — Native Python, Lcapy & Notebook Integration *(In Progress)*
+### Phase 4A — Python Bridge, Lcapy Symbolic Analysis & CircuiTikZ Export *(Complete)*
+- [x] Companion MIT Python package (`python/qucsse_py`) reading `.qse.json` schematics, `.sym.json` libraries, and binary/ASCII NGSpice `.raw` files (`ADR-0008`, `docs/spec/python-lcapy-bridge.md`)
+- [x] Out-of-process JSON-RPC `PythonBridge` in `qucsse_integrations` with virtualenv auto-detection and Preferences configuration + environment probe
+- [x] Geometry-faithful exact-coordinate LaTeX / CircuiTikZ export with live DVI+`dvisvgm` SVG preview (works even without `lcapy`)
+- [x] In-app `Lcapy & Symbolic` dock for live $Z(s)$/$Z(j\omega)$, $H(s)$ + poles/zeros, $V(s)$, Thévenin/Norton equivalents, nodal equations, and runnable Lcapy script export
+
+### Phase 4B — Native Lightweight Qt `.ipynb` Notebook *(Next)*
+- [ ] Native Qt Notebook / Console dock (no `Qt6WebEngineWidgets` / no JupyterLab server) executing against the persistent `PythonBridge` worker
+- [ ] Read, edit, run, and save standard `.ipynb` notebooks with live `sch` (active schematic) and `sim` (latest NGSpice dataset) variables
+- [ ] Inline stdout/stderr, rendered LaTeX SVG equations, and matplotlib figure display

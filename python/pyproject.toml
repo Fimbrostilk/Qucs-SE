@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qucsse-py"
+version = "0.1.0"
+description = "Companion Python, Lcapy symbolic analysis, CircuiTikZ export, and NGSpice .raw bridge for Qucs-SE"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+lcapy = [
+    "lcapy>=1.20",
+    "sympy>=1.12",
+    "numpy>=1.24",
+    "scipy>=1.11",
+    "matplotlib>=3.7",
+]
+notebook = [
+    "nbformat>=5.9",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["qucsse_py*"]

@@ -14,6 +14,8 @@ add_executable(qucs-se
     src/preferences_dialog.cpp
     src/property_inspector_widget.h
     src/property_inspector_widget.cpp
+    src/lcapy_panel_widget.h
+    src/lcapy_panel_widget.cpp
     src/simulation_panel_widget.h
     src/simulation_panel_widget.cpp
     src/subckt_wizard_dialog.h
@@ -41,6 +43,11 @@ target_compile_definitions(qucs-se
         QUCSSE_SOURCE_TOOLS_DIR="${CMAKE_SOURCE_DIR}/tools"
 )
 
+if(Qt6Svg_FOUND)
+    target_link_libraries(qucs-se PRIVATE Qt6::Svg)
+    target_compile_definitions(qucs-se PRIVATE QUCSSE_HAVE_QT_SVG=1)
+endif()
+
 install(TARGETS qucs-se
     RUNTIME DESTINATION bin
 )
@@ -51,6 +58,12 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/symbols
 
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples
     DESTINATION share/qucs-se
+)
+
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/python
+    DESTINATION share/qucs-se
+    PATTERN "__pycache__" EXCLUDE
+    PATTERN "*.pyc" EXCLUDE
 )
 
 install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py

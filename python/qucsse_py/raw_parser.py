@@ -1,0 +1,245 @@
+"""Pure-Python parser for NGSpice binary and ASCII .raw simulation files."""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    import numpy as _np
+except ImportError:  # pragma: no cover - optional dependency
+    _np = None
+
+
+@dataclass
+class RawPlot:
+    title: str
+    plot_name: str
+    flags: List[str]
+    variable_names: List[str]
+    variable_units: List[str]
+    data: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_complex(self) -> bool:
+        return any(f.lower() == "complex" for f in self.flags)
+
+    @property
+    def x_name(self) -> str:
+        return self.variable_names[0] if self.variable_names else ""
+
+    @property
+    def x(self) -> Any:
+        return self.data.get(self.x_name)
+
+    def __getitem__(self, key: str) -> Any:
+        if key in self.data:
+            return self.data[key]
+        low = key.lower()
+        for name, vec in self.data.items():
+            if name.lower() == low:
+                return vec
+        raise KeyError(key)
+
+    def keys(self) -> List[str]:
+        return list(self.variable_names)
+
+
+@dataclass
+class RawDataset:
+    plots: List[RawPlot] = field(default_factory=list)
+
+    def __len__(self) -> int:
+        return len(self.plots)
+
+    def __getitem__(self, index_or_name: int | str) -> RawPlot:
+        if isinstance(index_or_name, int):
+            return self.plots[index_or_name]
+        needle = index_or_name.lower()
+        for plot in self.plots:
+            if needle in plot.plot_name.lower():
+                return plot
+        raise KeyError(index_or_name)
+
+    @property
+    def ac(self) -> Optional[RawPlot]:
+        return self._find_kind("ac")
+
+    @property
+    def tran(self) -> Optional[RawPlot]:
+        return self._find_kind("transient")
+
+    @property
+    def dc(self) -> Optional[RawPlot]:
+        return self._find_kind("dc")
+
+    @property
+    def op(self) -> Optional[RawPlot]:
+        return self._find_kind("operating")
+
+    def _find_kind(self, keyword: str) -> Optional[RawPlot]:
+        for plot in self.plots:
+            if keyword in plot.plot_name.lower():
+                return plot
+        return None
+
+
+def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot], int]:
+    n = len(raw_bytes)
+    while offset < n and raw_bytes[offset : offset + 1] in (b"\r", b"\n", b" ", b"\t"):
+        offset += 1
+    if offset >= n:
+        return None, n
+
+    title = ""
+    plot_name = ""
+    flags: List[str] = []
+    num_vars = 0
+    num_points = 0
+    var_names: List[str] = []
+    var_units: List[str] = []
+    in_vars = False
+    mode = ""
+
+    while offset < n:
+        nl = raw_bytes.find(b"\n", offset)
+        if nl < 0:
+            line_bytes = raw_bytes[offset:]
+            offset = n
+        else:
+            line_bytes = raw_bytes[offset:nl]
+            offset = nl + 1
+
+        line = line_bytes.decode("utf-8", errors="replace").rstrip("\r")
+        stripped = line.strip()
+        if not stripped:
+            continue
+
+        low = stripped.lower()
+        if low == "binary:":
+            mode = "binary"
+            break
+        if low == "values:":
+            mode = "ascii"
+            break
+
+        if in_vars:
+            parts = stripped.split()
+            if len(parts) >= 2 and parts[0].isdigit():
+                var_names.append(parts[1])
+                var_units.append(parts[2] if len(parts) >= 3 else "")
+                continue
+            in_vars = False
+
+        if low.startswith("title:"):
+            title = stripped.split(":", 1)[1].strip()
+        elif low.startswith("plotname:"):
+            plot_name = stripped.split(":", 1)[1].strip()
+        elif low.startswith("flags:"):
+            flags = stripped.split(":", 1)[1].strip().split()
+        elif low.startswith("no. variables:"):
+            num_vars = int(stripped.split(":", 1)[1].strip())
+        elif low.startswith("no. points:"):
+            num_points = int(stripped.split(":", 1)[1].strip())
+        elif low.startswith("variables:"):
+            in_vars = True
+
+    if not mode or num_vars <= 0 or num_points < 0:
+        return None, n
+
+    is_complex = any(f.lower() == "complex" for f in flags)
+    data: Dict[str, Any] = {}
+
+    if mode == "binary":
+        bytes_per_val = 16 if is_complex else 8
+        total_bytes = num_points * num_vars * bytes_per_val
+        payload = raw_bytes[offset : offset + total_bytes]
+        offset += len(payload)
+
+        if _np is not None:
+            dtype = _np.dtype("<c16" if is_complex else "<f8")
+            arr = _np.frombuffer(payload, dtype=dtype)
+            actual_pts = len(arr) // num_vars
+            arr = arr[: actual_pts * num_vars].reshape((actual_pts, num_vars))
+            for i, name in enumerate(var_names[:num_vars]):
+                data[name] = arr[:, i].copy()
+        else:
+            cols: List[List[Any]] = [[] for _ in range(num_vars)]
+            fmt = "<dd" if is_complex else "<d"
+            pos = 0
+            limit = len(payload) - bytes_per_val + 1
+            for _ in range(num_points):
+                for v in range(num_vars):
+                    if pos >= limit:
+                        break
+                    if is_complex:
+                        re_v, im_v = struct.unpack_from(fmt, payload, pos)
+                        cols[v].append(complex(re_v, im_v))
+                    else:
+                        (re_v,) = struct.unpack_from(fmt, payload, pos)
+                        cols[v].append(re_v)
+                    pos += bytes_per_val
+            for i, name in enumerate(var_names[:num_vars]):
+                data[name] = cols[i]
+    else:
+        # ASCII Values:
+        cols_ascii: List[List[Any]] = [[] for _ in range(num_vars)]
+        pts_read = 0
+        var_idx = 0
+        while offset < n and pts_read < num_points:
+            next_nl = raw_bytes.find(b"\n", offset)
+            line_end = n if next_nl < 0 else next_nl
+            line = raw_bytes[offset:line_end].decode("utf-8", errors="replace").strip()
+            if line.lower().startswith("title:"):
+                break
+            offset = n if next_nl < 0 else next_nl + 1
+            if not line:
+                continue
+            tokens = line.split()
+            if var_idx == 0 and len(tokens) >= 2 and tokens[0].isdigit():
+                val_tok = tokens[1]
+            else:
+                val_tok = tokens[0]
+            if is_complex and "," in val_tok:
+                re_s, im_s = val_tok.split(",", 1)
+                cols_ascii[var_idx].append(complex(float(re_s), float(im_s)))
+            else:
+                cols_ascii[var_idx].append(float(val_tok))
+            var_idx += 1
+            if var_idx >= num_vars:
+                var_idx = 0
+                pts_read += 1
+
+        for i, name in enumerate(var_names[:num_vars]):
+            if _np is not None:
+                data[name] = _np.array(
+                    cols_ascii[i], dtype=_np.complex128 if is_complex else _np.float64
+                )
+            else:
+                data[name] = cols_ascii[i]
+
+    plot = RawPlot(
+        title=title,
+        plot_name=plot_name,
+        flags=flags,
+        variable_names=var_names[:num_vars],
+        variable_units=var_units[:num_vars],
+        data=data,
+    )
+    return plot, offset
+
+
+def load_raw(file_path: str | Path) -> RawDataset:
+    """Load an NGSpice .raw file (binary or ASCII, multi-plot)."""
+    raw_bytes = Path(file_path).expanduser().read_bytes()
+    plots: List[RawPlot] = []
+    offset = 0
+    while offset < len(raw_bytes):
+        plot, new_offset = _parse_single_plot(raw_bytes, offset)
+        if plot is None or new_offset <= offset:
+            break
+        plots.append(plot)
+        offset = new_offset
+    return RawDataset(plots=plots)
