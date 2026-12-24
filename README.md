@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icons/qucs-se.svg" alt="Qucs-SE Icon" width="128" height="128">
+</p>
+
 # Qucs-SE
 
 **Qucs-SE** (*Qucs-S Evolution*) is a modern, clean-room electronic circuit design, SPICE simulation, and symbolic analysis studio written in **C++20** and **Qt 6**.
@@ -18,7 +22,7 @@
 
 ## Project Status
 
-Currently in **Phase 0 (Foundation)**: modular CMake architecture, context & ADR documentation, automated tests, and the base Qt 6 / KF6 application shell (dockable file browser, embedded text editor, and theme-aware schematic canvas).
+**Qucs-SE v0.1.0 (Pre-Release)** — Multi-engine schematic capture & simulation studio featuring 1:1 CircuiTikZ vector symbols, NGSpice simulation with interactive multi-pane plotting & on-canvas result tables, native Lcapy symbolic analysis & `draw()`/`s_model()` diagram rendering, embedded Kate + KIO/Dolphin integration (with portable Qt 6 fallbacks), custom Symbol Editor, and multi-tab schematics.
 
 See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/architecture.md`](docs/architecture.md) for details.
 

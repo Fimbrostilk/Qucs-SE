@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Qucs-SE
+GenericName=Circuit Schematic & Simulation Studio
+Comment=Modern C++20/Qt6 electronic circuit schematic capture, SPICE simulation, and symbolic analysis studio
+Exec=qucs-se %F
+Icon=qucs-se
+Terminal=false
+Categories=Science;Electronics;Engineering;Education;
+Keywords=SPICE;NGSpice;Lcapy;CircuiTikZ;Circuit;Schematic;Electronics;Simulation;
+StartupNotify=true
+StartupWMClass=qucs-se

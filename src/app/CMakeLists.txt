@@ -29,6 +29,7 @@ add_executable(qucs-se
     src/symbol_editor_dialog.cpp
     src/main_window.h
     src/main_window.cpp
+    resources/app.qrc
 )
 
 target_link_libraries(qucs-se
@@ -73,4 +74,12 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/python
 
 install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py
     DESTINATION share/qucs-se/tools
+)
+
+install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/qucs-se.svg
+    DESTINATION share/icons/hicolor/scalable/apps
+)
+
+install(FILES ${CMAKE_SOURCE_DIR}/assets/qucs-se.desktop
+    DESTINATION share/applications
 )

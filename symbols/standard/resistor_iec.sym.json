@@ -16,15 +16,68 @@
         "element": "european resistor",
         "lcapyPrefix": "R"
     },
-    "labelOffset": { "x": 0, "y": -20 },
-    "valueOffset": { "x": 0, "y": 22 },
+    "labelOffset": {
+        "x": 0,
+        "y": -20
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": 22
+    },
     "pins": [
-        { "name": "1", "x": -40, "y": 0, "direction": "left" },
-        { "name": "2", "x": 40, "y": 0, "direction": "right" }
+        {
+            "name": "1",
+            "x": -40,
+            "y": 0,
+            "direction": "left"
+        },
+        {
+            "name": "2",
+            "x": 40,
+            "y": 0,
+            "direction": "right"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": -40, "y1": 0, "x2": -22, "y2": 0, "role": "component" },
-        { "type": "rect", "x": -22, "y": -8, "width": 44, "height": 16, "role": "component" },
-        { "type": "line", "x1": 22, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+        {
+            "type": "line",
+            "x1": -40.01,
+            "y1": 0.0,
+            "x2": -22.41,
+            "y2": 0.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": 22.39,
+            "y1": 0.0,
+            "x2": 39.99,
+            "y2": 0.0,
+            "role": "component"
+        },
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    -22.41,
+                    -8.4
+                ],
+                [
+                    22.39,
+                    -8.4
+                ],
+                [
+                    22.39,
+                    8.4
+                ],
+                [
+                    -22.41,
+                    8.4
+                ]
+            ],
+            "role": "component",
+            "closed": true,
+            "strokeWidth": 2.15
+        }
     ]
 }

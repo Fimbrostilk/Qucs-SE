@@ -17,17 +17,102 @@
         "element": "cI",
         "lcapyPrefix": "F"
     },
-    "labelOffset": { "x": 32, "y": -10 },
-    "valueOffset": { "x": 32, "y": 10 },
+    "labelOffset": {
+        "x": 32,
+        "y": -10
+    },
+    "valueOffset": {
+        "x": 32,
+        "y": 10
+    },
     "pins": [
-        { "name": "n+", "x": 0, "y": -40, "direction": "up" },
-        { "name": "n-", "x": 0, "y": 40, "direction": "down" }
+        {
+            "name": "n+",
+            "x": 0,
+            "y": -40,
+            "direction": "up"
+        },
+        {
+            "name": "n-",
+            "x": 0,
+            "y": 40,
+            "direction": "down"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": 0, "y1": -40, "x2": 0, "y2": -24, "role": "component" },
-        { "type": "polyline", "points": [[0, -24], [22, 0], [0, 24], [-22, 0]], "closed": true, "role": "component" },
-        { "type": "line", "x1": 0, "y1": -11, "x2": 0, "y2": 11, "role": "component" },
-        { "type": "polyline", "points": [[0, 12], [-4, 4], [4, 4]], "closed": true, "filled": true, "strokeWidth": 1.0, "role": "component" },
-        { "type": "line", "x1": 0, "y1": 24, "x2": 0, "y2": 40, "role": "component" }
+        {
+            "type": "line",
+            "x1": -0.01,
+            "y1": -40.0,
+            "x2": -0.01,
+            "y2": -19.6,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -0.01,
+            "y1": 19.6,
+            "x2": -0.01,
+            "y2": 40.0,
+            "role": "component"
+        },
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    -0.01,
+                    -19.6
+                ],
+                [
+                    19.59,
+                    0.0
+                ],
+                [
+                    -0.01,
+                    19.6
+                ],
+                [
+                    -19.61,
+                    0.0
+                ]
+            ],
+            "role": "component",
+            "closed": true,
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": -0.01,
+            "y1": -13.72,
+            "x2": -0.01,
+            "y2": 13.72,
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    -0.01,
+                    7.35
+                ],
+                [
+                    -2.81,
+                    7.35
+                ],
+                [
+                    -0.01,
+                    13.3
+                ],
+                [
+                    2.79,
+                    7.35
+                ]
+            ],
+            "role": "component",
+            "closed": true,
+            "filled": true,
+            "strokeWidth": 2.15
+        }
     ]
 }

@@ -1751,8 +1751,15 @@ void MainWindow::showAboutDialog() {
     const simulation::SimulatorInfo ngspice = m_ngspiceRunner->detectBackend();
     const integrations::PythonEnvironmentInfo pyInfo =
         m_pythonBridge ? m_pythonBridge->environmentInfo() : integrations::PythonEnvironmentInfo{};
-    QMessageBox::about(
-        this, tr("About %1").arg(core::applicationName()),
+
+    QMessageBox aboutBox(this);
+    aboutBox.setWindowTitle(tr("About %1").arg(core::applicationName()));
+    aboutBox.setTextFormat(Qt::RichText);
+    const QPixmap iconPm = windowIcon().pixmap(96, 96);
+    if (!iconPm.isNull()) {
+        aboutBox.setIconPixmap(iconPm);
+    }
+    aboutBox.setText(
         tr("<h3>%1 %2</h3>"
            "<p>Modern, clean-room electronic schematic, SPICE simulation, and symbolic analysis studio.</p>"
            "<p><b>License:</b> MIT</p>"
@@ -1767,6 +1774,7 @@ void MainWindow::showAboutDialog() {
             .arg(m_textEditor->backendName(), m_fileBrowser->backendName(),
                  ngspice.available ? ngspice.executablePath : tr("Not detected"),
                  pyInfo.summaryString()));
+    aboutBox.exec();
 }
 
 void MainWindow::refreshInspector() {

@@ -16,24 +16,209 @@
         "element": "cI",
         "lcapyPrefix": "G"
     },
-    "labelOffset": { "x": 0, "y": -34 },
-    "valueOffset": { "x": 0, "y": 36 },
+    "labelOffset": {
+        "x": 0,
+        "y": -34
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": 36
+    },
     "pins": [
-        { "name": "nc+", "x": -40, "y": -20, "direction": "left" },
-        { "name": "nc-", "x": -40, "y": 20, "direction": "left" },
-        { "name": "n+", "x": 40, "y": -20, "direction": "right" },
-        { "name": "n-", "x": 40, "y": 20, "direction": "right" }
+        {
+            "name": "nc+",
+            "x": -40,
+            "y": -20,
+            "direction": "left"
+        },
+        {
+            "name": "nc-",
+            "x": -40,
+            "y": 20,
+            "direction": "left"
+        },
+        {
+            "name": "n+",
+            "x": 40,
+            "y": -20,
+            "direction": "right"
+        },
+        {
+            "name": "n-",
+            "x": 40,
+            "y": 20,
+            "direction": "right"
+        }
     ],
     "primitives": [
-        { "type": "polyline", "points": [[12, -24], [32, 0], [12, 24], [-8, 0]], "closed": true, "role": "component" },
-        { "type": "line", "x1": 12, "y1": -20, "x2": 40, "y2": -20, "role": "component" },
-        { "type": "line", "x1": 12, "y1": 20, "x2": 40, "y2": 20, "role": "component" },
-        { "type": "line", "x1": -40, "y1": -20, "x2": -20, "y2": -20, "role": "component" },
-        { "type": "line", "x1": -40, "y1": 20, "x2": -20, "y2": 20, "role": "component" },
-        { "type": "line", "x1": -20, "y1": -20, "x2": -20, "y2": 20, "strokeWidth": 1.2, "role": "accent" },
-        { "type": "line", "x1": 12, "y1": -11, "x2": 12, "y2": 11, "role": "component" },
-        { "type": "polyline", "points": [[12, 12], [8, 4], [16, 4]], "closed": true, "filled": true, "strokeWidth": 1.0, "role": "component" },
-        { "type": "text", "x": -34, "y": -8, "text": "+", "fontSize": 8.0, "role": "accent" },
-        { "type": "text", "x": -34, "y": 15, "text": "-", "fontSize": 8.0, "role": "accent" }
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    16.0,
+                    -20.0
+                ],
+                [
+                    36.0,
+                    0.0
+                ],
+                [
+                    16.0,
+                    20.0
+                ],
+                [
+                    -4.0,
+                    0.0
+                ]
+            ],
+            "role": "component",
+            "closed": true,
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": 16.0,
+            "y1": -14.0,
+            "x2": 16.0,
+            "y2": 14.0,
+            "role": "component",
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "polyline",
+            "points": [
+                [
+                    16.0,
+                    7.5
+                ],
+                [
+                    13.14,
+                    7.5
+                ],
+                [
+                    16.0,
+                    13.57
+                ],
+                [
+                    18.86,
+                    7.5
+                ]
+            ],
+            "role": "component",
+            "closed": true,
+            "filled": true,
+            "strokeWidth": 2.15
+        },
+        {
+            "type": "line",
+            "x1": 16.0,
+            "y1": -20.0,
+            "x2": 40.0,
+            "y2": -20.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": 16.0,
+            "y1": 20.0,
+            "x2": 40.0,
+            "y2": 20.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -40.0,
+            "y1": -20.0,
+            "x2": -22.0,
+            "y2": -20.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": -40.0,
+            "y1": 20.0,
+            "x2": -22.0,
+            "y2": 20.0,
+            "role": "component"
+        },
+        {
+            "type": "ellipse",
+            "x": -22.0,
+            "y": -23.0,
+            "width": 6.0,
+            "height": 6.0,
+            "role": "accent"
+        },
+        {
+            "type": "ellipse",
+            "x": -22.0,
+            "y": 17.0,
+            "width": 6.0,
+            "height": 6.0,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -19.0,
+            "y1": -13.0,
+            "x2": -19.0,
+            "y2": -8.0,
+            "strokeWidth": 1.1,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -19.0,
+            "y1": -3.0,
+            "x2": -19.0,
+            "y2": 3.0,
+            "strokeWidth": 1.1,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -19.0,
+            "y1": 8.0,
+            "x2": -19.0,
+            "y2": 13.0,
+            "strokeWidth": 1.1,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -15.0,
+            "y1": 0.0,
+            "x2": -10.0,
+            "y2": 0.0,
+            "strokeWidth": 1.1,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -34.0,
+            "y1": -12.0,
+            "x2": -28.0,
+            "y2": -12.0,
+            "strokeWidth": 1.3,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -31.0,
+            "y1": -15.0,
+            "x2": -31.0,
+            "y2": -9.0,
+            "strokeWidth": 1.3,
+            "role": "accent"
+        },
+        {
+            "type": "line",
+            "x1": -34.0,
+            "y1": 12.0,
+            "x2": -28.0,
+            "y2": 12.0,
+            "strokeWidth": 1.3,
+            "role": "accent"
+        }
     ]
 }

@@ -16,28 +16,83 @@
         "element": "R",
         "lcapyPrefix": "R"
     },
-    "labelOffset": { "x": 0, "y": -20 },
-    "valueOffset": { "x": 0, "y": 22 },
+    "labelOffset": {
+        "x": 0,
+        "y": -20
+    },
+    "valueOffset": {
+        "x": 0,
+        "y": 22
+    },
     "pins": [
-        { "name": "1", "x": -40, "y": 0, "direction": "left" },
-        { "name": "2", "x": 40, "y": 0, "direction": "right" }
+        {
+            "name": "1",
+            "x": -40,
+            "y": 0,
+            "direction": "left"
+        },
+        {
+            "name": "2",
+            "x": 40,
+            "y": 0,
+            "direction": "right"
+        }
     ],
     "primitives": [
-        { "type": "line", "x1": -40, "y1": 0, "x2": -24, "y2": 0, "role": "component" },
+        {
+            "type": "line",
+            "x1": -40.01,
+            "y1": 0.0,
+            "x2": -22.41,
+            "y2": 0.0,
+            "role": "component"
+        },
+        {
+            "type": "line",
+            "x1": 22.39,
+            "y1": 0.0,
+            "x2": 39.99,
+            "y2": 0.0,
+            "role": "component"
+        },
         {
             "type": "polyline",
             "points": [
-                [-24, 0],
-                [-20, -9],
-                [-12, 9],
-                [-4, -9],
-                [4, 9],
-                [12, -9],
-                [20, 9],
-                [24, 0]
+                [
+                    -22.98,
+                    0.0
+                ],
+                [
+                    -18.68,
+                    -8.4
+                ],
+                [
+                    -11.21,
+                    8.4
+                ],
+                [
+                    -3.75,
+                    -8.4
+                ],
+                [
+                    3.72,
+                    8.4
+                ],
+                [
+                    11.19,
+                    -8.4
+                ],
+                [
+                    18.65,
+                    8.4
+                ],
+                [
+                    22.95,
+                    0.0
+                ]
             ],
-            "role": "component"
-        },
-        { "type": "line", "x1": 24, "y1": 0, "x2": 40, "y2": 0, "role": "component" }
+            "role": "component",
+            "strokeWidth": 2.15
+        }
     ]
 }
