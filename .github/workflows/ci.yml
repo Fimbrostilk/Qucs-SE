@@ -47,3 +47,38 @@ jobs:
 
       - name: Test
         run: QT_QPA_PLATFORM=offscreen ctest --preset linux-kf6 --output-on-failure
+
+  build-windows-msvc:
+    name: Windows (MSVC + Qt 6)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.1"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build-win -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
+            -DQUCSSE_ENABLE_KF6=OFF `
+            -DQUCSSE_BUILD_TESTS=ON
+          cmake --build build-win -j
+
+      - name: Test
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
+          ctest --test-dir build-win --output-on-failure

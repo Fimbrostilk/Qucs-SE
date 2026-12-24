@@ -45,7 +45,7 @@ endif()
 
 add_library(qucsse_warnings INTERFACE)
 if(MSVC)
-    target_compile_options(qucsse_warnings INTERFACE /W4)
+    target_compile_options(qucsse_warnings INTERFACE /W4 /utf-8)
 else()
     target_compile_options(qucsse_warnings INTERFACE -Wall -Wextra -Wpedantic)
 endif()

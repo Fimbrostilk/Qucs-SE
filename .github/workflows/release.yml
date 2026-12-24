@@ -1,0 +1,251 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: false
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  linux-appimage:
+    name: Linux x86_64 AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION="${{ github.event.inputs.tag || 'v0.1.0' }}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install system build and Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build build-essential file librsvg2-bin \
+            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            libwayland-dev
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.1"
+          host: "linux"
+          target: "desktop"
+          arch: "linux_gcc_64"
+
+      - name: Configure & Build (Release)
+        run: |
+          cmake -S . -B build-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${Qt6_DIR}" \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DQUCSSE_ENABLE_KF6=OFF \
+            -DQUCSSE_BUILD_TESTS=ON
+          cmake --build build-release -j
+
+      - name: Run CTest
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LD_LIBRARY_PATH: ${{ env.Qt6_DIR }}/lib
+        run: ctest --test-dir build-release --output-on-failure
+
+      - name: Stage AppDir and build AppImage
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          DESTDIR="${PWD}/AppDir" cmake --install build-release
+
+          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          rsvg-convert -w 256 -h 256 assets/icons/qucs-se.svg \
+            -o AppDir/usr/share/icons/hicolor/256x256/apps/qucs-se.png
+
+          curl -fSL -o linuxdeploy-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fSL -o linuxdeploy-plugin-qt-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export QMAKE="${Qt6_DIR}/bin/qmake"
+
+          # Dynamically collect existing Qt plugin dirs and platform plugins
+          QT_PLUGINS=""
+          for d in iconengines imageformats wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client platformthemes tls; do
+            if [[ -d "${Qt6_DIR}/plugins/${d}" ]]; then
+              QT_PLUGINS="${QT_PLUGINS:+${QT_PLUGINS};}${d}"
+            fi
+          done
+          export EXTRA_QT_PLUGINS="${QT_PLUGINS}"
+
+          PLAT_PLUGINS=""
+          for p in libqxcb.so libqwayland-generic.so libqwayland-egl.so libqwayland.so; do
+            if [[ -f "${Qt6_DIR}/plugins/platforms/${p}" ]]; then
+              PLAT_PLUGINS="${PLAT_PLUGINS:+${PLAT_PLUGINS};}${p}"
+            fi
+          done
+          export EXTRA_PLATFORM_PLUGINS="${PLAT_PLUGINS}"
+          export OUTPUT="Qucs-SE-${VERSION}-x86_64.AppImage"
+
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir AppDir \
+            --desktop-file AppDir/usr/share/applications/qucs-se.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/qucs-se.png \
+            --plugin qt \
+            --output appimage
+
+          ls -lh "${OUTPUT}"
+          sha256sum "${OUTPUT}" > "${OUTPUT}.sha256"
+
+          # Offscreen smoke check of the built AppImage
+          QT_QPA_PLATFORM=offscreen timeout 4s "./${OUTPUT}" || [ $? -eq 124 ]
+
+      - name: Upload Linux AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: |
+            Qucs-SE-*-x86_64.AppImage
+            Qucs-SE-*-x86_64.AppImage.sha256
+
+  windows-x64:
+    name: Windows x64 Portable (MSVC + Qt 6)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: meta
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/*") {
+            $ver = $env:GITHUB_REF.Substring("refs/tags/".Length)
+          } else {
+            $ver = "${{ github.event.inputs.tag }}"
+            if (-not $ver) { $ver = "v0.1.0" }
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.1"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure & Build (Release)
+        shell: pwsh
+        run: |
+          cmake -S . -B build-release -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
+            -DCMAKE_INSTALL_PREFIX="$PWD/dist/Qucs-SE" `
+            -DQUCSSE_ENABLE_KF6=OFF `
+            -DQUCSSE_BUILD_TESTS=ON
+          cmake --build build-release -j
+
+      - name: Run CTest
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
+          ctest --test-dir build-release --output-on-failure
+
+      - name: Deploy Qt runtime & package Windows ZIP
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          cmake --install build-release
+          Copy-Item LICENSE, README.md -Destination "dist/Qucs-SE/"
+          & "$env:Qt6_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "dist/Qucs-SE/qucs-se.exe"
+
+          # Verify installed binary runs cleanly offscreen
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $proc = Start-Process -FilePath "$PWD\dist\Qucs-SE\qucs-se.exe" -PassThru
+          Start-Sleep -Seconds 3
+          if (-not $proc.HasExited) {
+            Stop-Process -Id $proc.Id -Force
+          } elseif ($proc.ExitCode -ne 0) {
+            throw "qucs-se.exe exited unexpectedly with code $($proc.ExitCode)"
+          }
+
+          $zipName = "Qucs-SE-$env:VERSION-win64.zip"
+          Compress-Archive -Path "dist/Qucs-SE" -DestinationPath $zipName -Force
+          $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zipName" | Out-File -FilePath "$zipName.sha256" -Encoding ascii
+          Get-Item $zipName | Format-Table Name, Length
+
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            Qucs-SE-*-win64.zip
+            Qucs-SE-*-win64.zip.sha256
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [linux-appimage, windows-x64]
+    runs-on: ubuntu-24.04
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Build combined SHA256SUMS.txt
+        run: |
+          cd release-assets
+          cat *.sha256 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Qucs-SE ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ## Qucs-SE ${{ github.ref_name }} — First Public Release
+
+            **Qucs-SE** (*Qucs-S Evolution*) is a clean-room, MIT-licensed C++20 / Qt 6 electronic circuit schematic capture, SPICE simulation, waveform analysis, and symbolic analysis studio.
+
+            ### Highlights
+            - **Unified Multi-Engine Paradigm**: Choose your simulation engine per schematic (**NGSpice**, **Lcapy Symbolic**, **Xyce**, **SpiceOpus**); *Components*, *Netlist & Editor*, and *Output* panels adapt dynamically.
+            - **1:1 CircuiTikZ Standard Symbol Library**: 33 theme-aware vector symbols with exact CircuiTikZ geometry, plus a built-in **Symbol Editor** and **SPICE `.subckt` Import Wizard**.
+            - **NGSpice Simulation & Plotting**: Interactive multi-pane engineering plots (linear/log/dB/phase, cursors, math expressions, vector SVG/CSV export) plus **on-canvas embedded plots and calculation result tables**.
+            - **Native Lcapy Symbolic Engine**: Transparent Python/Lcapy script workflow with exact fractions/functions (`1/8`, `sqrt(2)`), LaTeX/CircuiTikZ export, symbolic transfer/impedance analysis, and `draw()` / `s_model()` circuit diagram rendering & on-canvas embedding.
+            - **Modern UX**: Multi-tab schematics, unsaved-changes guard, configurable modular *Main* toolbar, crosshair guides, and native KDE Frameworks 6 (embedded Kate + KIO/Dolphin) or portable pure Qt 6 builds.
+
+            ### Downloads
+            - **Linux (`x86_64`)**: `Qucs-SE-${{ github.ref_name }}-x86_64.AppImage` (`chmod +x` and run; optional `ngspice` and Python `lcapy` + LaTeX for full features).
+            - **Windows (`x64`)**: `Qucs-SE-${{ github.ref_name }}-win64.zip` (extract and run `qucs-se.exe`; optional `ngspice` and Python `lcapy` in `PATH`).
+            - **Checksums**: `SHA256SUMS.txt`.
+          files: |
+            release-assets/Qucs-SE-*-x86_64.AppImage
+            release-assets/Qucs-SE-*-win64.zip
+            release-assets/SHA256SUMS.txt

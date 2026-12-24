@@ -49,37 +49,56 @@ target_compile_definitions(qucs-se
         QUCSSE_SOURCE_TOOLS_DIR="${CMAKE_SOURCE_DIR}/tools"
 )
 
+if(WIN32)
+    target_sources(qucs-se PRIVATE resources/app_win32.rc)
+    set_target_properties(qucs-se PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+
 if(Qt6Svg_FOUND)
     target_link_libraries(qucs-se PRIVATE Qt6::Svg)
     target_compile_definitions(qucs-se PRIVATE QUCSSE_HAVE_QT_SVG=1)
 endif()
 
-install(TARGETS qucs-se
-    RUNTIME DESTINATION bin
-)
-
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/symbols
-    DESTINATION share/qucs-se
-)
-
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples
-    DESTINATION share/qucs-se
-)
-
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/python
-    DESTINATION share/qucs-se
-    PATTERN "__pycache__" EXCLUDE
-    PATTERN "*.pyc" EXCLUDE
-)
-
-install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py
-    DESTINATION share/qucs-se/tools
-)
-
-install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/qucs-se.svg
-    DESTINATION share/icons/hicolor/scalable/apps
-)
-
-install(FILES ${CMAKE_SOURCE_DIR}/assets/qucs-se.desktop
-    DESTINATION share/applications
-)
+if(WIN32)
+    install(TARGETS qucs-se
+        RUNTIME DESTINATION .
+    )
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/symbols
+        DESTINATION .
+    )
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples
+        DESTINATION .
+    )
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/python
+        DESTINATION .
+        PATTERN "__pycache__" EXCLUDE
+        PATTERN "*.pyc" EXCLUDE
+    )
+    install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py
+        DESTINATION tools
+    )
+else()
+    install(TARGETS qucs-se
+        RUNTIME DESTINATION bin
+    )
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/symbols
+        DESTINATION share/qucs-se
+    )
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/examples
+        DESTINATION share/qucs-se
+    )
+    install(DIRECTORY ${CMAKE_SOURCE_DIR}/python
+        DESTINATION share/qucs-se
+        PATTERN "__pycache__" EXCLUDE
+        PATTERN "*.pyc" EXCLUDE
+    )
+    install(FILES ${CMAKE_SOURCE_DIR}/tools/circuitikz_extract.py
+        DESTINATION share/qucs-se/tools
+    )
+    install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/qucs-se.svg
+        DESTINATION share/icons/hicolor/scalable/apps
+    )
+    install(FILES ${CMAKE_SOURCE_DIR}/assets/qucs-se.desktop
+        DESTINATION share/applications
+    )
+endif()
