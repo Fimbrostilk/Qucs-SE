@@ -100,9 +100,14 @@ def _direction_hint(p1: Tuple[float, float], p2: Tuple[float, float]) -> str:
     return "down" if dy >= 0 else "up"
 
 
-def _source_lcapy_spec(raw_value: str, symbolic: bool) -> str:
+def _source_lcapy_spec(
+    raw_value: str, symbolic: bool, laplace_symbolic: bool = False, designator: str = ""
+) -> str:
     """Translate a SPICE V/I value expression into an Lcapy source value specification."""
     if symbolic:
+        if laplace_symbolic and designator:
+            low_name = re.sub(r"[^A-Za-z0-9_]", "_", designator.strip()).lower()
+            return f"{{{low_name}(t)}}"
         # Bare symbolic source (e.g. 'V1 in 0') lets Lcapy treat it as general V1(s)
         # across transfer(), impedance(), node_voltage(), thevenin(), and nodal_analysis().
         return ""
@@ -151,6 +156,7 @@ def _lcapy_component_line(
     symbolic: bool,
     include_hints: bool,
     warnings: List[str],
+    laplace_symbolic: bool = False,
 ) -> Optional[str]:
     if comp.is_ground or comp.is_power_rail:
         return None
@@ -193,7 +199,12 @@ def _lcapy_component_line(
         n_neg = net("-" if "-" in comp.pin_nets else pins[1])
         if not des.upper().startswith(prefix):
             des = f"{prefix}_{des}"
-        spec = _source_lcapy_spec(comp.value, symbolic=symbolic)
+        spec = _source_lcapy_spec(
+            comp.value,
+            symbolic=symbolic,
+            laplace_symbolic=laplace_symbolic,
+            designator=des,
+        )
         val_part = f" {spec}" if spec else ""
         return f"{des} {n_pos} {n_neg}{val_part}{hint}"
 
@@ -245,6 +256,7 @@ def to_lcapy_netlist(
     symbolic: bool = True,
     include_hints: bool = True,
     exclude_port_sources: Optional[Tuple[str, str]] = None,
+    laplace_symbolic: bool = False,
 ) -> Dict[str, Any]:
     """Generate an Lcapy netlist string and starter Python script from a Schematic."""
     warnings: List[str] = list(schematic.warnings)
@@ -269,7 +281,11 @@ def to_lcapy_netlist(
                     )
                     continue
         line = _lcapy_component_line(
-            comp, symbolic=symbolic, include_hints=include_hints, warnings=warnings
+            comp,
+            symbolic=symbolic,
+            include_hints=include_hints,
+            warnings=warnings,
+            laplace_symbolic=laplace_symbolic,
         )
         if line:
             lines.append(line)
@@ -1091,7 +1107,9 @@ def render_tex_to_svg(
 def build_lcapy_script(schematic: Schematic) -> Dict[str, Any]:
     """Generate the complete Lcapy Python script from the schematic and its Lcapy code boxes."""
     num_info = to_lcapy_netlist(schematic, symbolic=False, include_hints=False)
-    sym_info = to_lcapy_netlist(schematic, symbolic=True, include_hints=False)
+    sym_info = to_lcapy_netlist(
+        schematic, symbolic=True, include_hints=False, laplace_symbolic=True
+    )
 
     warnings: List[str] = []
     for w in num_info["warnings"] + sym_info["warnings"]:
@@ -1157,13 +1175,304 @@ def build_lcapy_script(schematic: Schematic) -> Dict[str, Any]:
     }
 
 
+def _lcapy_arg_to_latex(elem: Any) -> str:
+    """Convert an Lcapy transformed element value (Z, Y, V, I, R, C, L) to clean LaTeX."""
+    etype = getattr(elem, "type", "")
+    try:
+        import sympy as sp  # type: ignore
+
+        if etype == "Z" and hasattr(elem, "cpt") and hasattr(elem.cpt, "Z"):
+            val = elem.cpt.Z
+            if val is not None and hasattr(val, "latex"):
+                return str(val.latex())
+        elif etype == "Y" and hasattr(elem, "cpt") and hasattr(elem.cpt, "Y"):
+            val = elem.cpt.Y
+            if val is not None and hasattr(val, "latex"):
+                return str(val.latex())
+        elif etype == "V" and hasattr(elem, "cpt") and hasattr(elem.cpt, "Voc"):
+            val = elem.cpt.Voc
+            if val is not None and hasattr(val, "latex"):
+                return str(val.latex())
+        elif etype == "I" and hasattr(elem, "cpt") and hasattr(elem.cpt, "Isc"):
+            val = elem.cpt.Isc
+            if val is not None and hasattr(val, "latex"):
+                return str(val.latex())
+
+        if hasattr(elem, "args") and elem.args:
+            raw = str(elem.args[0]).strip().strip("{}")
+            if raw:
+                expr = sp.sympify(raw)
+                return sp.latex(expr).replace("i", r"\mathrm{j}")
+    except Exception:
+        pass
+    if hasattr(elem, "args") and elem.args:
+        return _escape_latex_text(str(elem.args[0]).strip().strip("{}"))
+    return ""
+
+
+def _render_derived_lcapy_circuit_to_tikz(
+    schematic: Schematic,
+    lcapy_cct: Any,
+    title: str = "Lcapy Model",
+) -> Optional[str]:
+    """Render an Lcapy Circuit derived from `schematic` (e.g. s_model(), ac_model(), kill())
+    onto the exact 2D coordinates of Qucs-SE, using generic impedance boxes for Z elements."""
+    elems = getattr(lcapy_cct, "elements", None)
+    if not isinstance(elems, dict):
+        return None
+
+    # Map schematic component designators to transformed elements in `lcapy_cct`
+    matched: Dict[str, Any] = {}
+    wire_nets_present: List[Tuple[str, str]] = []
+    for ename, elem in elems.items():
+        if getattr(elem, "type", "") == "W":
+            nnames = getattr(elem, "node_names", ())
+            if len(nnames) >= 2:
+                wire_nets_present.append((str(nnames[0]), str(nnames[1])))
+
+    linear_comps = [c for c in schematic.components if not c.is_ground and not c.is_power_rail]
+    if not linear_comps:
+        return None
+
+    for c in linear_comps:
+        des = re.sub(r"[^A-Za-z0-9_]", "_", c.designator.strip())
+        cand_names = [des, f"Z{des}", f"Y{des}"]
+        for cand in cand_names:
+            if cand in elems:
+                matched[c.id] = elems[cand]
+                break
+
+    # Only treat as derived from active schematic if at least 1 component matches and
+    # the majority of non-wire elements belong to this schematic.
+    non_wire_elems = [e for e in elems.values() if getattr(e, "type", "") != "W"]
+    if not matched or (non_wire_elems and len(matched) < max(1, len(non_wire_elems) // 2)):
+        return None
+
+    units_per_cm = 40.0
+    all_xs: List[float] = []
+    all_ys: List[float] = []
+    for w in schematic.wires:
+        all_xs.extend([w.x1, w.x2])
+        all_ys.extend([w.y1, w.y2])
+    for c in schematic.components:
+        all_xs.append(c.x)
+        all_ys.append(c.y)
+        for px, py in c.pin_coords.values():
+            all_xs.append(px)
+            all_ys.append(py)
+    for lbl in schematic.labels:
+        all_xs.append(lbl.x)
+        all_ys.append(lbl.y)
+    if not all_xs:
+        return None
+
+    min_x = min(all_xs)
+    max_y = max(all_ys)
+
+    def pt_str(x: float, y: float) -> str:
+        tx = (x - min_x) / units_per_cm
+        ty = (max_y - y) / units_per_cm
+        return f"({_coord_fmt(tx)},{_coord_fmt(ty)})"
+
+    lines: List[str] = [
+        f"% {title} (Qucs-SE geometry + Lcapy model)",
+        "\\begin{circuitikz}[american, voltage shift=0.5]",
+    ]
+
+    degree: Counter[Tuple[int, int]] = Counter()
+    for w in schematic.wires:
+        pa = (int(round(w.x1)), int(round(w.y1)))
+        pb = (int(round(w.x2)), int(round(w.y2)))
+        if pa != pb:
+            degree[pa] += 1
+            degree[pb] += 1
+            lines.append(f"    \\draw {pt_str(w.x1, w.y1)} -- {pt_str(w.x2, w.y2)};")
+    for c in schematic.components:
+        for px, py in c.pin_coords.values():
+            degree[(int(round(px)), int(round(py)))] += 1
+
+    for c in schematic.components:
+        pins = c.pin_order
+        if c.is_ground:
+            p = c.pin_coords.get(pins[0], (c.x, c.y)) if pins else (c.x, c.y)
+            rot_opt = f", rotate={-c.rotation}" if c.rotation % 360 != 0 else ""
+            lines.append(f"    \\draw {pt_str(p[0], p[1])} node[ground{rot_opt}] {{}};")
+            continue
+        if c.is_power_rail:
+            p = c.pin_coords.get(pins[0], (c.x, c.y)) if pins else (c.x, c.y)
+            rail_name = _escape_latex_text(c.parameters.get("net") or c.parameters.get("value") or c.designator)
+            lines.append(f"    \\draw {pt_str(p[0], p[1])} node[vcc] {{{rail_name}}};")
+            continue
+
+        elem = matched.get(c.id)
+        if len(pins) >= 2:
+            p1 = c.pin_coords.get(pins[0])
+            p2 = c.pin_coords.get(pins[1])
+            if not (p1 and p2):
+                continue
+
+            if elem is None:
+                # Killed/removed source in kill() or s_model()
+                pfx = c.lcapy_prefix.upper()
+                if pfx == "V":
+                    # Short-circuited voltage source
+                    lines.append(f"    \\draw {pt_str(p1[0], p1[1])} -- {pt_str(p2[0], p2[1])};")
+                else:
+                    # Open-circuited current source or omitted element
+                    lines.append(f"    \\node[ocirc] at {pt_str(p1[0], p1[1])} {{}};")
+                    lines.append(f"    \\node[ocirc] at {pt_str(p2[0], p2[1])} {{}};")
+                continue
+
+            etype = getattr(elem, "type", "")
+            ename = getattr(elem, "name", c.designator)
+            val_tex = _lcapy_arg_to_latex(elem)
+            lbl_tex = _format_designator_latex(ename)
+
+            if etype == "Z":
+                # Rectangular generic impedance box (textbook s-domain / phasor style)
+                opts = f"generic, l={{${lbl_tex}$}}"
+                if val_tex:
+                    opts += f", a={{${val_tex}$}}"
+                lines.append(f"    \\draw {pt_str(p1[0], p1[1])} to[{opts}] {pt_str(p2[0], p2[1])};")
+            elif etype in ("V", "I"):
+                start_p, end_p = (
+                    (c.pin_coords["-"], c.pin_coords["+"])
+                    if "+" in c.pin_coords and "-" in c.pin_coords
+                    else (p1, p2)
+                )
+                opts = f"{etype}, l={{${lbl_tex}$}}"
+                if val_tex:
+                    opts += f", a={{${val_tex}$}}"
+                lines.append(
+                    f"    \\draw {pt_str(start_p[0], start_p[1])} to[{opts}] {pt_str(end_p[0], end_p[1])};"
+                )
+            else:
+                ck_elem = c.circuitikz_element or etype or "generic"
+                opts = f"{ck_elem}, l={{${lbl_tex}$}}"
+                if val_tex:
+                    opts += f", a={{${val_tex}$}}"
+                lines.append(f"    \\draw {pt_str(p1[0], p1[1])} to[{opts}] {pt_str(p2[0], p2[1])};")
+
+    junction_pts = sorted(pt for pt, deg in degree.items() if deg >= 3)
+    for jx, jy in junction_pts:
+        lines.append(f"    \\node[circ] at {pt_str(float(jx), float(jy))} {{}};")
+
+    for lbl in schematic.labels:
+        if not lbl.name or lbl.name == "0":
+            continue
+        anchor_dir = "above"
+        if lbl.text_offset:
+            ox, oy = lbl.text_offset
+            if abs(ox) > abs(oy):
+                anchor_dir = "right" if ox > 0 else "left"
+            else:
+                anchor_dir = "below" if oy > 0 else "above"
+        lines.append(
+            f"    \\node[ocirc, label={anchor_dir}:{{\\texttt{{{_escape_latex_text(lbl.name)}}}}}] "
+            f"at {pt_str(lbl.x, lbl.y)} {{}};"
+        )
+
+    lines.append("\\end{circuitikz}")
+    return "\n".join(lines) + "\n"
+
+
+def _adapt_lcapy_standalone_tex(raw_tex: str, fg_hex: Optional[str]) -> Tuple[str, str]:
+    """Rewrite Lcapy's standalone .tex to use dvisvgm + theme color, and extract snippet."""
+    snippet_m = re.search(
+        r"(\\begin\{(?:tikzpicture|circuitikz)\}.*?\\end\{(?:tikzpicture|circuitikz)\})",
+        raw_tex,
+        flags=re.DOTALL,
+    )
+    snippet = snippet_m.group(1) + "\n" if snippet_m else raw_tex
+
+    color_pkg = "\\usepackage{xcolor}\n" if fg_hex else ""
+    color_cmd = f"\\color[HTML]{{{fg_hex.lstrip('#')}}}\n" if fg_hex else ""
+    adapted = re.sub(
+        r"\\documentclass\[[^\]]*\]\{standalone\}",
+        r"\\documentclass[dvisvgm,border=4pt]{standalone}",
+        raw_tex,
+    )
+    if "\\usepackage{xcolor}" not in adapted and color_pkg:
+        adapted = adapted.replace("\\begin{document}", f"{color_pkg}\\begin{{document}}")
+    if color_cmd:
+        adapted = adapted.replace("\\begin{document}", f"\\begin{{document}}\n{color_cmd}")
+    return snippet, adapted
+
+
+def draw_lcapy_object(
+    obj: Any,
+    schematic: Optional[Schematic] = None,
+    title: str = "",
+    fg_hex: Optional[str] = None,
+    orig_netlist_draw: Any = None,
+    orig_network_draw: Any = None,
+) -> Dict[str, Any]:
+    """Render any Lcapy drawable (s_model(), ac_model(), kill(), thevenin(), norton(), OnePort, etc.)
+    to CircuiTikZ LaTeX + theme-tinted SVG."""
+    label = title.strip() or f"{type(obj).__name__} Diagram"
+
+    # 1. Prefer exact Qucs-SE coordinates for Circuits derived from the active schematic
+    if schematic is not None and hasattr(obj, "elements"):
+        derived_tikz = _render_derived_lcapy_circuit_to_tikz(schematic, obj, title=label)
+        if derived_tikz is not None:
+            svg_res = render_tex_to_svg(derived_tikz, is_math=False, fg_hex=fg_hex)
+            return {
+                "ok": svg_res["ok"],
+                "title": label,
+                "latex": derived_tikz,
+                "svg": svg_res.get("svg", ""),
+                "error": svg_res.get("error", ""),
+            }
+
+    # 2. Fallback to Lcapy's native CircuiTikZ generator for new networks (thevenin, norton, OnePort)
+    try:
+        from lcapy.netlistmixin import NetlistMixin  # type: ignore
+        from lcapy.network import Network  # type: ignore
+
+        with tempfile.TemporaryDirectory(prefix="qucsse_lcapy_draw_") as tmp:
+            tex_path = str(Path(tmp) / "lcapy_diag.tex")
+            if isinstance(obj, NetlistMixin) and orig_netlist_draw is not None:
+                orig_netlist_draw(obj, tex_path, style="american")
+            elif isinstance(obj, Network) and orig_network_draw is not None:
+                orig_network_draw(obj, tex_path, style="american")
+            elif hasattr(obj, "draw"):
+                obj.draw(tex_path, style="american")
+            else:
+                return {
+                    "ok": False,
+                    "title": label,
+                    "latex": "",
+                    "svg": "",
+                    "error": f"Object of type '{type(obj).__name__}' does not support draw().",
+                }
+            raw_tex = Path(tex_path).read_text(encoding="utf-8")
+    except Exception as exc:
+        return {
+            "ok": False,
+            "title": label,
+            "latex": "",
+            "svg": "",
+            "error": f"Lcapy draw() failed: {exc}",
+        }
+
+    snippet, full_tex = _adapt_lcapy_standalone_tex(raw_tex, fg_hex=fg_hex)
+    svg_res = render_tex_to_svg(full_tex, is_math=False, fg_hex=fg_hex)
+    return {
+        "ok": svg_res["ok"],
+        "title": label,
+        "latex": snippet,
+        "svg": svg_res.get("svg", ""),
+        "error": svg_res.get("error", ""),
+    }
+
+
 def run_lcapy_script(
     script_code: str,
     schematic: Optional[Schematic] = None,
     fg_hex: Optional[str] = None,
     render_svg: bool = True,
 ) -> Dict[str, Any]:
-    """Execute a transparent Lcapy script and return expressions, SVG, stdout, and Python variables."""
+    """Execute a transparent Lcapy script and return expressions, diagrams, SVG, stdout, and Python variables."""
     import contextlib
     import io
     import traceback
@@ -1172,6 +1481,8 @@ def run_lcapy_script(
         import lcapy  # type: ignore
         import sympy as sp  # type: ignore
         from lcapy import Circuit, f, j, omega, s, t  # type: ignore
+        from lcapy.netlistmixin import NetlistMixin  # type: ignore
+        from lcapy.network import Network  # type: ignore
     except ImportError as exc:
         return {
             "ok": False,
@@ -1180,6 +1491,7 @@ def run_lcapy_script(
                 "Configure a Python virtualenv with lcapy in Edit → Preferences → Python & Lcapy."
             ),
             "expressions": [],
+            "diagrams": [],
             "variables": [],
             "stdout": "",
             "stderr": "",
@@ -1189,6 +1501,9 @@ def run_lcapy_script(
         }
 
     expressions: List[Dict[str, str]] = []
+    diagrams: List[Dict[str, Any]] = []
+    orig_netlist_draw = NetlistMixin.draw
+    orig_network_draw = Network.draw
 
     def _record(name: str, expr: Any) -> Any:
         if isinstance(expr, dict):
@@ -1213,6 +1528,34 @@ def run_lcapy_script(
             ltx = _escape_latex_text(str(expr))
         expressions.append({"name": str(name), "text": str(expr), "latex": ltx})
         return expr
+
+    def _draw_helper(title_or_obj: Any, maybe_obj: Any = None) -> Any:
+        if maybe_obj is None:
+            target_obj = title_or_obj
+            diag_title = f"Diagram {len(diagrams) + 1}"
+        else:
+            diag_title = str(title_or_obj)
+            target_obj = maybe_obj
+        res = draw_lcapy_object(
+            target_obj,
+            schematic=schematic,
+            title=diag_title,
+            fg_hex=fg_hex,
+            orig_netlist_draw=orig_netlist_draw,
+            orig_network_draw=orig_network_draw,
+        )
+        diagrams.append(res)
+        return target_obj
+
+    def _patched_netlist_draw(self_obj: Any, filename: Any = None, **kwargs: Any) -> Any:
+        if filename is None:
+            return _draw_helper(f"Circuit Model {len(diagrams) + 1}", self_obj)
+        return orig_netlist_draw(self_obj, filename, **kwargs)
+
+    def _patched_network_draw(self_obj: Any, filename: Any = None, **kwargs: Any) -> Any:
+        if filename is None:
+            return _draw_helper(f"Network {len(diagrams) + 1}", self_obj)
+        return orig_network_draw(self_obj, filename, **kwargs)
 
     def _cct_z(n1: Any, n2: Any = 0, symbolic: bool = False) -> Any:
         """Compute port impedance Z(n1, n2), automatically ignoring sources directly across the port."""
@@ -1284,6 +1627,7 @@ def run_lcapy_script(
         "f",
         "pi",
         "show",
+        "draw",
         "cct_z",
         "eval_at",
         "show_nodal",
@@ -1302,6 +1646,7 @@ def run_lcapy_script(
         "f": f,
         "pi": sp.pi,
         "show": _record,
+        "draw": _draw_helper,
         "cct_z": _cct_z,
         "eval_at": _eval_at,
         "show_nodal": _show_nodal,
@@ -1311,12 +1656,18 @@ def run_lcapy_script(
     stderr_buf = io.StringIO()
     ok = True
     error = ""
-    with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
-        try:
-            exec(compile(script_code, "<qucsse-lcapy>", "exec"), ns)
-        except Exception:
-            ok = False
-            error = traceback.format_exc()
+    NetlistMixin.draw = _patched_netlist_draw  # type: ignore[method-assign]
+    Network.draw = _patched_network_draw  # type: ignore[method-assign]
+    try:
+        with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+            try:
+                exec(compile(script_code, "<qucsse-lcapy>", "exec"), ns)
+            except Exception:
+                ok = False
+                error = traceback.format_exc()
+    finally:
+        NetlistMixin.draw = orig_netlist_draw  # type: ignore[method-assign]
+        Network.draw = orig_network_draw  # type: ignore[method-assign]
 
     # Collect Python variables for the Output -> Python Variables tab
     user_vars: List[Dict[str, str]] = []
@@ -1344,9 +1695,10 @@ def run_lcapy_script(
         if name in builtin_helper_names:
             if name in ("s", "j", "omega", "t", "f", "pi"):
                 env_vars.append({"name": name, "type": tname, "preview": str(val), "group": "Built-in"})
-            elif name in ("show", "cct_z", "eval_at", "show_nodal"):
+            elif name in ("show", "draw", "cct_z", "eval_at", "show_nodal"):
                 sigs = {
                     "show": "show(label, expr) -> record expression in Output",
+                    "draw": "draw(obj) / draw(title, obj) / obj.draw() -> render circuit SVG in Diagrams",
                     "cct_z": "cct_z(node1, node2=0, symbolic=False) -> port impedance",
                     "eval_at": "eval_at(label, expr, omega=... | f=..., unit='Z'|'H'|'V')",
                     "show_nodal": "show_nodal(circuit=cct) -> display all nodal equations",
@@ -1396,6 +1748,7 @@ def run_lcapy_script(
         "stdout": stdout_buf.getvalue(),
         "stderr": stderr_buf.getvalue(),
         "expressions": expressions,
+        "diagrams": diagrams,
         "variables": variables,
         "summary_text": "\n".join(summary_lines),
         "latex": combined_latex,

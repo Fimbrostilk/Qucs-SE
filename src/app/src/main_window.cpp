@@ -1349,7 +1349,7 @@ void MainWindow::rehydrateSymbolicCardSvgs(schematic::SchematicCanvas *canvas) {
         }
         QJsonObject params;
         params.insert(QStringLiteral("tex"), card.latex);
-        params.insert(QStringLiteral("is_math"), true);
+        params.insert(QStringLiteral("is_math"), card.analysisType != QStringLiteral("diagram"));
         params.insert(QStringLiteral("fg_hex"), fgHex);
         const quint64 reqId = m_pythonBridge->sendRequest(QStringLiteral("render_svg"), params);
         m_pendingCardSvgIds.insert(reqId, card.id);

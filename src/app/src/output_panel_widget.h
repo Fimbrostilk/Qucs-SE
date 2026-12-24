@@ -4,9 +4,11 @@
 #include "qucsse/simulation/simulation_dataset.h"
 
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 #include <QWidget>
 
+class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -43,8 +45,21 @@ signals:
     void embedSymbolicCardRequested(const qucsse::core::SymbolicCardInstance &card);
     void statusMessageRequested(const QString &message);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    struct LcapyDiagramEntry {
+        QString title;
+        QString latex;
+        QString svg;
+        QString error;
+        bool ok = false;
+    };
+
     void populateDefaultLcapyVariables();
+    void showSelectedDiagram(int index);
+    void exportCurrentDiagramTex();
 
     QString m_activeEngineId = QStringLiteral("ngspice");
     QString m_activeEngineName = QStringLiteral("NGSpice");
@@ -52,6 +67,7 @@ private:
     QString m_lastLcapyLatex;
     QString m_lastLcapySvg;
     QString m_lastLcapyTitle;
+    QList<LcapyDiagramEntry> m_diagrams;
 
     QLabel *m_statusBanner = nullptr;
     QStackedWidget *m_stack = nullptr;
@@ -61,12 +77,20 @@ private:
     QPlainTextEdit *m_spiceLogView = nullptr;
     QTreeWidget *m_spiceVectorsTree = nullptr;
 
-    // Page 1: Lcapy Symbolic output (Results + Python Variables)
+    // Page 1: Lcapy Symbolic output (Results + Diagrams + Python Variables)
     QTabWidget *m_lcapyTabs = nullptr;
     QScrollArea *m_lcapySvgScroll = nullptr;
     SvgPreviewCanvas *m_lcapySvgView = nullptr;
     QPlainTextEdit *m_lcapyOutputView = nullptr;
     QPushButton *m_embedSymbolicBtn = nullptr;
+
+    QComboBox *m_diagramCombo = nullptr;
+    QScrollArea *m_diagramSvgScroll = nullptr;
+    SvgPreviewCanvas *m_diagramSvgView = nullptr;
+    QPushButton *m_copyDiagramLatexBtn = nullptr;
+    QPushButton *m_exportDiagramTexBtn = nullptr;
+    QPushButton *m_embedDiagramBtn = nullptr;
+
     QTreeWidget *m_lcapyVarsTree = nullptr;
 };
 

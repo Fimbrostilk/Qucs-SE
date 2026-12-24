@@ -276,6 +276,13 @@ void ComponentPaletteWidget::populate() {
              tr("Display all symbolic nodal equations for the circuit."),
              QStringLiteral("accessories-calculator"), QStringLiteral("Nodal Equations"),
              QStringLiteral("show_nodal(cct_sym)"), QStringLiteral("lcapy_code")},
+            {tr("s-Domain Model (draw)"), QStringLiteral("__simbox:lcapy_smodel__"),
+             QStringLiteral("lcapy symbolic s_model ac_model kill draw diagram circuit"),
+             tr("Transform the circuit into its Laplace s-domain model and render it with draw()."),
+             QStringLiteral("draw-freehand"), QStringLiteral("s-Domain Model"),
+             QStringLiteral("sm = cct_sym.s_model()\n"
+                            "draw('s-Domain Model', sm)"),
+             QStringLiteral("lcapy_code")},
             {tr("Lcapy Custom Script"), QStringLiteral("__simbox:lcapy_custom__"),
              QStringLiteral("lcapy python script custom symbolic code"),
              tr("Free Python/Lcapy script box with cct, cct_sym, s, j, omega, show(), eval_at()."),

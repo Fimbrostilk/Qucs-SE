@@ -1259,7 +1259,9 @@ void SymbolicCardGraphicsItem::computeLayout() {
                                   ? QStringLiteral("Symbolic Result")
                                   : m_instance.title.trimmed();
     QString metaTag;
-    if (!m_instance.omegaValue.trimmed().isEmpty()) {
+    if (m_instance.analysisType == QStringLiteral("diagram")) {
+        metaTag = QStringLiteral("Diagram");
+    } else if (!m_instance.omegaValue.trimmed().isEmpty()) {
         metaTag = (m_instance.omegaUnit.compare(QStringLiteral("Hz"), Qt::CaseInsensitive) == 0)
                       ? QStringLiteral("f=%1 Hz").arg(m_instance.omegaValue.trimmed())
                       : QStringLiteral("ω=%1 rad/s").arg(m_instance.omegaValue.trimmed());
@@ -1349,7 +1351,9 @@ void SymbolicCardGraphicsItem::paint(QPainter *painter,
 
     // Meta pill (right aligned)
     QString metaTag;
-    if (!m_instance.omegaValue.trimmed().isEmpty()) {
+    if (m_instance.analysisType == QStringLiteral("diagram")) {
+        metaTag = QStringLiteral("Diagram");
+    } else if (!m_instance.omegaValue.trimmed().isEmpty()) {
         metaTag = (m_instance.omegaUnit.compare(QStringLiteral("Hz"), Qt::CaseInsensitive) == 0)
                       ? QStringLiteral("f=%1 Hz").arg(m_instance.omegaValue.trimmed())
                       : QStringLiteral("ω=%1 rad/s").arg(m_instance.omegaValue.trimmed());

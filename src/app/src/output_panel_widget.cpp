@@ -5,6 +5,11 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
+#include <QDir>
+#include <QEvent>
+#include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QHBoxLayout>
@@ -134,6 +139,77 @@ OutputPanelWidget::OutputPanelWidget(QWidget *parent) : QWidget(parent) {
 
     m_lcapyTabs->addTab(resTab, tr("Symbolic Results"));
 
+    // Tab 2: Circuit Diagrams (draw() / s_model() / thevenin() / norton() / kill())
+    auto *diagTab = new QWidget(m_lcapyTabs);
+    auto *diagLayout = new QVBoxLayout(diagTab);
+    diagLayout->setContentsMargins(4, 4, 4, 4);
+    diagLayout->setSpacing(4);
+
+    auto *diagTop = new QHBoxLayout();
+    diagTop->addWidget(new QLabel(tr("Diagram:"), diagTab));
+    m_diagramCombo = new QComboBox(diagTab);
+    m_diagramCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    connect(m_diagramCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &OutputPanelWidget::showSelectedDiagram);
+    diagTop->addWidget(m_diagramCombo, 1);
+
+    m_copyDiagramLatexBtn = new QPushButton(tr("Copy LaTeX"), diagTab);
+    m_copyDiagramLatexBtn->setEnabled(false);
+    connect(m_copyDiagramLatexBtn, &QPushButton::clicked, this, [this]() {
+        const int idx = m_diagramCombo->currentIndex();
+        if (idx >= 0 && idx < m_diagrams.size() && !m_diagrams.at(idx).latex.isEmpty()) {
+            QApplication::clipboard()->setText(m_diagrams.at(idx).latex);
+            emit statusMessageRequested(tr("Copied diagram CircuiTikZ LaTeX to clipboard."));
+        }
+    });
+
+    m_exportDiagramTexBtn = new QPushButton(tr("Export .tex..."), diagTab);
+    m_exportDiagramTexBtn->setEnabled(false);
+    connect(m_exportDiagramTexBtn, &QPushButton::clicked, this,
+            &OutputPanelWidget::exportCurrentDiagramTex);
+
+    m_embedDiagramBtn = new QPushButton(tr("Embed on Schematic"), diagTab);
+    m_embedDiagramBtn->setEnabled(false);
+    m_embedDiagramBtn->setToolTip(
+        tr("Embed this rendered Lcapy circuit diagram directly onto the schematic canvas."));
+    connect(m_embedDiagramBtn, &QPushButton::clicked, this, [this]() {
+        const int idx = m_diagramCombo->currentIndex();
+        if (idx < 0 || idx >= m_diagrams.size()) {
+            return;
+        }
+        const auto &d = m_diagrams.at(idx);
+        if (d.svg.isEmpty() && d.latex.isEmpty()) {
+            return;
+        }
+        core::SymbolicCardInstance card;
+        card.id = core::SchematicDocument::generateId(QStringLiteral("sym"));
+        card.title = d.title.isEmpty() ? tr("Lcapy Diagram") : d.title;
+        card.analysisType = QStringLiteral("diagram");
+        card.summaryText = d.title;
+        card.latex = d.latex;
+        card.cachedSvg = d.svg;
+        emit embedSymbolicCardRequested(card);
+    });
+
+    diagTop->addWidget(m_copyDiagramLatexBtn);
+    diagTop->addWidget(m_exportDiagramTexBtn);
+    diagTop->addWidget(m_embedDiagramBtn);
+    diagLayout->addLayout(diagTop);
+
+    m_diagramSvgScroll = new QScrollArea(diagTab);
+    m_diagramSvgScroll->setWidgetResizable(false);
+    m_diagramSvgScroll->setAlignment(Qt::AlignCenter);
+    m_diagramSvgView = new SvgPreviewCanvas(m_diagramSvgScroll);
+    m_diagramSvgView->setFitToWidth(true);
+    m_diagramSvgView->setPlaceholder(
+        tr("Call draw(cct_sym.s_model()) or cct_sym.s_model().draw() in a Lcapy box and press F5."));
+    m_diagramSvgScroll->setWidget(m_diagramSvgView);
+    m_diagramSvgScroll->viewport()->installEventFilter(this);
+    ScrollFadeOverlay::attach(m_diagramSvgScroll);
+    diagLayout->addWidget(m_diagramSvgScroll, 1);
+
+    m_lcapyTabs->addTab(diagTab, tr("Diagrams"));
+
     m_lcapyVarsTree = new QTreeWidget(m_lcapyTabs);
     m_lcapyVarsTree->setHeaderLabels({tr("Variable"), tr("Type"), tr("Value / Usage")});
     m_lcapyVarsTree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -177,7 +253,7 @@ void OutputPanelWidget::setScrollBarsVisible(bool visible) {
     const Qt::ScrollBarPolicy pol = visible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff;
     for (QAbstractScrollArea *area :
          QList<QAbstractScrollArea *>{m_spiceLogView, m_spiceVectorsTree, m_lcapySvgScroll,
-                                      m_lcapyOutputView, m_lcapyVarsTree}) {
+                                      m_lcapyOutputView, m_diagramSvgScroll, m_lcapyVarsTree}) {
         if (area) {
             area->setHorizontalScrollBarPolicy(pol);
             area->setVerticalScrollBarPolicy(pol);
@@ -248,6 +324,61 @@ void OutputPanelWidget::resetForNewLcapyRun() {
     m_statusBanner->setText(tr("Running Lcapy symbolic script..."));
     m_lcapyOutputView->setPlainText(tr("Evaluating Lcapy script..."));
     m_embedSymbolicBtn->setEnabled(false);
+    m_diagrams.clear();
+    m_diagramCombo->clear();
+    m_copyDiagramLatexBtn->setEnabled(false);
+    m_exportDiagramTexBtn->setEnabled(false);
+    m_embedDiagramBtn->setEnabled(false);
+}
+
+bool OutputPanelWidget::eventFilter(QObject *watched, QEvent *event) {
+    if (m_diagramSvgScroll && watched == m_diagramSvgScroll->viewport() &&
+        (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
+        if (m_diagramSvgView) {
+            m_diagramSvgView->setTargetViewportWidth(m_diagramSvgScroll->viewport()->width());
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void OutputPanelWidget::showSelectedDiagram(int index) {
+    if (index < 0 || index >= m_diagrams.size()) {
+        m_diagramSvgView->setPlaceholder(
+            tr("Call draw(cct_sym.s_model()) or cct_sym.s_model().draw() in a Lcapy box and press F5."));
+        m_copyDiagramLatexBtn->setEnabled(false);
+        m_exportDiagramTexBtn->setEnabled(false);
+        m_embedDiagramBtn->setEnabled(false);
+        return;
+    }
+    const auto &d = m_diagrams.at(index);
+    m_copyDiagramLatexBtn->setEnabled(!d.latex.isEmpty());
+    m_exportDiagramTexBtn->setEnabled(!d.latex.isEmpty());
+    m_embedDiagramBtn->setEnabled(d.ok && (!d.svg.isEmpty() || !d.latex.isEmpty()));
+    if (d.ok && !d.svg.isEmpty()) {
+        m_diagramSvgView->setTargetViewportWidth(m_diagramSvgScroll->viewport()->width());
+        m_diagramSvgView->setSvgData(d.svg.toUtf8(), 1.15);
+    } else {
+        m_diagramSvgView->setPlaceholder(
+            d.error.isEmpty() ? tr("Diagram did not produce an SVG.") : d.error);
+    }
+}
+
+void OutputPanelWidget::exportCurrentDiagramTex() {
+    const int idx = m_diagramCombo->currentIndex();
+    if (idx < 0 || idx >= m_diagrams.size() || m_diagrams.at(idx).latex.isEmpty()) {
+        return;
+    }
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Export Diagram CircuiTikZ"), QDir::current().filePath(QStringLiteral("diagram.tex")),
+        tr("LaTeX Files (*.tex);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        file.write(m_diagrams.at(idx).latex.toUtf8());
+        emit statusMessageRequested(tr("Exported diagram LaTeX to %1").arg(path));
+    }
 }
 
 void OutputPanelWidget::showLcapyResult(const QJsonObject &result,
@@ -333,12 +464,40 @@ void OutputPanelWidget::showLcapyResult(const QJsonObject &result,
                              : svgErr);
     }
 
+    // Populate Diagrams tab from draw() calls
+    m_diagrams.clear();
+    m_diagramCombo->blockSignals(true);
+    m_diagramCombo->clear();
+    const QJsonArray diags = result.value(QStringLiteral("diagrams")).toArray();
+    for (const QJsonValue &dv : diags) {
+        const QJsonObject dobj = dv.toObject();
+        LcapyDiagramEntry entry;
+        entry.title = dobj.value(QStringLiteral("title")).toString(tr("Diagram"));
+        entry.latex = dobj.value(QStringLiteral("latex")).toString();
+        entry.svg = dobj.value(QStringLiteral("svg")).toString();
+        entry.error = dobj.value(QStringLiteral("error")).toString();
+        entry.ok = dobj.value(QStringLiteral("ok")).toBool(false);
+        m_diagrams.push_back(entry);
+        m_diagramCombo->addItem(entry.title);
+    }
+    m_diagramCombo->blockSignals(false);
+    if (!m_diagrams.isEmpty()) {
+        m_diagramCombo->setCurrentIndex(0);
+        showSelectedDiagram(0);
+    } else {
+        showSelectedDiagram(-1);
+    }
+
     const int exprCount = result.value(QStringLiteral("expressions")).toArray().size();
     if (ok) {
-        m_statusBanner->setText(tr("Lcapy succeeded — %1 expression(s), %2 Python variable(s).")
+        m_statusBanner->setText(tr("Lcapy succeeded — %1 expression(s), %2 diagram(s), %3 variable(s).")
                                     .arg(exprCount)
+                                    .arg(m_diagrams.size())
                                     .arg(vars.size()));
         m_embedSymbolicBtn->setEnabled(!m_lastLcapyText.isEmpty());
+        if (exprCount == 0 && !m_diagrams.isEmpty()) {
+            m_lcapyTabs->setCurrentIndex(1); // Focus Diagrams tab automatically
+        }
     } else {
         m_statusBanner->setText(tr("Lcapy failed — check error details below."));
     }
@@ -374,6 +533,8 @@ void OutputPanelWidget::populateDefaultLcapyVariables() {
                                   tr("Standard Lcapy / SymPy domain variables")},
                                  {QStringLiteral("show"), QStringLiteral("helper"),
                                   tr("show(label, expr) -> record expression in Output")},
+                                 {QStringLiteral("draw"), QStringLiteral("helper"),
+                                  tr("draw(obj) / obj.draw() -> render s_model/thevenin/norton in Diagrams")},
                                  {QStringLiteral("cct_z"), QStringLiteral("helper"),
                                   tr("cct_z(n1, n2=0, symbolic=False) -> port impedance")},
                                  {QStringLiteral("eval_at"), QStringLiteral("helper"),
