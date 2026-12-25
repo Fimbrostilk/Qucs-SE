@@ -1,0 +1,4792 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="es_ES">
+    <context>
+        <name>QObject</name>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="60" />
+            <source>Select Color</source>
+            <translation>Seleccionar color</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="71" />
+            <source>Use OS theme default</source>
+            <translation>Usar predeterminado del tema del SO</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="113" />
+            <source>System</source>
+            <translation>Sistema</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1070" />
+            <source>%1: not found</source>
+            <translation>%1: no encontrado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1072" />
+            <source>%1: OK (%2)</source>
+            <translation>%1: OK (%2)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="22" />
+            <source>Table Default</source>
+            <translation>Predeterminado de tabla</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="23" />
+            <source>Polar (|Z| ∠ θ°)</source>
+            <translation>Polar (|Z| ∠ θ°)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="24" />
+            <source>Rect (a + jb)</source>
+            <translation>Rect. (a + jb)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="25" />
+            <source>Both</source>
+            <translation>Ambos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="26" />
+            <source>dB ∠ θ°</source>
+            <translation>dB ∠ θ°</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_renderer.cpp" line="599" />
+            <source>Run NGSpice (F5) or add traces to display waveforms.</source>
+            <translation>Ejecuta NGSpice (F5) o añade trazas para mostrar formas de onda.</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="8" />
+            <source>Place %1</source>
+            <translation>Colocar %1</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="22" />
+            <source>Draw Wire</source>
+            <translation>Dibujar cable</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="39" />
+            <source>Add Net Label '%1'</source>
+            <translation>Añadir etiqueta de nodo «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="54" />
+            <source>Embed Plot on Schematic</source>
+            <translation>Incrustar gráfica en el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="68" />
+            <source>Add Code Block '%1'</source>
+            <translation>Añadir bloque de código «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="83" />
+            <source>Add Results Table '%1'</source>
+            <translation>Añadir tabla de resultados «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="98" />
+            <source>Embed Symbolic Result '%1'</source>
+            <translation>Incrustar resultado simbólico «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="116" />
+            <location filename="../src/schematic/src/undo_commands.cpp" line="147" />
+            <source>Update Display Block '%1'</source>
+            <translation>Actualizar bloque de visualización «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="159" />
+            <source>Delete Selection</source>
+            <translation>Eliminar selección</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="187" />
+            <source>Move Items</source>
+            <translation>Mover elementos</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="307" />
+            <source>Move Component Label</source>
+            <translation>Mover etiqueta de componente</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="328" />
+            <source>Move Node Label</source>
+            <translation>Mover etiqueta de nodo</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="379" />
+            <location filename="../src/schematic/src/undo_commands.cpp" line="410" />
+            <source>Edit %1</source>
+            <translation>Editar %1</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="419" />
+            <location filename="../src/schematic/src/undo_commands.cpp" line="450" />
+            <source>Edit Code Block '%1'</source>
+            <translation>Editar bloque de código «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="459" />
+            <location filename="../src/schematic/src/undo_commands.cpp" line="490" />
+            <source>Edit Results Table '%1'</source>
+            <translation>Editar tabla de resultados «%1»</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="499" />
+            <source>Rename Net Label</source>
+            <translation>Renombrar etiqueta de nodo</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/undo_commands.cpp" line="539" />
+            <source>Edit Circuit Properties</source>
+            <translation>Editar propiedades del circuito</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="21" />
+            <source>Transient Analysis (.tran)</source>
+            <translation>Análisis transitorio (.tran)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="21" />
+            <source>Transient</source>
+            <translation>Transitorio</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="23" />
+            <source>AC Frequency Sweep (.ac)</source>
+            <translation>Barrido en frecuencia AC (.ac)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="23" />
+            <source>AC Sweep</source>
+            <translation>Barrido AC</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="25" />
+            <source>DC Sweep (.dc)</source>
+            <translation>Barrido DC (.dc)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="25" />
+            <source>DC Sweep</source>
+            <translation>Barrido DC</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="27" />
+            <source>Operating Point (.op)</source>
+            <translation>Punto de operación (.op)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="27" />
+            <source>Operating Point</source>
+            <translation>Punto de operación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="29" />
+            <source>Parameters (.param)</source>
+            <translation>Parámetros (.param)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="29" />
+            <source>Parameters</source>
+            <translation>Parámetros</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="31" />
+            <source>Include Model Library (.include)</source>
+            <translation>Incluir biblioteca de modelos (.include)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="31" />
+            <source>Includes</source>
+            <translation>Inclusiones</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="33" />
+            <source>NGSpice Control Script (.control)</source>
+            <translation>Script de control NGSpice (.control)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="33" />
+            <source>Control Script</source>
+            <translation>Script de control</translation>
+        </message>
+    </context>
+    <context>
+        <name>SymbolCatalog</name>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="27" />
+            <source>Amplifiers</source>
+            <translation>Amplificadores</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="28" />
+            <source>Connections</source>
+            <translation>Conexiones</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="29" />
+            <source>Digital</source>
+            <translation>Digitales</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="30" />
+            <source>Passives</source>
+            <translation>Pasivos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="31" />
+            <source>Semiconductors</source>
+            <translation>Semiconductores</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="32" />
+            <source>Sources</source>
+            <translation>Fuentes</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="33" />
+            <source>Custom</source>
+            <translation>Personalizados</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="34" />
+            <source>AND Gate (2-in)</source>
+            <translation>Compuerta AND (2 ent.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="35" />
+            <source>BJT NPN</source>
+            <translation>BJT NPN</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="36" />
+            <source>BJT PNP</source>
+            <translation>BJT PNP</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="37" />
+            <source>CCCS (F Source)</source>
+            <translation>CCCS (Fuente F)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="38" />
+            <source>CCVS (H Source)</source>
+            <translation>CCVS (Fuente H)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="39" />
+            <source>Capacitor</source>
+            <translation>Capacitor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="40" />
+            <source>Current Source</source>
+            <translation>Fuente de corriente</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="41" />
+            <source>Diode</source>
+            <translation>Diodo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="42" />
+            <source>Ground (0)</source>
+            <translation>Tierra (0)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="43" />
+            <source>Inductor</source>
+            <translation>Inductor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="44" />
+            <source>LED</source>
+            <translation>LED</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="45" />
+            <source>MOSFET NMOS</source>
+            <translation>MOSFET NMOS</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="46" />
+            <source>MOSFET PMOS</source>
+            <translation>MOSFET PMOS</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="47" />
+            <source>NAND Gate (2-in)</source>
+            <translation>Compuerta NAND (2 ent.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="48" />
+            <source>NOR Gate (2-in)</source>
+            <translation>Compuerta NOR (2 ent.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="49" />
+            <source>NOT Gate (Inverter)</source>
+            <translation>Compuerta NOT (Inversor)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="50" />
+            <source>OR Gate (2-in)</source>
+            <translation>Compuerta OR (2 ent.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="51" />
+            <source>Op-Amp (Ideal 3-pin)</source>
+            <translation>Amp. Op. (Ideal 3 pines)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="52" />
+            <source>Op-Amp (Powered 5-pin)</source>
+            <translation>Amp. Op. (Alimentado 5 pines)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="53" />
+            <source>Power Rail (VCC)</source>
+            <translation>Alimentación (VCC)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="54" />
+            <source>Power Rail (VDD)</source>
+            <translation>Alimentación (VDD)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="55" />
+            <source>Power Rail (VSS)</source>
+            <translation>Alimentación (VSS)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="56" />
+            <source>Resistor (American)</source>
+            <translation>Resistor (Americano)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="57" />
+            <source>Resistor (European / IEC)</source>
+            <translation>Resistor (Europeo / IEC)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="58" />
+            <source>Schottky Diode</source>
+            <translation>Diodo Schottky</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="59" />
+            <source>Subcircuit Port</source>
+            <translation>Puerto de subcircuito</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="60" />
+            <source>Transformer (Coupled Inductors)</source>
+            <translation>Transformador (Inductores acoplados)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="61" />
+            <source>VCCS (Controlled Current)</source>
+            <translation>VCCS (Corriente controlada)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="62" />
+            <source>VCVS (Controlled Voltage)</source>
+            <translation>VCVS (Voltaje controlado)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="63" />
+            <source>Voltage Source</source>
+            <translation>Fuente de voltaje</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="64" />
+            <source>Voltage-Controlled Switch</source>
+            <translation>Interruptor controlado por voltaje</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="65" />
+            <source>XOR Gate (2-in)</source>
+            <translation>Compuerta XOR (2 ent.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="66" />
+            <source>Zener Diode</source>
+            <translation>Diodo Zener</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::CircuitikzExportDialog</name>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="37" />
+            <source>Export LaTeX / CircuiTikZ — %1</source>
+            <translation>Exportar LaTeX / CircuiTikZ — %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="47" />
+            <source>Standalone .tex</source>
+            <translation>.tex independiente (standalone)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="51" />
+            <source>Symbolic labels only (R1, C1)</source>
+            <translation>Solo etiquetas simbólicas (R1, C1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="56" />
+            <source>Render SVG Preview</source>
+            <translation>Renderizar vista previa SVG</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="59" />
+            <source>Copy LaTeX</source>
+            <translation>Copiar LaTeX</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="62" />
+            <source>Copied CircuiTikZ LaTeX to clipboard.</source>
+            <translation>LaTeX de CircuiTikZ copiado al portapapeles.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="65" />
+            <source>Open in Editor</source>
+            <translation>Abrir en el editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="71" />
+            <source>Export .tex...</source>
+            <translation>Exportar .tex...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="98" />
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="109" />
+            <source>Generating CircuiTikZ LaTeX...</source>
+            <translation>Generando LaTeX de CircuiTikZ...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="123" />
+            <source>Python bridge is not available.</source>
+            <translation>El puente de Python no está disponible.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="151" />
+            <source>Generating CircuiTikZ code...</source>
+            <translation>Generando código CircuiTikZ...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="163" />
+            <source>Compiling CircuiTikZ SVG via latex + dvisvgm...</source>
+            <translation>Compilando SVG de CircuiTikZ mediante latex + dvisvgm...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="177" />
+            <source>Export error: %1</source>
+            <translation>Error de exportación: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="181" />
+            <source>CircuiTikZ generated. Rendering preview...</source>
+            <translation>CircuiTikZ generado. Renderizando vista previa...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="189" />
+            <source>Render error: %1</source>
+            <translation>Error de renderizado: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="196" />
+            <source>CircuiTikZ SVG preview ready.</source>
+            <translation>Vista previa SVG de CircuiTikZ lista.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="208" />
+            <source>Export CircuiTikZ LaTeX</source>
+            <translation>Exportar LaTeX de CircuiTikZ</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="208" />
+            <source>LaTeX Files (*.tex);;All Files (*)</source>
+            <translation>Archivos LaTeX (*.tex);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/circuitikz_export_dialog.cpp" line="215" />
+            <source>Saved CircuiTikZ LaTeX to %1</source>
+            <translation>LaTeX de CircuiTikZ guardado en %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::CodeBlockPropertiesDialog</name>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="42" />
+            <source>Code Block Properties — %1</source>
+            <translation>Propiedades del bloque de código — %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="49" />
+            <source>Block Settings</source>
+            <translation>Configuración del bloque</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="53" />
+            <source>e.g. Simulation, Equations, Parameters, Models</source>
+            <translation>p. ej. Simulación, Ecuaciones, Parámetros, Modelos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="54" />
+            <source>Title:</source>
+            <translation>Título:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="57" />
+            <source>SPICE Directives (NGSpice / Xyce / SpiceOpus)</source>
+            <translation>Directivas SPICE (NGSpice / Xyce / SpiceOpus)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="59" />
+            <source>Lcapy Symbolic Box (Python / Lcapy)</source>
+            <translation>Bloque simbólico Lcapy (Python / Lcapy)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="60" />
+            <source>Equations Block (post-simulation math — Qucs-S style)</source>
+            <translation>Bloque de ecuaciones (cálculo post-simulación — estilo Qucs-S)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="66" />
+            <source>Block Type:</source>
+            <translation>Tipo de bloque:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="69" />
+            <source>Show code on schematic</source>
+            <translation>Mostrar código en el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="71" />
+            <source>Enabled (include in netlist)</source>
+            <translation>Habilitado (incluir en el netlist)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="76" />
+            <source>Display &amp;&amp; State:</source>
+            <translation>Visualización y estado:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="80" />
+            <source>Footer (after components — .tran, .ac, .dc, .control)</source>
+            <translation>Pie (después de componentes — .tran, .ac, .dc, .control)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="82" />
+            <source>Header (before components — .param, .include, .model)</source>
+            <translation>Encabezado (antes de componentes — .param, .include, .model)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="92" />
+            <source>Lower numbers are emitted earlier within Header or Footer.</source>
+            <translation>Los números menores se emiten primero dentro del encabezado o pie.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="95" />
+            <source>Order:</source>
+            <translation>Orden:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="97" />
+            <source>Netlist Position:</source>
+            <translation>Posición en el netlist:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="102" />
+            <source>SPICE Directives / Code</source>
+            <translation>Directivas SPICE / Código</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="106" />
+            <source>Quick Template:</source>
+            <translation>Plantilla rápida:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/code_block_properties_dialog.cpp" line="112" />
+            <source>Insert</source>
+            <translation>Insertar</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::ComponentPaletteWidget</name>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="85" />
+            <source>Select</source>
+            <translation>Seleccionar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="86" />
+            <source>Select / Move (Esc)</source>
+            <translation>Seleccionar / Mover (Esc)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="90" />
+            <source>Wire</source>
+            <translation>Cable</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="91" />
+            <source>Draw Wire (W)</source>
+            <translation>Dibujar cable (W)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="95" />
+            <source>Label</source>
+            <translation>Etiqueta</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="96" />
+            <source>Place Net Label (L)</source>
+            <translation>Colocar etiqueta de nodo (L)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="100" />
+            <source>Code</source>
+            <translation>Código</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="101" />
+            <source>Place SPICE Code / Directives Block on Schematic</source>
+            <translation>Colocar bloque de código / directivas SPICE en el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="115" />
+            <source>Filter components...</source>
+            <translation>Filtrar componentes...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="119" />
+            <source>All</source>
+            <translation>Todos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="121" />
+            <source>Show all library symbols even if not directly supported by the active simulation engine</source>
+            <translation>Mostrar todos los símbolos de la biblioteca aunque no estén soportados directamente por el motor activo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="126" />
+            <source>+</source>
+            <translation>+</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="127" />
+            <source>Open Symbol Editor (create custom symbol)</source>
+            <translation>Abrir editor de símbolos (crear símbolo personalizado)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="133" />
+            <source>↻</source>
+            <translation>↻</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="134" />
+            <source>Reload Standard, User &amp; Project Symbol Libraries</source>
+            <translation>Recargar bibliotecas de símbolos estándar, de usuario y del proyecto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="192" />
+            <source>Place Symbol</source>
+            <translation>Colocar símbolo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="194" />
+            <source>Open / Edit in Symbol Editor...</source>
+            <translation>Abrir / Editar en el editor de símbolos...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="199" />
+            <source>New Symbol in Symbol Editor...</source>
+            <translation>Nuevo símbolo en el editor de símbolos...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="201" />
+            <source>Import SPICE .subckt Symbol...</source>
+            <translation>Importar símbolo SPICE .subckt...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="203" />
+            <source>Reload Symbol Libraries</source>
+            <translation>Recargar bibliotecas de símbolos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="279" />
+            <source>%1
+ID: %2
+SPICE: %3</source>
+            <translation>%1
+ID: %2
+SPICE: %3</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="281" />
+            <source>(net/ground)</source>
+            <translation>(nodo/tierra)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="303" />
+            <source>Impedance Z(s) / Z(jω)</source>
+            <translation>Impedancia Z(s) / Z(jω)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="305" />
+            <source>Symbolic port impedance Z(s), Z(jω) and optional ω/f evaluation.</source>
+            <translation>Impedancia simbólica de puerto Z(s), Z(jω) y evaluación opcional en ω/f.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="312" />
+            <source>Transfer Function H(s)</source>
+            <translation>Función de transferencia H(s)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="314" />
+            <source>Symbolic transfer function H(s), H(jω), and poles.</source>
+            <translation>Función de transferencia simbólica H(s), H(jω) y polos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="321" />
+            <source>Node Voltage V(s)</source>
+            <translation>Voltaje de nodo V(s)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="323" />
+            <source>Symbolic Laplace node voltage V(node)(s).</source>
+            <translation>Voltaje de nodo simbólico en Laplace V(nodo)(s).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="328" />
+            <source>Thevenin Equivalent</source>
+            <translation>Equivalente de Thévenin</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="330" />
+            <source>Symbolic Thevenin equivalent Voc(s) and Zth(s).</source>
+            <translation>Equivalente simbólico de Thévenin Voc(s) y Zth(s).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="336" />
+            <source>Norton Equivalent</source>
+            <translation>Equivalente de Norton</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="338" />
+            <source>Symbolic Norton equivalent Isc(s) and Yn(s).</source>
+            <translation>Equivalente simbólico de Norton Isc(s) y Yn(s).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="344" />
+            <source>Nodal Equations</source>
+            <translation>Ecuaciones nodales</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="346" />
+            <source>Display all symbolic nodal equations for the circuit.</source>
+            <translation>Mostrar todas las ecuaciones nodales simbólicas del circuito.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="349" />
+            <source>s-Domain Model (draw)</source>
+            <translation>Modelo en dominio s (draw)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="351" />
+            <source>Transform the circuit into its Laplace s-domain model and render it with draw().</source>
+            <translation>Transforma el circuito a su modelo en dominio s de Laplace y lo dibuja con draw().</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="356" />
+            <source>Lcapy Custom Script</source>
+            <translation>Script personalizado de Lcapy</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="358" />
+            <source>Free Python/Lcapy script box with cct, cct_sym, s, j, omega, show(), eval_at().</source>
+            <translation>Bloque libre de Python/Lcapy con cct, cct_sym, s, j, omega, show(), eval_at().</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="363" />
+            <source>Live Output — show()</source>
+            <translation>Salida en vivo — show()</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="365" />
+            <source>On-canvas block that dynamically displays show() LaTeX results on every F5.</source>
+            <translation>Bloque en el lienzo que muestra dinámicamente los resultados LaTeX de show() en cada F5.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="368" />
+            <source>Live Diagram — draw()</source>
+            <translation>Diagrama en vivo — draw()</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="370" />
+            <source>On-canvas block that dynamically displays draw() / s_model() diagrams on every F5.</source>
+            <translation>Bloque en el lienzo que muestra dinámicamente los diagramas de draw() / s_model() en cada F5.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="373" />
+            <source>Live Variables (LaTeX)</source>
+            <translation>Variables en vivo (LaTeX)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="375" />
+            <source>On-canvas block that dynamically prints selected variables in LaTeX (or numeric in SPICE) on F5.</source>
+            <translation>Bloque en el lienzo que imprime dinámicamente las variables elegidas en LaTeX (o numérico en SPICE) con F5.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="381" />
+            <source>Transient (.tran)</source>
+            <translation>Transitorio (.tran)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="383" />
+            <source>Place a Transient simulation box (.tran).</source>
+            <translation>Colocar bloque de simulación transitoria (.tran).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="386" />
+            <source>AC Sweep (.ac)</source>
+            <translation>Barrido AC (.ac)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="388" />
+            <source>Place an AC frequency sweep simulation box (.ac).</source>
+            <translation>Colocar bloque de barrido en frecuencia AC (.ac).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="391" />
+            <source>DC Sweep (.dc)</source>
+            <translation>Barrido DC (.dc)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="393" />
+            <source>Place a DC sweep simulation box (.dc).</source>
+            <translation>Colocar bloque de barrido en corriente directa (.dc).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="396" />
+            <source>Operating Point (.op)</source>
+            <translation>Punto de operación (.op)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="398" />
+            <source>Place a DC Operating Point box (.op).</source>
+            <translation>Colocar bloque de punto de operación DC (.op).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="401" />
+            <source>SPICE Code Block</source>
+            <translation>Bloque de código SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="403" />
+            <source>Editable SPICE directives block emitted to the simulator netlist.</source>
+            <translation>Bloque editable de directivas SPICE emitido al netlist del simulador.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="405" />
+            <source>Equations Block (fx)</source>
+            <translation>Bloque de ecuaciones (fx)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="407" />
+            <source>Post-simulation equations block (Qucs-S style: e.g. Z = ac.v(ch1)/(ac.v(ch2)/100)).</source>
+            <translation>Bloque de ecuaciones post-simulación (estilo Qucs-S: p. ej. Z = ac.v(ch1)/(ac.v(ch2)/100)).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="409" />
+            <source>Results Table (Σ)</source>
+            <translation>Tabla de resultados (Σ)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="411" />
+            <source>On-canvas calculations table showing Polar/Rectangular complex values, scalars, or sweeps.</source>
+            <translation>Tabla de cálculos en el lienzo con valores complejos polares/rectangulares, escalares o barridos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="413" />
+            <source>Live Variable Display</source>
+            <translation>Visor de variables en vivo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="415" />
+            <source>On-canvas block that dynamically prints variable values on F5 (formatted in SPICE, LaTeX in Lcapy).</source>
+            <translation>Bloque en el lienzo que imprime valores de variables con F5 (formateado en SPICE, LaTeX en Lcapy).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="430" />
+            <source>Simulation — Lcapy (%1)</source>
+            <translation>Simulación — Lcapy (%1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_palette_widget.cpp" line="431" />
+            <source>Simulation (%1)</source>
+            <translation>Simulación (%1)</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::ComponentPropertiesDialog</name>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="30" />
+            <source>Component Properties — %1 (%2)</source>
+            <translation>Propiedades del componente — %1 (%2)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="54" />
+            <source>General</source>
+            <translation>General</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="62" />
+            <source>Symbol:</source>
+            <translation>Símbolo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="65" />
+            <source>%1  •  CircuiTikZ: %2</source>
+            <translation>%1  •  CircuiTikZ: %2</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="70" />
+            <source>Reference ID:</source>
+            <translation>ID de referencia:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="73" />
+            <source>Designator:</source>
+            <translation>Designador:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="86" />
+            <source>Mirror X</source>
+            <translation>Espejo X</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="89" />
+            <source>Reset Label Pos</source>
+            <translation>Restablecer pos. etiqueta</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="100" />
+            <source>Orientation:</source>
+            <translation>Orientación:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="105" />
+            <source>Display &amp;&amp; Reference Note</source>
+            <translation>Visualización y nota de referencia</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="109" />
+            <source>Show Name (Designator)</source>
+            <translation>Mostrar nombre (designador)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="111" />
+            <source>Show Value</source>
+            <translation>Mostrar valor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="113" />
+            <source>Show Reference Note</source>
+            <translation>Mostrar nota de referencia</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="123" />
+            <source>Optional reference note shown on schematic (e.g. 5 Vpp 1 kHz pulse, AC 1 V)</source>
+            <translation>Nota de referencia opcional en el esquemático (p. ej. pulso 5 Vpp 1 kHz, AC 1 V)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="128" />
+            <source>Reference Note:</source>
+            <translation>Nota de referencia:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="134" />
+            <source>Auto-detect from SPICE value</source>
+            <translation>Autodetectar desde el valor SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="135" />
+            <source>None</source>
+            <translation>Ninguno</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="136" />
+            <source>DC (=)</source>
+            <translation>DC (=)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="137" />
+            <source>AC / Sine (~)</source>
+            <translation>AC / Senoidal (~)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="138" />
+            <source>Pulse / Square</source>
+            <translation>Pulso / Cuadrada</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="139" />
+            <source>PWL / Ramp</source>
+            <translation>PWL / Rampa</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="145" />
+            <source>Source Behavior Symbol:</source>
+            <translation>Símbolo de comportamiento de fuente:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="152" />
+            <source>SPICE Parameters</source>
+            <translation>Parámetros SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="156" />
+            <source>Parameter</source>
+            <translation>Parámetro</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="156" />
+            <source>Value</source>
+            <translation>Valor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="194" />
+            <source>Add Parameter</source>
+            <translation>Añadir parámetro</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="195" />
+            <source>Remove Selected</source>
+            <translation>Eliminar seleccionado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/component_properties_dialog.cpp" line="208" />
+            <source>SPICE Template: %1</source>
+            <translation>Plantilla SPICE: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::DisplayCardPropertiesDialog</name>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="21" />
+            <source>Live Display Block — %1</source>
+            <translation>Bloque de visualización en vivo — %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="22" />
+            <source>Display</source>
+            <translation>Visor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="28" />
+            <source>Display Settings</source>
+            <translation>Configuración de visualización</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="32" />
+            <source>e.g. s-Domain Model, Symbolic Output, Variables</source>
+            <translation>p. ej. Modelo en s, Salida simbólica, Variables</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="33" />
+            <source>Title:</source>
+            <translation>Título:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="36" />
+            <source>Variables — Any Simulator (LaTeX in Lcapy / Numeric in SPICE)</source>
+            <translation>Variables — Cualquier simulador (LaTeX en Lcapy / Numérico en SPICE)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="38" />
+            <source>Lcapy show() Output (LaTeX, auto-updates on F5)</source>
+            <translation>Salida Lcapy show() (LaTeX, actualización automática con F5)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="40" />
+            <source>Lcapy draw() Diagram (CircuiTikZ, auto-updates on F5)</source>
+            <translation>Diagrama Lcapy draw() (CircuiTikZ, actualización automática con F5)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="43" />
+            <source>Static Embedded Snapshot (no auto-update)</source>
+            <translation>Captura estática incrustada (sin actualización automática)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="52" />
+            <source>Mode:</source>
+            <translation>Modo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="54" />
+            <source>Show frame &amp;&amp; title bar on schematic</source>
+            <translation>Mostrar marco y barra de título en el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="61" />
+            <source>Target Filter</source>
+            <translation>Filtro de objetivo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="71" />
+            <source>Variables / Expressions</source>
+            <translation>Variables / Expresiones</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="75" />
+            <source>List one variable or &lt;code&gt;Label = expr&lt;/code&gt; per line. Leave empty to display all computed variables automatically.
+In &lt;b&gt;Lcapy&lt;/b&gt;, expressions render in LaTeX (and a single circuit/model variable renders as a diagram). In &lt;b&gt;SPICE&lt;/b&gt;, values format numerically.</source>
+            <translation>Escribe una variable o &lt;code&gt;Etiqueta = expr&lt;/code&gt; por línea. Déjalo vacío para mostrar automáticamente todas las variables calculadas.
+En &lt;b&gt;Lcapy&lt;/b&gt;, las expresiones se renderizan en LaTeX (y una sola variable de circuito/modelo se dibuja como diagrama). En &lt;b&gt;SPICE&lt;/b&gt;, los valores se muestran numéricamente.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="86" />
+            <source>Examples:
+Z
+H
+V_out = cct_sym['out'].V(s)
+# Or SPICE:
+Z = ac.v(ch1)/(ac.v(ch2)/100)</source>
+            <translation>Ejemplos:
+Z
+H
+V_out = cct_sym['out'].V(s)
+# O en SPICE:
+Z = ac.v(ch1)/(ac.v(ch2)/100)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="91" />
+            <source>SPICE Complex Format:</source>
+            <translation>Formato complejo SPICE:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="93" />
+            <source>Both (Polar + Rect)</source>
+            <translation>Ambos (Polar + Rect.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="94" />
+            <source>Polar (|Z| ∠ θ°)</source>
+            <translation>Polar (|Z| ∠ θ°)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="95" />
+            <source>Rectangular (a + jb)</source>
+            <translation>Rectangular (a + jb)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="97" />
+            <source>dB ∠ θ°</source>
+            <translation>dB ∠ θ°</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="104" />
+            <source>Digits:</source>
+            <translation>Dígitos:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="132" />
+            <source>Optional: enter comma-separated &lt;code&gt;show()&lt;/code&gt; labels or 1-based indices (e.g. &lt;code&gt;Z(s), Z(jω)&lt;/code&gt; or &lt;code&gt;1&lt;/code&gt;). Leave empty to show all.</source>
+            <translation>Opcional: ingresa etiquetas de &lt;code&gt;show()&lt;/code&gt; separadas por comas o índices desde 1 (p. ej. &lt;code&gt;Z(s), Z(jω)&lt;/code&gt; o &lt;code&gt;1&lt;/code&gt;). Déjalo vacío para mostrar todo.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="134" />
+            <source>All show() results (optional filter)</source>
+            <translation>Todos los resultados de show() (filtro opcional)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="137" />
+            <source>Optional: enter a &lt;code&gt;draw()&lt;/code&gt; title, 1-based diagram index, or Python variable/expression (e.g. &lt;code&gt;s-Domain Model&lt;/code&gt;, &lt;code&gt;1&lt;/code&gt;, or &lt;code&gt;cct_sym.s_model()&lt;/code&gt;). Leave empty for the first diagram.</source>
+            <translation>Opcional: ingresa un título de &lt;code&gt;draw()&lt;/code&gt;, un índice desde 1 o una variable/expresión Python (p. ej. &lt;code&gt;s-Domain Model&lt;/code&gt;, &lt;code&gt;1&lt;/code&gt; o &lt;code&gt;cct_sym.s_model()&lt;/code&gt;). Déjalo vacío para el primer diagrama.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/display_card_properties_dialog.cpp" line="140" />
+            <source>First draw() diagram (optional title / index / var)</source>
+            <translation>Primer diagrama de draw() (título / índice / variable opcional)</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::MainWindow</name>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="153" />
+            <source>Embedded plot placed on schematic.</source>
+            <translation>Gráfica incrustada colocada en el esquemático.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="160" />
+            <source>Embedded results table placed on schematic.</source>
+            <translation>Tabla de resultados colocada en el esquemático.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="267" />
+            <source>Opened %1 in editor (Live Netlist Sync paused)</source>
+            <translation>Se abrió %1 en el editor (sincronización en vivo pausada)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="269" />
+            <source>Failed to open %1</source>
+            <translation>No se pudo abrir %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="282" />
+            <source>Running %1 simulation...</source>
+            <translation>Ejecutando simulación %1...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="301" />
+            <source>Simulation finished.</source>
+            <translation>Simulación finalizada.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="302" />
+            <source>Simulation failed: %1</source>
+            <translation>Simulación fallida: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="375" />
+            <source>Project Files</source>
+            <translation>Archivos del proyecto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="381" />
+            <source>Components</source>
+            <translation>Componentes</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="391" />
+            <source>Netlist &amp; Editor</source>
+            <translation>Netlist y editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="400" />
+            <source>Live Sync from Schematic</source>
+            <translation>Sincronizar en vivo desde el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="403" />
+            <source>When checked, schematic edits regenerate the active engine's netlist/script automatically.
+Uncheck to hand-edit before running (F5).</source>
+            <translation>Si está marcado, editar el esquemático regenera automáticamente el netlist/script del motor activo.
+Desmárcalo para editar manualmente antes de ejecutar (F5).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="411" />
+            <source>Regenerate</source>
+            <translation>Regenerar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="425" />
+            <source>Properties</source>
+            <translation>Propiedades</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="433" />
+            <source>Output</source>
+            <translation>Salida</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="439" />
+            <source>Plot Workspace</source>
+            <translation>Espacio de gráficas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="454" />
+            <source>Embedded Lcapy symbolic result on schematic.</source>
+            <translation>Resultado simbólico de Lcapy incrustado en el esquemático.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="478" />
+            <source>&amp;File</source>
+            <translation>&amp;Archivo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="481" />
+            <source>&amp;New Schematic</source>
+            <translation>&amp;Nuevo esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="485" />
+            <source>&amp;Open Schematic (.qse.json)...</source>
+            <translation>&amp;Abrir esquemático (.qse.json)...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="492" />
+            <source>Examples &amp;&amp; &amp;Tutorials</source>
+            <translation>Ejemplos y &amp;tutoriales</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="496" />
+            <source>&amp;Save Schematic</source>
+            <translation>&amp;Guardar esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="501" />
+            <source>Save Schematic &amp;As...</source>
+            <translation>Guardar esquemático &amp;como...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="506" />
+            <source>&amp;Close Schematic</source>
+            <translation>&amp;Cerrar esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="512" />
+            <source>Open Project &amp;Folder...</source>
+            <translation>Abrir &amp;carpeta de proyecto...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="517" />
+            <source>Open Text File in &amp;Editor...</source>
+            <translation>Abrir archivo de texto en el &amp;editor...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="519" />
+            <source>Save Editor Netlist/File</source>
+            <translation>Guardar netlist/archivo del editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="521" />
+            <source>Save Editor Netlist/File As...</source>
+            <translation>Guardar netlist/archivo del editor como...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="525" />
+            <source>Reveal Project in File Manager</source>
+            <translation>Mostrar proyecto en el gestor de archivos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="530" />
+            <source>&amp;Quit</source>
+            <translation>&amp;Salir</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="534" />
+            <source>&amp;Edit</source>
+            <translation>&amp;Editar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="535" />
+            <source>&amp;Undo</source>
+            <translation>&amp;Deshacer</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="540" />
+            <source>&amp;Redo</source>
+            <translation>&amp;Rehacer</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="547" />
+            <source>Move Component &amp;Label (K)</source>
+            <translation>Mover &amp;etiqueta de componente (K)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="552" />
+            <source>&amp;Rotate (R)</source>
+            <translation>&amp;Rotar (R)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="556" />
+            <source>&amp;Mirror X (M)</source>
+            <translation>&amp;Espejo X (M)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="560" />
+            <source>&amp;Delete (Del)</source>
+            <translation>&amp;Eliminar (Supr)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="566" />
+            <source>&amp;Preferences...</source>
+            <translation>&amp;Preferencias...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="571" />
+            <source>S&amp;chematic</source>
+            <translation>Es&amp;quemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="573" />
+            <source>&amp;Select / Move (Esc)</source>
+            <translation>&amp;Seleccionar / Mover (Esc)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="577" />
+            <source>Draw &amp;Wire (W)</source>
+            <translation>Dibujar &amp;cable (W)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="581" />
+            <source>Place Net &amp;Label (L)</source>
+            <translation>Colocar &amp;etiqueta de nodo (L)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="585" />
+            <source>Place SPICE &amp;Code Block</source>
+            <translation>Colocar bloque de &amp;código SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="589" />
+            <source>Place &amp;Equations Block (fx)</source>
+            <translation>Colocar bloque de &amp;ecuaciones (fx)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="593" />
+            <source>Place Results &amp;Table (Σ)</source>
+            <translation>Colocar &amp;tabla de resultados (Σ)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="597" />
+            <source>Place Live &amp;Display Block</source>
+            <translation>Colocar bloque de &amp;visualización en vivo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="603" />
+            <source>Lcapy Output</source>
+            <translation>Salida de Lcapy</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="603" />
+            <source>Variables</source>
+            <translation>Variables</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="606" />
+            <source>&amp;Probe Net / Current (P)</source>
+            <translation>&amp;Sondar nodo / corriente (P)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="610" />
+            <source>Load Starter RC Low-Pass Filter</source>
+            <translation>Cargar filtro RC pasa-bajas inicial</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="614" />
+            <source>&amp;View</source>
+            <translation>&amp;Ver</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="616" />
+            <source>Zoom &amp;In</source>
+            <translation>&amp;Acercar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="626" />
+            <source>Zoom &amp;Out</source>
+            <translation>A&amp;lejar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="635" />
+            <source>&amp;Reset View</source>
+            <translation>&amp;Restablecer vista</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="641" />
+            <source>Netlist &amp;&amp; Editor</source>
+            <translation>Netlist y editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="649" />
+            <source>&amp;Main Toolbar</source>
+            <translation>Barra de herramientas &amp;principal</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="652" />
+            <source>&amp;Simulation</source>
+            <translation>&amp;Simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="654" />
+            <source>&amp;Run Simulation</source>
+            <translation>&amp;Ejecutar simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="659" />
+            <source>&amp;Stop Simulation</source>
+            <translation>&amp;Detener simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="665" />
+            <source>Simulation &amp;Engine</source>
+            <translation>&amp;Motor de simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="674" />
+            <source>Re&amp;generate Netlist / Script</source>
+            <translation>Re&amp;generar netlist / script</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="677" />
+            <source>Check &amp;Simulators</source>
+            <translation>Comprobar &amp;simuladores</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="680" />
+            <source>&amp;Tools</source>
+            <translation>&amp;Herramientas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="682" />
+            <source>&amp;Symbol Editor...</source>
+            <translation>Editor de &amp;símbolos...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="685" />
+            <source>Import SPICE &amp;.subckt Symbol Wizard...</source>
+            <translation>Asistente de importación SPICE &amp;.subckt...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="691" />
+            <source>Add &amp;TeX...</source>
+            <translation>Añadir &amp;TeX...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="698" />
+            <source>Export LaTeX / &amp;CircuiTikZ...</source>
+            <translation>Exportar LaTeX / &amp;CircuiTikZ...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="701" />
+            <source>&amp;Reload Symbol Libraries</source>
+            <translation>&amp;Recargar bibliotecas de símbolos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="705" />
+            <source>&amp;Help</source>
+            <translation>A&amp;yuda</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="709" />
+            <source>&amp;Tutorials &amp;&amp; Examples</source>
+            <translation>&amp;Tutoriales y ejemplos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="712" />
+            <source>&amp;About Qucs-SE</source>
+            <translation>&amp;Acerca de Qucs-SE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="716" />
+            <source>Main</source>
+            <translation>Principal</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="720" />
+            <source>Select the simulation engine for the active schematic</source>
+            <translation>Seleccionar el motor de simulación para el esquemático activo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="753" />
+            <source>File (New / Open / Save)</source>
+            <translation>Archivo (Nuevo / Abrir / Guardar)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="754" />
+            <source>Undo / Redo</source>
+            <translation>Deshacer / Rehacer</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="755" />
+            <source>Schematic Tools</source>
+            <translation>Herramientas de esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="756" />
+            <source>Zoom Controls</source>
+            <translation>Controles de zoom</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="757" />
+            <source>Simulation Controls</source>
+            <translation>Controles de simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="767" />
+            <location filename="../src/app/src/main_window.cpp" line="913" />
+            <source>Mode: Select</source>
+            <translation>Modo: Seleccionar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="770" />
+            <source>NGSpice</source>
+            <translation>NGSpice</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="771" />
+            <source>X: 0  Y: 0</source>
+            <translation>X: 0  Y: 0</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="772" />
+            <source>100%</source>
+            <translation>100%</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="814" />
+            <source>X: %1  Y: %2</source>
+            <translation>X: %1  Y: %2</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="820" />
+            <location filename="../src/app/src/main_window.cpp" line="910" />
+            <source>%1%</source>
+            <translation>%1%</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="874" />
+            <source>Probed v(%1)</source>
+            <translation>Sondado v(%1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="876" />
+            <source>Run NGSpice (F5) first to probe v(%1)</source>
+            <translation>Ejecuta NGSpice (F5) primero para sondar v(%1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="884" />
+            <source>Probed i(%1)</source>
+            <translation>Sondada i(%1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="887" />
+            <source>No current vector i(%1) in active simulation</source>
+            <translation>No hay vector de corriente i(%1) en la simulación activa</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="952" />
+            <location filename="../src/app/src/main_window.cpp" line="1225" />
+            <source>Untitled Circuit</source>
+            <translation>Circuito sin título</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="953" />
+            <source>Opened new empty schematic tab.</source>
+            <translation>Se abrió una nueva pestaña de esquemático vacía.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="958" />
+            <source>Open Schematic</source>
+            <translation>Abrir esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="959" />
+            <source>Qucs-SE Schematic (*.qse.json);;JSON Files (*.json);;All Files (*)</source>
+            <translation>Esquemático Qucs-SE (*.qse.json);;Archivos JSON (*.json);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="974" />
+            <source>Switched to %1</source>
+            <translation>Cambiado a %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="982" />
+            <source>Open Schematic Failed</source>
+            <translation>Error al abrir esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1008" />
+            <source>Loaded schematic %1</source>
+            <translation>Esquemático cargado: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1038" />
+            <source>(No examples directory found)</source>
+            <translation>(No se encontró la carpeta de ejemplos)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1075" />
+            <source>Español (Tutoriales)</source>
+            <translation>Español (Tutoriales)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1081" />
+            <source>English (Tutorials)</source>
+            <translation>English (Tutorials)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1096" />
+            <source>(No example schematics found)</source>
+            <translation>(No se encontraron esquemáticos de ejemplo)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1105" />
+            <source>Open Tutorial Failed</source>
+            <translation>Error al abrir tutorial</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1135" />
+            <source>Opened '%1' — press F5 to simulate, or Ctrl+S to save your own copy.</source>
+            <translation>Se abrió «%1» — presiona F5 para simular o Ctrl+S para guardar tu propia copia.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1150" />
+            <source>Save Schematic As</source>
+            <translation>Guardar esquemático como</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1151" />
+            <source>Qucs-SE Schematic (*.qse.json);;All Files (*)</source>
+            <translation>Esquemático Qucs-SE (*.qse.json);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1166" />
+            <source>Save Schematic Failed</source>
+            <translation>Error al guardar esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1175" />
+            <source>Saved schematic to %1</source>
+            <translation>Esquemático guardado en %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1208" />
+            <source>Unsaved Changes</source>
+            <translation>Cambios sin guardar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1209" />
+            <source>Schematic '%1' has unsaved changes.
+Do you want to save them before closing?</source>
+            <translation>El esquemático «%1» tiene cambios sin guardar.
+¿Deseas guardarlos antes de cerrar?</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1269" />
+            <source>Open Project Folder</source>
+            <translation>Abrir carpeta de proyecto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1273" />
+            <source>Project folder: %1</source>
+            <translation>Carpeta de proyecto: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1279" />
+            <source>Open File in Editor</source>
+            <translation>Abrir archivo en el editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1280" />
+            <source>SPICE &amp; Text Files (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;All Files (*)</source>
+            <translation>Archivos SPICE y de texto (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1293" />
+            <location filename="../src/app/src/main_window.cpp" line="1309" />
+            <source>Saved %1</source>
+            <translation>Guardado %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1295" />
+            <location filename="../src/app/src/main_window.cpp" line="1311" />
+            <source>Save Failed</source>
+            <translation>Error al guardar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1296" />
+            <location filename="../src/app/src/main_window.cpp" line="1312" />
+            <source>Could not save file: %1</source>
+            <translation>No se pudo guardar el archivo: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1302" />
+            <source>Save Editor File As</source>
+            <translation>Guardar archivo del editor como</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1304" />
+            <source>SPICE Netlist (*.cir *.sp *.spice);;All Files (*)</source>
+            <translation>Netlist SPICE (*.cir *.sp *.spice);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1335" />
+            <source>Simulation engine switched to %1.</source>
+            <translation>Motor de simulación cambiado a %1.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1355" />
+            <source>&amp;Run %1</source>
+            <translation>&amp;Ejecutar %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1361" />
+            <source>Export the active schematic to LaTeX / CircuiTikZ with SVG preview</source>
+            <translation>Exportar el esquemático activo a LaTeX / CircuiTikZ con vista previa SVG</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1362" />
+            <source>LaTeX / CircuiTikZ export is currently enabled when using Lcapy (Symbolic)</source>
+            <translation>La exportación LaTeX / CircuiTikZ está habilitada al usar Lcapy (Simbólico)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1379" />
+            <source>Lcapy %1</source>
+            <translation>Lcapy %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1381" />
+            <source>Lcapy: missing (Python %1)</source>
+            <translation>Lcapy: falta (Python %1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1383" />
+            <source>Lcapy: checking...</source>
+            <translation>Lcapy: comprobando...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1391" />
+            <source>%1: not found</source>
+            <translation>%1: no encontrado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1408" />
+            <source>Opened CircuiTikZ LaTeX in editor (Live Sync paused).</source>
+            <translation>LaTeX de CircuiTikZ abierto en el editor (sincronización en vivo pausada).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1467" />
+            <source>Empty Netlist</source>
+            <translation>Netlist vacío</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1468" />
+            <source>The netlist editor is empty.</source>
+            <translation>El editor de netlist está vacío.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1487" />
+            <source>Empty Lcapy Script</source>
+            <translation>Script de Lcapy vacío</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1488" />
+            <source>The Lcapy script editor is empty.</source>
+            <translation>El editor de script de Lcapy está vacío.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1498" />
+            <source>Running Lcapy symbolic script...</source>
+            <translation>Ejecutando script simbólico de Lcapy...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1548" />
+            <source>Lcapy execution aborted (Python worker restarted).</source>
+            <translation>Ejecución de Lcapy cancelada (proceso Python reiniciado).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1584" />
+            <source>TeX (latex/dvisvgm) not detected — configure path in Preferences → Simulators.</source>
+            <translation>TeX (latex/dvisvgm) no detectado — configura la ruta en Preferencias → Simuladores.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1646" />
+            <source># Error generating Lcapy script:
+# %1
+</source>
+            <translation># Error al generar script de Lcapy:
+# %1
+</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1688" />
+            <source>Lcapy symbolic evaluation finished.</source>
+            <translation>Evaluación simbólica de Lcapy finalizada.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1689" />
+            <source>Lcapy evaluation failed.</source>
+            <translation>Evaluación de Lcapy fallida.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1725" />
+            <source>Not found in PATH</source>
+            <translation>No encontrado en PATH</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1728" />
+            <source>Simulation Engines Status</source>
+            <translation>Estado de los motores de simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1838" />
+            <source>Language Changed</source>
+            <translation>Idioma cambiado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1839" />
+            <source>Please restart Qucs-SE for the new interface language to take full effect.</source>
+            <translation>Reinicia Qucs-SE para que el nuevo idioma de interfaz surta efecto por completo.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1842" />
+            <source>Preferences updated.</source>
+            <translation>Preferencias actualizadas.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1862" />
+            <location filename="../src/app/src/main_window.cpp" line="1884" />
+            <source>Reloaded libraries — symbol '%1' ready.</source>
+            <translation>Bibliotecas recargadas — símbolo «%1» listo.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1874" />
+            <source>Imported .subckt symbol '%1' into library.</source>
+            <translation>Símbolo .subckt «%1» importado en la biblioteca.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1917" />
+            <source>Loaded %1 symbols.</source>
+            <translation>Se cargaron %1 símbolos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1918" />
+            <source>Loaded %1 symbols (%2 warnings).</source>
+            <translation>Se cargaron %1 símbolos (%2 avisos).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1995" />
+            <source>Display block updated. Press F5 to refresh live Lcapy output.</source>
+            <translation>Bloque de visualización actualizado. Presiona F5 para refrescar la salida en vivo de Lcapy.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2007" />
+            <source>TeX</source>
+            <translation>TeX</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2022" />
+            <source>Added TeX block.</source>
+            <translation>Bloque TeX añadido.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2035" />
+            <source>Edit Net Label</source>
+            <translation>Editar etiqueta de nodo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2035" />
+            <source>Net name (e.g. in, out, vcc, 0):</source>
+            <translation>Nombre del nodo (p. ej. in, out, vcc, 0):</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2303" />
+            <source>About %1</source>
+            <translation>Acerca de %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2310" />
+            <source>&lt;h3&gt;%1 %2&lt;/h3&gt;&lt;p&gt;Modern, clean-room electronic schematic, SPICE simulation, and symbolic analysis studio.&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; MIT&lt;/p&gt;&lt;p&gt;&lt;b&gt;Loaded Symbols:&lt;/b&gt; %3&lt;/p&gt;&lt;p&gt;&lt;b&gt;Active Backends:&lt;/b&gt;&lt;br&gt;• Text Editor: %4&lt;br&gt;• File Browser: %5&lt;br&gt;• NGSpice: %6&lt;br&gt;• Python / Lcapy: %7&lt;/p&gt;</source>
+            <translation>&lt;h3&gt;%1 %2&lt;/h3&gt;&lt;p&gt;Entorno moderno de captura esquemática electrónica, simulación SPICE y análisis simbólico.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licencia:&lt;/b&gt; MIT&lt;/p&gt;&lt;p&gt;&lt;b&gt;Símbolos cargados:&lt;/b&gt; %3&lt;/p&gt;&lt;p&gt;&lt;b&gt;Motores activos:&lt;/b&gt;&lt;br&gt;• Editor de texto: %4&lt;br&gt;• Explorador de archivos: %5&lt;br&gt;• NGSpice: %6&lt;br&gt;• Python / Lcapy: %7&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="2322" />
+            <source>Not detected</source>
+            <translation>No detectado</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::OutputPanelWidget</name>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="38" />
+            <source>NGSpice — Ready. Press F5 to run simulation.</source>
+            <translation>NGSpice — Listo. Presiona F5 para ejecutar la simulación.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="57" />
+            <source>Simulation Log</source>
+            <translation>Registro de simulación</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="61" />
+            <source>Plot / Vector</source>
+            <translation>Gráfica / Vector</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="61" />
+            <location filename="../src/app/src/output_panel_widget.cpp" line="214" />
+            <source>Type</source>
+            <translation>Tipo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="61" />
+            <source>Points</source>
+            <translation>Puntos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="61" />
+            <source>Min |val|</source>
+            <translation>Mín |val|</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="61" />
+            <source>Max |val|</source>
+            <translation>Máx |val|</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="64" />
+            <source>Parsed Vectors (.raw)</source>
+            <translation>Vectores analizados (.raw)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="84" />
+            <source>Place a Lcapy box on the schematic and press F5 to compute symbolic results.</source>
+            <translation>Coloca un bloque de Lcapy en el esquemático y presiona F5 para calcular resultados simbólicos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="92" />
+            <source>Symbolic equations, LaTeX, stdout, and errors will appear here after pressing F5...</source>
+            <translation>Las ecuaciones simbólicas, LaTeX, stdout y errores aparecerán aquí al presionar F5...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="102" />
+            <source>Copy Result</source>
+            <translation>Copiar resultado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="106" />
+            <source>Copied symbolic result to clipboard.</source>
+            <translation>Resultado simbólico copiado al portapapeles.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="109" />
+            <location filename="../src/app/src/output_panel_widget.cpp" line="156" />
+            <source>Copy LaTeX</source>
+            <translation>Copiar LaTeX</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="113" />
+            <source>Copied LaTeX equation to clipboard.</source>
+            <translation>Ecuación LaTeX copiada al portapapeles.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="116" />
+            <location filename="../src/app/src/output_panel_widget.cpp" line="171" />
+            <source>Embed on Schematic</source>
+            <translation>Incrustar en esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="119" />
+            <source>Place the latest Lcapy result as a rendered card on the schematic.</source>
+            <translation>Colocar el último resultado de Lcapy como tarjeta renderizada en el esquemático.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="126" />
+            <source>Lcapy Result</source>
+            <translation>Resultado de Lcapy</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="140" />
+            <source>Symbolic Results</source>
+            <translation>Resultados simbólicos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="149" />
+            <source>Diagram:</source>
+            <translation>Diagrama:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="162" />
+            <source>Copied diagram CircuiTikZ LaTeX to clipboard.</source>
+            <translation>LaTeX CircuiTikZ del diagrama copiado al portapapeles.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="166" />
+            <source>Export .tex...</source>
+            <translation>Exportar .tex...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="174" />
+            <source>Embed this rendered Lcapy circuit diagram directly onto the schematic canvas.</source>
+            <translation>Incrustar este diagrama de circuito de Lcapy directamente en el esquemático.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="186" />
+            <source>Lcapy Diagram</source>
+            <translation>Diagrama de Lcapy</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="205" />
+            <location filename="../src/app/src/output_panel_widget.cpp" line="347" />
+            <source>Call draw(cct_sym.s_model()) or cct_sym.s_model().draw() in a Lcapy box and press F5.</source>
+            <translation>Llama a draw(cct_sym.s_model()) o cct_sym.s_model().draw() en un bloque Lcapy y presiona F5.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="211" />
+            <source>Diagrams</source>
+            <translation>Diagramas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="214" />
+            <source>Variable</source>
+            <translation>Variable</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="214" />
+            <source>Value / Usage</source>
+            <translation>Valor / Uso</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="218" />
+            <source>Double-click a variable name to copy it to the clipboard.</source>
+            <translation>Haz doble clic en el nombre de una variable para copiarla al portapapeles.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="226" />
+            <source>Copied Python variable '%1' to clipboard.</source>
+            <translation>Variable Python «%1» copiada al portapapeles.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="229" />
+            <source>Python Variables</source>
+            <translation>Variables Python</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="244" />
+            <source>%1 — Place a Lcapy box on the schematic and press F5 to evaluate.</source>
+            <translation>%1 — Coloca un bloque de Lcapy en el esquemático y presiona F5 para evaluar.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="248" />
+            <source>%1 — Ready. Press F5 to run simulation.</source>
+            <translation>%1 — Listo. Presiona F5 para ejecutar la simulación.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="266" />
+            <source>Running %1...</source>
+            <translation>Ejecutando %1...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="280" />
+            <source>Simulation failed: %1</source>
+            <translation>Simulación fallida: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="286" />
+            <source>%1 completed (no plots produced).</source>
+            <translation>%1 finalizado (no se generaron gráficas).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="296" />
+            <source>complex</source>
+            <translation>complejo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="296" />
+            <source>real</source>
+            <translation>real</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="314" />
+            <source>%1 succeeded — %2 plot(s), %3 vector(s) loaded from %4</source>
+            <translation>%1 completado — %2 gráfica(s), %3 vector(es) cargados de %4</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="324" />
+            <source>Running Lcapy symbolic script...</source>
+            <translation>Ejecutando script simbólico de Lcapy...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="325" />
+            <source>Evaluating Lcapy script...</source>
+            <translation>Evaluando script de Lcapy...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="362" />
+            <source>Diagram did not produce an SVG.</source>
+            <translation>El diagrama no produjo un SVG.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="372" />
+            <source>Export Diagram CircuiTikZ</source>
+            <translation>Exportar diagrama CircuiTikZ</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="373" />
+            <source>LaTeX Files (*.tex);;All Files (*)</source>
+            <translation>Archivos LaTeX (*.tex);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="380" />
+            <source>Exported diagram LaTeX to %1</source>
+            <translation>LaTeX del diagrama exportado a %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="395" />
+            <source>Lcapy bridge error: %1</source>
+            <translation>Error del puente Lcapy: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="439" />
+            <source>--- stdout ---
+%1</source>
+            <translation>--- stdout ---
+%1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="442" />
+            <source>% LaTeX:
+%1</source>
+            <translation>% LaTeX:
+%1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="445" />
+            <source>--- stderr ---
+%1</source>
+            <translation>--- stderr ---
+%1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="448" />
+            <source>--- Error ---
+%1</source>
+            <translation>--- Error ---
+%1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="451" />
+            <source>Lcapy script finished with no displayed output.
+Use show('Z(s)', expr), eval_at('Z', expr, omega=4), or print(...) in a Lcapy box.</source>
+            <translation>El script de Lcapy terminó sin salida visible.
+Usa show('Z(s)', expr), eval_at('Z', expr, omega=4) o print(...) en un bloque Lcapy.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="459" />
+            <source>Lcapy execution failed — see output log below.</source>
+            <translation>La ejecución de Lcapy falló — consulta el registro abajo.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="463" />
+            <source>No LaTeX expressions recorded (call show(...) in a Lcapy box).</source>
+            <translation>No se registraron expresiones LaTeX (llama a show(...) en un bloque Lcapy).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="475" />
+            <source>Diagram</source>
+            <translation>Diagrama</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="493" />
+            <source>Lcapy succeeded — %1 expression(s), %2 diagram(s), %3 variable(s).</source>
+            <translation>Lcapy completado — %1 expresión(es), %2 diagrama(s), %3 variable(s).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="502" />
+            <source>Lcapy failed — check error details below.</source>
+            <translation>Lcapy falló — revisa los detalles del error abajo.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="521" />
+            <source>Circuit</source>
+            <translation>Circuito</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="523" />
+            <source>Circuit with exact component values &amp; fractions</source>
+            <translation>Circuito con valores exactos y fracciones</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="525" />
+            <source>Purely symbolic circuit (R1, C1, L1...)</source>
+            <translation>Circuito puramente simbólico (R1, C1, L1...)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="527" />
+            <source>Generated Lcapy netlist (numeric / exact)</source>
+            <translation>Netlist Lcapy generado (numérico / exacto)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="529" />
+            <source>Generated Lcapy netlist (symbolic)</source>
+            <translation>Netlist Lcapy generado (simbólico)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="531" />
+            <source>Built-in</source>
+            <translation>Integrados</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="533" />
+            <source>Standard Lcapy / SymPy domain variables</source>
+            <translation>Variables estándar de dominio Lcapy / SymPy</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="535" />
+            <source>show(label, expr) -&gt; record expression in Output</source>
+            <translation>show(etiqueta, expr) -&gt; registra la expresión en Salida</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="537" />
+            <source>draw(obj) / obj.draw() -&gt; render s_model/thevenin/norton in Diagrams</source>
+            <translation>draw(obj) / obj.draw() -&gt; dibuja s_model/thevenin/norton en Diagramas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="539" />
+            <source>cct_z(n1, n2=0, symbolic=False) -&gt; port impedance</source>
+            <translation>cct_z(n1, n2=0, symbolic=False) -&gt; impedancia de puerto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="541" />
+            <source>eval_at(label, expr, omega=...|f=..., unit='Z'|'H'|'V')</source>
+            <translation>eval_at(etiqueta, expr, omega=...|f=..., unit='Z'|'H'|'V')</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/output_panel_widget.cpp" line="543" />
+            <source>show_nodal(circuit=cct) -&gt; display all nodal equations</source>
+            <translation>show_nodal(circuit=cct) -&gt; muestra todas las ecuaciones nodales</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::PreferencesDialog</name>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="342" />
+            <source>Configure — Qucs-SE</source>
+            <translation>Configurar — Qucs-SE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="426" />
+            <source>Panels Open at Startup</source>
+            <translation>Paneles abiertos al iniciar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="429" />
+            <source>Components</source>
+            <translation>Componentes</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="430" />
+            <source>Project Files</source>
+            <translation>Archivos del proyecto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="431" />
+            <source>Netlist &amp;&amp; Editor</source>
+            <translation>Netlist y editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="432" />
+            <source>Properties</source>
+            <translation>Propiedades</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="433" />
+            <source>Output</source>
+            <translation>Salida</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="434" />
+            <source>Plot Workspace</source>
+            <translation>Espacio de gráficas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="445" />
+            <source>Automatically show Output panel when running simulation (F5)</source>
+            <translation>Mostrar automáticamente el panel de Salida al simular (F5)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="450" />
+            <source>Status Bar</source>
+            <translation>Barra de estado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="452" />
+            <source>Active Simulation Engine</source>
+            <translation>Motor de simulación activo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="453" />
+            <source>Coordinates (X, Y)</source>
+            <translation>Coordenadas (X, Y)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="454" />
+            <source>Zoom (%)</source>
+            <translation>Zoom (%)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="461" />
+            <source>Interface</source>
+            <translation>Interfaz</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="465" />
+            <source>System Default (Auto)</source>
+            <translation>Predeterminado del sistema (Auto)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="468" />
+            <source>Language:</source>
+            <translation>Idioma:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="472" />
+            <source>Language changes take effect after restarting Qucs-SE.</source>
+            <translation>Los cambios de idioma se aplican tras reiniciar Qucs-SE.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="478" />
+            <source>Show scrollbars in schematic canvas, plots, and dialogs</source>
+            <translation>Mostrar barras de desplazamiento en esquemático, gráficas y diálogos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="483" />
+            <source>General</source>
+            <translation>General</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="483" />
+            <source>General &amp; Workspace</source>
+            <translation>General y espacio de trabajo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="484" />
+            <source>Startup docks, status bar indicators, and global UI behavior.</source>
+            <translation>Paneles iniciales, indicadores de barra de estado y comportamiento global.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="502" />
+            <source>Scroll pans canvas, Ctrl + Scroll / Pinch zooms (Touchpad friendly)</source>
+            <translation>Desplazar mueve el lienzo, Ctrl + Rueda / Pellizco hace zoom (ideal para touchpad)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="504" />
+            <source>Scroll zooms directly (Mouse wheel CAD mode)</source>
+            <translation>La rueda hace zoom directamente (modo CAD de ratón)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="506" />
+            <source>Scroll / Touchpad:</source>
+            <translation>Rueda / Touchpad:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="511" />
+            <source> units</source>
+            <translation> unidades</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="514" />
+            <source>Grid Step:</source>
+            <translation>Paso de cuadrícula:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="517" />
+            <source>Dots (subtle CAD points)</source>
+            <translation>Puntos (rejilla CAD sutil)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="519" />
+            <source>Lines (graph paper)</source>
+            <translation>Líneas (papel milimetrado)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="521" />
+            <source>None (clean canvas)</source>
+            <translation>Ninguna (lienzo limpio)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="525" />
+            <source>Grid Style:</source>
+            <translation>Estilo de cuadrícula:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="497" />
+            <source>Navigation &amp;&amp; Grid</source>
+            <translation>Navegación y cuadrícula</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="529" />
+            <source>Line &amp;&amp; Symbol Strokes</source>
+            <translation>Grosor de líneas y símbolos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="536" />
+            <source> px</source>
+            <translation> px</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="539" />
+            <source>Wire Width:</source>
+            <translation>Grosor de cable:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="548" />
+            <source>Symbol Stroke Scale:</source>
+            <translation>Escala de trazo de símbolos:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="553" />
+            <source>Schematic</source>
+            <translation>Esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="553" />
+            <source>Schematic Editor</source>
+            <translation>Editor de esquemáticos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="554" />
+            <source>Grid geometry, scrolling/zooming interaction, and stroke thickness.</source>
+            <translation>Geometría de cuadrícula, navegación/zoom y grosor de trazos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="572" />
+            <source>Color Presets:</source>
+            <translation>Preajustes de color:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="573" />
+            <source>System Theme (OS)</source>
+            <translation>Tema del sistema (SO)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="574" />
+            <source>Dark CAD</source>
+            <translation>CAD Oscuro</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="575" />
+            <source>Light Paper</source>
+            <translation>Papel Claro</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="598" />
+            <source>Schematic Canvas Colors</source>
+            <translation>Colores del lienzo esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="613" />
+            <source>Background:</source>
+            <translation>Fondo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="615" />
+            <source>Grid:</source>
+            <translation>Cuadrícula:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="618" />
+            <source>Wires:</source>
+            <translation>Cables:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="620" />
+            <source>Junctions:</source>
+            <translation>Nodos de unión:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="623" />
+            <source>Symbols:</source>
+            <translation>Símbolos:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="625" />
+            <source>Labels &amp; Values:</source>
+            <translation>Etiquetas y valores:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="628" />
+            <source>Net Labels:</source>
+            <translation>Etiquetas de nodo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="630" />
+            <source>Selection:</source>
+            <translation>Selección:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="633" />
+            <source>Crosshair Guide:</source>
+            <translation>Guía de cruz:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="638" />
+            <source>Cards (Code / TeX / Live Display)</source>
+            <translation>Tarjetas (Código / TeX / Visor en vivo)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="642" />
+            <source>Override card colors (when unchecked, cards follow Kate / OS theme)</source>
+            <translation>Personalizar colores de tarjetas (sin marcar siguen el tema de Kate / SO)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="655" />
+            <source>Card Background:</source>
+            <translation>Fondo de tarjeta:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="657" />
+            <source>Header Background:</source>
+            <translation>Fondo de cabecera:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="659" />
+            <source>Border:</source>
+            <translation>Borde:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="661" />
+            <source>Text &amp; TeX SVG:</source>
+            <translation>Texto y SVG TeX:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="675" />
+            <source>Appearance</source>
+            <translation>Apariencia</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="675" />
+            <source>Schematic Appearance &amp; Colors</source>
+            <translation>Apariencia y colores del esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="676" />
+            <source>Customize canvas colors, presets, and card styling. TeX &amp; Lcapy SVGs adapt automatically.</source>
+            <translation>Personaliza colores del lienzo, preajustes y tarjetas. Los SVG de TeX y Lcapy se adaptan automáticamente.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="691" />
+            <source>Text Editor (%1)</source>
+            <translation>Editor de texto (%1)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="692" />
+            <source>Unavailable</source>
+            <translation>No disponible</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="697" />
+            <source>Enable VI Input Mode (Vim keybindings in Kate)</source>
+            <translation>Habilitar modo de entrada VI (atajos de Vim en Kate)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="703" />
+            <source>VI Input Mode requires the KDE Frameworks 6 Kate backend (linux-kf6 build).</source>
+            <translation>El modo VI requiere el motor Kate de KDE Frameworks 6 (compilación linux-kf6).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="712" />
+            <source>Open Full Kate Engine Settings...</source>
+            <translation>Abrir configuración completa de Kate...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="719" />
+            <source>Symbol Libraries</source>
+            <translation>Bibliotecas de símbolos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="722" />
+            <source>Default user symbols folder (always loaded): &lt;code&gt;%1&lt;/code&gt;&lt;br&gt;Project-local &lt;code&gt;&amp;lt;project&amp;gt;/symbols&lt;/code&gt; is also loaded automatically.</source>
+            <translation>Carpeta predeterminada de símbolos de usuario (siempre cargada): &lt;code&gt;%1&lt;/code&gt;&lt;br&gt;También se carga automáticamente &lt;code&gt;&amp;lt;proyecto&amp;gt;/symbols&lt;/code&gt;.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="735" />
+            <source>Add Library Folder...</source>
+            <translation>Añadir carpeta de biblioteca...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="736" />
+            <source>Remove Selected</source>
+            <translation>Eliminar seleccionado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="739" />
+            <source>Select Symbol Library Directory</source>
+            <translation>Seleccionar directorio de biblioteca de símbolos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="753" />
+            <source>Editor</source>
+            <translation>Editor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="753" />
+            <source>Editor &amp; Symbol Libraries</source>
+            <translation>Editor y bibliotecas de símbolos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="754" />
+            <source>Configure embedded Kate behavior and custom symbol library folders.</source>
+            <translation>Configura el editor Kate embebido y carpetas de bibliotecas de símbolos personalizadas.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="768" />
+            <source>SPICE Simulators (leave blank to auto-detect from PATH)</source>
+            <translation>Simuladores SPICE (dejar vacío para autodetectar desde PATH)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="780" />
+            <location filename="../src/app/src/preferences_dialog.cpp" line="849" />
+            <location filename="../src/app/src/preferences_dialog.cpp" line="881" />
+            <source>Browse...</source>
+            <translation>Examinar...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="787" />
+            <source>Executable (*)</source>
+            <translation>Ejecutable (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="792" />
+            <location filename="../src/app/src/preferences_dialog.cpp" line="862" />
+            <location filename="../src/app/src/preferences_dialog.cpp" line="892" />
+            <source>Auto</source>
+            <translation>Auto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="793" />
+            <source>Auto-detect from PATH</source>
+            <translation>Autodetectar desde PATH</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="805" />
+            <source>NGSpice:</source>
+            <translation>NGSpice:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="806" />
+            <source>Auto-detect (ngspice / ngspice_con.exe)</source>
+            <translation>Autodetectar (ngspice / ngspice_con.exe)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="807" />
+            <source>Select NGSpice Executable</source>
+            <translation>Seleccionar ejecutable de NGSpice</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="809" />
+            <source>Xyce:</source>
+            <translation>Xyce:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="810" />
+            <source>Auto-detect (Xyce)</source>
+            <translation>Autodetectar (Xyce)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="811" />
+            <source>Select Xyce Executable</source>
+            <translation>Seleccionar ejecutable de Xyce</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="813" />
+            <source>SpiceOpus:</source>
+            <translation>SpiceOpus:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="814" />
+            <source>Auto-detect (spiceopus)</source>
+            <translation>Autodetectar (spiceopus)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="815" />
+            <source>Select SpiceOpus Executable</source>
+            <translation>Seleccionar ejecutable de SpiceOpus</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="819" />
+            <source>Test Simulators</source>
+            <translation>Probar simuladores</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="821" />
+            <source>Click 'Test Simulators' to verify executable paths.</source>
+            <translation>Haz clic en «Probar simuladores» para verificar las rutas de los ejecutables.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="829" />
+            <source>Python, Lcapy &amp;&amp; LaTeX (MiKTeX / TeX Live)</source>
+            <translation>Python, Lcapy y LaTeX (MiKTeX / TeX Live)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="904" />
+            <source>Test Python &amp;&amp; LaTeX</source>
+            <translation>Probar Python y LaTeX</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="833" />
+            <source>Configure Python (with &lt;b&gt;lcapy&lt;/b&gt;/&lt;b&gt;sympy&lt;/b&gt;) and an optional LaTeX bin folder (containing &lt;code&gt;latex&lt;/code&gt; &amp; &lt;code&gt;dvisvgm&lt;/code&gt;) when they are not in PATH.
+Note: Precompiled TeX and Lcapy tutorial blocks still display offline without LaTeX.</source>
+            <translation>Configura Python (con &lt;b&gt;lcapy&lt;/b&gt;/&lt;b&gt;sympy&lt;/b&gt;) y una carpeta opcional de binarios LaTeX (con &lt;code&gt;latex&lt;/code&gt; y &lt;code&gt;dvisvgm&lt;/code&gt;) cuando no estén en el PATH.
+Nota: Los bloques TeX y Lcapy precompilados de tutoriales se siguen viendo sin conexión y sin LaTeX.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="848" />
+            <source>Auto-detect (.venv / python3 / python.exe)</source>
+            <translation>Autodetectar (.venv / python3 / python.exe)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="856" />
+            <source>Select Python Interpreter</source>
+            <translation>Seleccionar intérprete de Python</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="856" />
+            <source>Python Executable (*)</source>
+            <translation>Ejecutable de Python (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="871" />
+            <source>Python:</source>
+            <translation>Python:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="880" />
+            <source>Auto-detect from PATH (or select MiKTeX / TeX Live bin folder)</source>
+            <translation>Autodetectar desde PATH (o elegir carpeta bin de MiKTeX / TeX Live)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="887" />
+            <source>Select LaTeX / MiKTeX / TeX Live Binary Folder</source>
+            <translation>Seleccionar carpeta de binarios de LaTeX / MiKTeX / TeX Live</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="899" />
+            <source>LaTeX Bin Folder:</source>
+            <translation>Carpeta bin de LaTeX:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="911" />
+            <source>Click 'Test Python &amp; LaTeX' to inspect Python, Lcapy, SymPy, and latex/dvisvgm.</source>
+            <translation>Haz clic en «Probar Python y LaTeX» para verificar Python, Lcapy, SymPy y latex/dvisvgm.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="919" />
+            <source>Simulators</source>
+            <translation>Simuladores</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="919" />
+            <source>Simulators &amp; External Tools</source>
+            <translation>Simuladores y herramientas externas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="920" />
+            <source>Executable overrides for NGSpice, Xyce, SpiceOpus, Python/Lcapy, and TeX.</source>
+            <translation>Rutas manuales de ejecutables para NGSpice, Xyce, SpiceOpus, Python/Lcapy y TeX.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="939" />
+            <source>Defaults</source>
+            <translation>Predeterminados</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1082" />
+            <source>Probing Python &amp; LaTeX environment...</source>
+            <translation>Comprobando entorno de Python y LaTeX...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1090" />
+            <source>Error: %1</source>
+            <translation>Error: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1103" />
+            <source>latex + dvisvgm ready</source>
+            <translation>latex + dvisvgm listos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1104" />
+            <source>latex/dvisvgm missing (cached TeX SVGs still display offline)</source>
+            <translation>falta latex/dvisvgm (los SVG TeX en caché siguen mostrándose sin conexión)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="1106" />
+            <source>OK — Python %1 (%2)
+Packages: %3
+LaTeX: %4</source>
+            <translation>OK — Python %1 (%2)
+Paquetes: %3
+LaTeX: %4</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::PropertyInspectorWidget</name>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="137" />
+            <source>Circuit Properties</source>
+            <translation>Propiedades del circuito</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="143" />
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="356" />
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="474" />
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="570" />
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="653" />
+            <source>Title:</source>
+            <translation>Título:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="146" />
+            <source>Select a component, net label, or SPICE code block on the canvas to edit its properties.</source>
+            <translation>Selecciona un componente, etiqueta de nodo o bloque en el lienzo para editar sus propiedades.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="154" />
+            <source>SPICE Code Blocks</source>
+            <translation>Bloques de código SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="158" />
+            <source>SPICE directives live directly on the schematic as selectable code blocks. Add a new block below or from the Components palette:</source>
+            <translation>Las directivas SPICE viven directamente en el esquemático como bloques seleccionables. Añade un bloque abajo o desde la paleta de Componentes:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="165" />
+            <source>Blank SPICE Code Block</source>
+            <translation>Bloque de código SPICE en blanco</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="172" />
+            <source>+ Add SPICE Code Block</source>
+            <translation>+ Añadir bloque de código SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="199" />
+            <source>Component</source>
+            <translation>Componente</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="208" />
+            <source>Symbol:</source>
+            <translation>Símbolo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="213" />
+            <source>Reference ID:</source>
+            <translation>ID de referencia:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="218" />
+            <source>Designator:</source>
+            <translation>Designador:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="229" />
+            <source>Mirror X</source>
+            <translation>Espejo X</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="233" />
+            <source>Reset Pos</source>
+            <translation>Restablecer pos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="234" />
+            <source>Reset component label position to default</source>
+            <translation>Restablecer la posición de la etiqueta del componente</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="245" />
+            <source>Orientation:</source>
+            <translation>Orientación:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="250" />
+            <source>Display &amp;&amp; Reference Note</source>
+            <translation>Visualización y nota de referencia</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="253" />
+            <source>Show Name (Designator)</source>
+            <translation>Mostrar nombre (designador)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="254" />
+            <source>Show Value</source>
+            <translation>Mostrar valor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="255" />
+            <source>Show Reference Note</source>
+            <translation>Mostrar nota de referencia</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="270" />
+            <source>Optional note on schematic (e.g. 5 Vpp 1 kHz pulse)</source>
+            <translation>Nota opcional en el esquemático (p. ej. pulso 5 Vpp 1 kHz)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="274" />
+            <source>Note:</source>
+            <translation>Nota:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="276" />
+            <source>Source Badge:</source>
+            <translation>Insignia de fuente:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="278" />
+            <source>Auto-detect from SPICE value</source>
+            <translation>Autodetectar desde el valor SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="279" />
+            <source>None</source>
+            <translation>Ninguno</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="280" />
+            <source>DC (=)</source>
+            <translation>DC (=)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="281" />
+            <source>AC / Sine (~)</source>
+            <translation>AC / Senoidal (~)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="282" />
+            <source>Pulse / Square</source>
+            <translation>Pulso / Cuadrada</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="283" />
+            <source>PWL / Ramp</source>
+            <translation>PWL / Rampa</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="292" />
+            <source>SPICE Parameters</source>
+            <translation>Parámetros SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="296" />
+            <source>Parameter</source>
+            <translation>Parámetro</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="296" />
+            <source>Value</source>
+            <translation>Valor</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="308" />
+            <source>Add</source>
+            <translation>Añadir</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="309" />
+            <source>Remove</source>
+            <translation>Eliminar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="350" />
+            <source>SPICE Code Block</source>
+            <translation>Bloque de código SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="359" />
+            <source>SPICE Directives</source>
+            <translation>Directivas SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="360" />
+            <source>Lcapy Symbolic Box (Python)</source>
+            <translation>Bloque simbólico Lcapy (Python)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="361" />
+            <source>Equations (Post-Sim)</source>
+            <translation>Ecuaciones (Post-Sim.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="364" />
+            <source>Type:</source>
+            <translation>Tipo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="366" />
+            <source>Show SPICE directives on schematic</source>
+            <translation>Mostrar directivas SPICE en el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="371" />
+            <source>Enabled (include in netlist)</source>
+            <translation>Habilitado (incluir en el netlist)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="378" />
+            <source>Footer (after circuit)</source>
+            <translation>Pie (después del circuito)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="380" />
+            <source>Header (before circuit)</source>
+            <translation>Encabezado (antes del circuito)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="387" />
+            <source>Order within Header or Footer (smaller first).</source>
+            <translation>Orden dentro del encabezado o pie (menor primero).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="392" />
+            <source>#:</source>
+            <translation>#:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="394" />
+            <source>Position:</source>
+            <translation>Posición:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="398" />
+            <source>SPICE Code (Kate)</source>
+            <translation>Código SPICE (Kate)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="407" />
+            <source>Insert</source>
+            <translation>Insertar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="448" />
+            <source>Net Label</source>
+            <translation>Etiqueta de nodo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="454" />
+            <source>Net Name:</source>
+            <translation>Nombre del nodo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="468" />
+            <source>Results Table</source>
+            <translation>Tabla de resultados</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="478" />
+            <source>Auto</source>
+            <translation>Auto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="485" />
+            <source>Analysis:</source>
+            <translation>Análisis:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="488" />
+            <source>Polar (|Z| ∠ θ°)</source>
+            <translation>Polar (|Z| ∠ θ°)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="489" />
+            <source>Rectangular (a + jb)</source>
+            <translation>Rectangular (a + jb)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="491" />
+            <source>Both (Polar + Rect)</source>
+            <translation>Ambos (Polar + Rect.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="492" />
+            <source>dB ∠ θ°</source>
+            <translation>dB ∠ θ°</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="495" />
+            <source>Complex:</source>
+            <translation>Complejo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="506" />
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="632" />
+            <source>Digits:</source>
+            <translation>Dígitos:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="508" />
+            <source>Rows:</source>
+            <translation>Filas:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="510" />
+            <source>Format:</source>
+            <translation>Formato:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="514" />
+            <source>Expressions (empty = auto Equations/.meas)</source>
+            <translation>Expresiones (vacío = auto Ecuaciones/.meas)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="518" />
+            <source>Label</source>
+            <translation>Etiqueta</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="518" />
+            <source>Expression</source>
+            <translation>Expresión</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="518" />
+            <source>Unit</source>
+            <translation>Unidad</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="530" />
+            <source>+ Row</source>
+            <translation>+ Fila</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="531" />
+            <source>- Row</source>
+            <translation>- Fila</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="564" />
+            <source>Live Display Block</source>
+            <translation>Bloque de visualización en vivo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="573" />
+            <source>Variables (All Simulators)</source>
+            <translation>Variables (todos los simuladores)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="574" />
+            <source>Lcapy show() Output</source>
+            <translation>Salida Lcapy show()</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="575" />
+            <source>Lcapy draw() Diagram</source>
+            <translation>Diagrama Lcapy draw()</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="588" />
+            <source>Mode:</source>
+            <translation>Modo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="590" />
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="655" />
+            <source>Show frame &amp;&amp; title</source>
+            <translation>Mostrar marco y título</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="595" />
+            <source>Target / Filter:</source>
+            <translation>Objetivo / Filtro:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="597" />
+            <source>Optional title, label, index, or variable</source>
+            <translation>Título, etiqueta, índice o variable opcional</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="604" />
+            <source>Variables / Expressions (empty = auto all):</source>
+            <translation>Variables / Expresiones (vacío = todas automáticamente):</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="611" />
+            <source>Z
+H
+V_out</source>
+            <translation>Z
+H
+V_out</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="620" />
+            <source>Both</source>
+            <translation>Ambos</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="621" />
+            <source>Polar</source>
+            <translation>Polar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="622" />
+            <source>Rect</source>
+            <translation>Rect.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="623" />
+            <source>dB∠</source>
+            <translation>dB∠</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="630" />
+            <source>SPICE:</source>
+            <translation>SPICE:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="646" />
+            <source>TeX</source>
+            <translation>TeX</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="650" />
+            <source>Optional title</source>
+            <translation>Título opcional</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="660" />
+            <source>Advanced Mode (custom preamble)</source>
+            <translation>Modo avanzado (preámbulo personalizado)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="675" />
+            <source>LaTeX Preamble (Kate)</source>
+            <translation>Preámbulo LaTeX (Kate)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="687" />
+            <source>TeX (Kate)</source>
+            <translation>TeX (Kate)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="696" />
+            <source>Render TeX Now</source>
+            <translation>Renderizar TeX ahora</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="718" />
+            <source>SPICE code blocks in schematic: %1.
+Select any component, net label, or code block to inspect and edit all properties.</source>
+            <translation>Bloques de código SPICE en el esquemático: %1.
+Selecciona cualquier componente, etiqueta de nodo o bloque para inspeccionar y editar sus propiedades.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="745" />
+            <source>%1  •  CircuiTikZ: %2</source>
+            <translation>%1  •  CircuiTikZ: %2</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="804" />
+            <source>Template: %1</source>
+            <translation>Plantilla: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/property_inspector_widget.cpp" line="956" />
+            <source>Static Embedded Snapshot</source>
+            <translation>Captura estática incrustada</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::ResultTablePropertiesDialog</name>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="39" />
+            <source>Results Table Properties — %1</source>
+            <translation>Propiedades de la tabla de resultados — %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="45" />
+            <source>Table Settings</source>
+            <translation>Configuración de la tabla</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="49" />
+            <source>Title:</source>
+            <translation>Título:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="53" />
+            <source>Auto (from expression prefix or first plot)</source>
+            <translation>Auto (desde el prefijo de expresión o primera gráfica)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="66" />
+            <source>Default Analysis:</source>
+            <translation>Análisis predeterminado:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="70" />
+            <source>Polar (|Z| ∠ θ°)</source>
+            <translation>Polar (|Z| ∠ θ°)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="71" />
+            <source>Rectangular (a + jb)</source>
+            <translation>Rectangular (a + jb)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="73" />
+            <source>Both (Polar + Rect)</source>
+            <translation>Ambos (Polar + Rect.)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="74" />
+            <source>dB ∠ θ°</source>
+            <translation>dB ∠ θ°</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="89" />
+            <source>Digits:</source>
+            <translation>Dígitos:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="91" />
+            <source>Max Sweep Rows:</source>
+            <translation>Máx. filas de barrido:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="93" />
+            <source>Complex Format:</source>
+            <translation>Formato complejo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="97" />
+            <source>Displayed Expressions (leave empty to show all Equations &amp;&amp; .meas)</source>
+            <translation>Expresiones mostradas (dejar vacío para mostrar todas las Ecuaciones y .meas)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="101" />
+            <source>Examples: &lt;code&gt;z&lt;/code&gt;, &lt;code&gt;ac.v(ch1)/(ac.v(ch2)/100)&lt;/code&gt;, &lt;code&gt;rms(tran.v(ch1))&lt;/code&gt;, &lt;code&gt;mag(z)&lt;/code&gt;, &lt;code&gt;phase(z)&lt;/code&gt;, &lt;code&gt;at(ac.v(out), 5k)&lt;/code&gt;</source>
+            <translation>Ejemplos: &lt;code&gt;z&lt;/code&gt;, &lt;code&gt;ac.v(ch1)/(ac.v(ch2)/100)&lt;/code&gt;, &lt;code&gt;rms(tran.v(ch1))&lt;/code&gt;, &lt;code&gt;mag(z)&lt;/code&gt;, &lt;code&gt;phase(z)&lt;/code&gt;, &lt;code&gt;at(ac.v(out), 5k)&lt;/code&gt;</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="109" />
+            <source>Label</source>
+            <translation>Etiqueta</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="109" />
+            <source>Expression</source>
+            <translation>Expresión</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="109" />
+            <source>Unit</source>
+            <translation>Unidad</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="109" />
+            <source>Format</source>
+            <translation>Formato</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="122" />
+            <source>+ Add Expression</source>
+            <translation>+ Añadir expresión</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/result_table_properties_dialog.cpp" line="123" />
+            <source>- Remove Selected</source>
+            <translation>- Eliminar seleccionada</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::SaveModifiedDialog</name>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="17" />
+            <source>Save Modified Schematics — Qucs-SE</source>
+            <translation>Guardar esquemáticos modificados — Qucs-SE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="24" />
+            <source>The following schematics have unsaved changes.
+Select the schematics you want to save before closing:</source>
+            <translation>Los siguientes esquemáticos tienen cambios sin guardar.
+Selecciona los esquemáticos que deseas guardar antes de cerrar:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="39" />
+            <source>(unsaved new schematic)</source>
+            <translation>(esquemático nuevo sin guardar)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="50" />
+            <source>Select All</source>
+            <translation>Seleccionar todo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="51" />
+            <source>Select None</source>
+            <translation>No seleccionar ninguno</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="69" />
+            <source>Discard All</source>
+            <translation>Descartar todo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="71" />
+            <source>Cancel</source>
+            <translation>Cancelar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/save_modified_dialog.cpp" line="73" />
+            <source>Save Selected</source>
+            <translation>Guardar seleccionados</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::SubcktWizardDialog</name>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="49" />
+            <source>Import SPICE .subckt Symbol Wizard — Qucs-SE</source>
+            <translation>Asistente para importar símbolo SPICE .subckt — Qucs-SE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="57" />
+            <source>Load .lib / .sub / .cir File...</source>
+            <translation>Cargar archivo .lib / .sub / .cir...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="59" />
+            <source>Insert Example .subckt</source>
+            <translation>Insertar .subckt de ejemplo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="72" />
+            <source>Paste SPICE .subckt definition or load a library file:</source>
+            <translation>Pega una definición SPICE .subckt o carga un archivo de biblioteca:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="76" />
+            <source>.subckt MY_AMP inp inm out params: gain=10
+E1 out 0 inp inm {gain}
+.ends MY_AMP</source>
+            <translation>.subckt MY_AMP inp inm out params: gain=10
+E1 out 0 inp inm {gain}
+.ends MY_AMP</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="85" />
+            <source>Paste a .subckt block to detect pins automatically.</source>
+            <translation>Pega un bloque .subckt para detectar pines automáticamente.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="94" />
+            <source>Generated Symbol Settings</source>
+            <translation>Configuración del símbolo generado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="106" />
+            <source>Detected .subckt:</source>
+            <translation>.subckt detectado:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="110" />
+            <source>Symbol ID:</source>
+            <translation>ID del símbolo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="114" />
+            <source>Display Name:</source>
+            <translation>Nombre visible:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="122" />
+            <source>Category:</source>
+            <translation>Categoría:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="124" />
+            <source>Arrange pins on Left &amp;&amp; Right sides (DIP style)</source>
+            <translation>Distribuir pines a izquierda y derecha (estilo DIP)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="132" />
+            <source>SPICE Model Linkage</source>
+            <translation>Enlace del modelo SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="134" />
+            <source>Embed .subckt block inside symbol (self-contained)</source>
+            <translation>Incrustar bloque .subckt dentro del símbolo (autocontenido)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="135" />
+            <source>Emit .include directive for library file:</source>
+            <translation>Emitir directiva .include para el archivo de biblioteca:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="136" />
+            <source>None (user provides .include / .lib manually)</source>
+            <translation>Ninguno (el usuario añade .include / .lib manualmente)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="139" />
+            <source>/path/to/model.lib</source>
+            <translation>/ruta/al/modelo.lib</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="153" />
+            <source>Live Symbol Preview</source>
+            <translation>Vista previa del símbolo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="176" />
+            <source>Customize in Symbol Editor...</source>
+            <translation>Personalizar en el editor de símbolos...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="178" />
+            <source>Save to User Library</source>
+            <translation>Guardar en biblioteca de usuario</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="181" />
+            <source>Save As...</source>
+            <translation>Guardar como...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="183" />
+            <source>Close</source>
+            <translation>Cerrar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="198" />
+            <source>Open SPICE Model / Subcircuit File</source>
+            <translation>Abrir archivo de modelo / subcircuito SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="199" />
+            <source>SPICE Files (*.lib *.sub *.cir *.sp *.spi *.mod *.txt);;All Files (*)</source>
+            <translation>Archivos SPICE (*.lib *.sub *.cir *.sp *.spi *.mod *.txt);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="205" />
+            <source>Read Failed</source>
+            <translation>Error de lectura</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="206" />
+            <source>Could not read file: %1</source>
+            <translation>No se pudo leer el archivo: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="235" />
+            <source>%1 (%2 pins)</source>
+            <translation>%1 (%2 pines)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="240" />
+            <source>No .subckt definitions detected yet.</source>
+            <translation>Aún no se detectan definiciones .subckt.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="243" />
+            <source>Detected %1 subcircuit(s). Select one on the right.</source>
+            <translation>Se detectaron %1 subcircuito(s). Selecciona uno a la derecha.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="261" />
+            <source>No subcircuit selected</source>
+            <translation>Ningún subcircuito seleccionado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="277" />
+            <source>SPICE: %1</source>
+            <translation>SPICE: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="304" />
+            <source>Save Symbol Failed</source>
+            <translation>Error al guardar símbolo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="309" />
+            <source>Symbol Saved</source>
+            <translation>Símbolo guardado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="310" />
+            <source>Saved symbol '%1' to:
+%2</source>
+            <translation>Símbolo «%1» guardado en:
+%2</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="326" />
+            <source>Save Symbol As</source>
+            <translation>Guardar símbolo como</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/subckt_wizard_dialog.cpp" line="327" />
+            <source>Qucs-SE Symbol (*.sym.json);;All Files (*)</source>
+            <translation>Símbolo Qucs-SE (*.sym.json);;Todos los archivos (*)</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::SvgPreviewCanvas</name>
+        <message>
+            <location filename="../src/app/src/svg_preview_canvas.h" line="44" />
+            <source>Qt6::Svg was not enabled at build time.</source>
+            <translation>Qt6::Svg no estuvo habilitado al compilar.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/svg_preview_canvas.h" line="75" />
+            <source>No SVG preview rendered yet.</source>
+            <translation>Aún no se ha renderizado una vista previa SVG.</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::SymbolEditorCanvas</name>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="467" />
+            <source>Place Pin</source>
+            <translation>Colocar pin</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="467" />
+            <source>Pin name (e.g. 1, 2, A, K, B, C, E, +, -, out):</source>
+            <translation>Nombre del pin (p. ej. 1, 2, A, K, B, C, E, +, -, out):</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="492" />
+            <source>Place Text</source>
+            <translation>Colocar texto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="492" />
+            <source>Label text inside symbol:</source>
+            <translation>Texto de etiqueta dentro del símbolo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="540" />
+            <source>Cursor: (%1, %2)  |  Pin grid: 20 units  |  Middle-drag to pan, Wheel to zoom</source>
+            <translation>Cursor: (%1, %2)  |  Rejilla de pines: 20 u  |  Arrastrar botón central para mover, Rueda para zoom</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::SymbolEditorDialog</name>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="683" />
+            <source>Symbol Editor — Qucs-SE</source>
+            <translation>Editor de símbolos — Qucs-SE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="691" />
+            <source>New</source>
+            <translation>Nuevo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="693" />
+            <source>Open .sym.json...</source>
+            <translation>Abrir .sym.json...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="695" />
+            <source>Clone Existing...</source>
+            <translation>Clonar existente...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="698" />
+            <source>Import from CircuiTikZ...</source>
+            <translation>Importar desde CircuiTikZ...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="699" />
+            <source>Compile a CircuiTikZ bipole, node, or TikZ snippet using pdflatex + dvisvgm</source>
+            <translation>Compilar un bipolo, nodo o fragmento de CircuiTikZ usando pdflatex + dvisvgm</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="702" />
+            <source>Save to User Library</source>
+            <translation>Guardar en biblioteca de usuario</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="704" />
+            <source>Save As...</source>
+            <translation>Guardar como...</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="725" />
+            <source>Tool:</source>
+            <translation>Herramienta:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="727" />
+            <source>Select / Move</source>
+            <translation>Seleccionar / Mover</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="728" />
+            <source>Line</source>
+            <translation>Línea</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="729" />
+            <source>Rect</source>
+            <translation>Rect.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="730" />
+            <source>Ellipse</source>
+            <translation>Elipse</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="731" />
+            <source>Arc (180°)</source>
+            <translation>Arco (180°)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="732" />
+            <source>Polyline (R-Click finish)</source>
+            <translation>Polilínea (clic der. termina)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="733" />
+            <source>Text</source>
+            <translation>Texto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="734" />
+            <source>Pin (20u grid)</source>
+            <translation>Pin (rejilla 20u)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="737" />
+            <source>Role:</source>
+            <translation>Rol:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="742" />
+            <source>Closed</source>
+            <translation>Cerrado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="743" />
+            <source>Filled</source>
+            <translation>Relleno</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="747" />
+            <source>Width:</source>
+            <translation>Grosor:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="751" />
+            <source>Auto</source>
+            <translation>Auto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="754" />
+            <source>Snap:</source>
+            <translation>Ajuste:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="756" />
+            <source>5</source>
+            <translation>5</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="757" />
+            <source>10</source>
+            <translation>10</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="758" />
+            <source>20</source>
+            <translation>20</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="762" />
+            <source>Undo</source>
+            <translation>Deshacer</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="763" />
+            <source>Delete</source>
+            <translation>Eliminar</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="771" />
+            <source>Grid: 20 units (pins snap to 20u).</source>
+            <translation>Cuadrícula: 20 unidades (los pines se ajustan a 20u).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="806" />
+            <source>Theme Preview (Light / Dark)</source>
+            <translation>Vista previa de tema (Claro / Oscuro)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="821" />
+            <source>Identity</source>
+            <translation>Identidad</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="834" />
+            <source>Ground Reference (node 0)</source>
+            <translation>Referencia de tierra (nodo 0)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="835" />
+            <source>Global Power Rail / Port</source>
+            <translation>Riel de alimentación global / Puerto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="837" />
+            <source>e.g. VCC, VDD, PORT</source>
+            <translation>p. ej. VCC, VDD, PORT</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="839" />
+            <source>ID:</source>
+            <translation>ID:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="840" />
+            <source>Name:</source>
+            <translation>Nombre:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="841" />
+            <source>Category:</source>
+            <translation>Categoría:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="842" />
+            <source>Style:</source>
+            <translation>Estilo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="845" />
+            <source>Default Net:</source>
+            <translation>Nodo predeterminado:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="849" />
+            <source>SPICE Mapping</source>
+            <translation>Mapeo SPICE</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="854" />
+            <source>{designator} {pin:1} {pin:2} {value}</source>
+            <translation>{designator} {pin:1} {pin:2} {value}</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="855" />
+            <source>Prefix:</source>
+            <translation>Prefijo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="856" />
+            <source>Template:</source>
+            <translation>Plantilla:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="859" />
+            <source>Default Parameters:</source>
+            <translation>Parámetros predeterminados:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="861" />
+            <source>Param</source>
+            <translation>Parám.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="861" />
+            <source>Default</source>
+            <translation>Predeterminado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="868" />
+            <source>+ Param</source>
+            <translation>+ Parám.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="869" />
+            <source>- Param</source>
+            <translation>- Parám.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="889" />
+            <source>Default .model / .subckt / .include blocks:</source>
+            <translation>Bloques .model / .subckt / .include predeterminados:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="896" />
+            <source>CircuiTikZ &amp;&amp; Lcapy</source>
+            <translation>CircuiTikZ y Lcapy</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="905" />
+            <source>Pins &amp;&amp; Primitives</source>
+            <translation>Pines y primitivas</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="900" />
+            <source>CircuiTikZ Element:</source>
+            <translation>Elemento CircuiTikZ:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="901" />
+            <source>Lcapy Prefix:</source>
+            <translation>Prefijo Lcapy:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="983" />
+            <source>Open Symbol File</source>
+            <translation>Abrir archivo de símbolo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="984" />
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1274" />
+            <source>Qucs-SE Symbol (*.sym.json);;All Files (*)</source>
+            <translation>Símbolo Qucs-SE (*.sym.json);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="991" />
+            <source>Open Symbol Failed</source>
+            <translation>Error al abrir símbolo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1008" />
+            <source>Clone Existing Symbol</source>
+            <translation>Clonar símbolo existente</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1008" />
+            <source>Choose a symbol to copy into the editor:</source>
+            <translation>Elige un símbolo para copiar en el editor:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1019" />
+            <source> (Custom)</source>
+            <translation> (Personalizado)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1050" />
+            <source>Extractor Not Found</source>
+            <translation>Extractor no encontrado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1051" />
+            <source>Could not locate tools/circuitikz_extract.py.</source>
+            <translation>No se encontró tools/circuitikz_extract.py.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1056" />
+            <source>Python 3 Not Found</source>
+            <translation>Python 3 no encontrado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1057" />
+            <source>python3 is required to run the CircuiTikZ extractor.</source>
+            <translation>Se requiere python3 para ejecutar el extractor de CircuiTikZ.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1062" />
+            <source>Import from CircuiTikZ</source>
+            <translation>Importar desde CircuiTikZ</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1068" />
+            <source>Bipole (e.g. D, zD, leD, pR, vR, L, C)</source>
+            <translation>Bipolo (p. ej. D, zD, leD, pR, vR, L, C)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1069" />
+            <source>Node Shape (e.g. npn, pnp, nmos, op amp, american and port)</source>
+            <translation>Forma de nodo (p. ej. npn, pnp, nmos, op amp, american and port)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1070" />
+            <source>Raw TikZ Snippet (inside circuitikz env)</source>
+            <translation>Fragmento TikZ directo (dentro de entorno circuitikz)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1071" />
+            <source>Mode:</source>
+            <translation>Modo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1074" />
+            <source>CircuiTikZ element or snippet</source>
+            <translation>Elemento o fragmento CircuiTikZ</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1075" />
+            <source>Element / Snippet:</source>
+            <translation>Elemento / Fragmento:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1078" />
+            <source>Package Options:</source>
+            <translation>Opciones del paquete:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1084" />
+            <source>Target Size (units):</source>
+            <translation>Tamaño objetivo (unidades):</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1088" />
+            <source>Requires local TeX Live (latex/pdflatex + dvisvgm + circuitikz.sty). Imported vectors are editable and require zero LaTeX at runtime.</source>
+            <translation>Requiere TeX Live local (latex/pdflatex + dvisvgm + circuitikz.sty). Los vectores importados son editables y no requieren LaTeX en ejecución.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1118" />
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1127" />
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1135" />
+            <source>CircuiTikZ Import Failed</source>
+            <translation>Error al importar CircuiTikZ</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1119" />
+            <source>Extractor failed:
+%1</source>
+            <translation>El extractor falló:
+%1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1128" />
+            <source>Invalid JSON from extractor: %1</source>
+            <translation>JSON inválido desde el extractor: %1</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1241" />
+            <source>Invalid Symbol</source>
+            <translation>Símbolo inválido</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1242" />
+            <source>Both Symbol ID and Display Name are required.</source>
+            <translation>Se requieren tanto el ID del símbolo como el nombre visible.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1247" />
+            <source>Save Symbol Failed</source>
+            <translation>Error al guardar símbolo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1252" />
+            <source>Symbol Saved</source>
+            <translation>Símbolo guardado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1253" />
+            <source>Saved symbol '%1' to:
+%2</source>
+            <translation>Símbolo «%1» guardado en:
+%2</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/symbol_editor_dialog.cpp" line="1273" />
+            <source>Save Symbol As</source>
+            <translation>Guardar símbolo como</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::TexBlockDialog</name>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="29" />
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="67" />
+            <source>TeX</source>
+            <translation>TeX</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="36" />
+            <source>Title:</source>
+            <translation>Título:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="38" />
+            <source>Optional title (e.g. Impedance, Transfer Function)</source>
+            <translation>Título opcional (p. ej. Impedancia, Función de transferencia)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="41" />
+            <source>Show frame &amp;&amp; title</source>
+            <translation>Mostrar marco y título</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="45" />
+            <source>Advanced Mode</source>
+            <translation>Modo avanzado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="46" />
+            <source>Show and edit a custom LaTeX preamble (packages, macros, or \documentclass).</source>
+            <translation>Mostrar y editar un preámbulo LaTeX personalizado (paquetes, macros o \documentclass).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="54" />
+            <source>LaTeX Preamble (packages, macros, or \documentclass)</source>
+            <translation>Preámbulo LaTeX (paquetes, macros o \documentclass)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tex_block_dialog.cpp" line="83" />
+            <source>Write LaTeX math (e.g. &lt;code&gt;Z(j\omega) = R + \frac{1}{j\omega C}&lt;/code&gt;), multiline &lt;code&gt;\\&lt;/code&gt;, &lt;code&gt;\begin{aligned}...\end{aligned}&lt;/code&gt;, or &lt;code&gt;\begin{circuitikz}...\end{circuitikz}&lt;/code&gt;. Press &lt;b&gt;Ctrl+Enter&lt;/b&gt; to apply.</source>
+            <translation>Escribe matemáticas en LaTeX (p. ej. &lt;code&gt;Z(j\omega) = R + \frac{1}{j\omega C}&lt;/code&gt;), multilínea &lt;code&gt;\\&lt;/code&gt;, &lt;code&gt;\begin{aligned}...\end{aligned}&lt;/code&gt; o &lt;code&gt;\begin{circuitikz}...\end{circuitikz}&lt;/code&gt;. Presiona &lt;b&gt;Ctrl+Enter&lt;/b&gt; para aplicar.</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::app::ToolDockWidget</name>
+        <message>
+            <location filename="../src/app/src/tool_dock_widget.cpp" line="75" />
+            <source>Pop out into a separate window</source>
+            <translation>Desacoplar en una ventana separada</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tool_dock_widget.cpp" line="86" />
+            <source>Hide panel</source>
+            <translation>Ocultar panel</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tool_dock_widget.cpp" line="129" />
+            <source>Dock Back</source>
+            <translation>Acoplar de nuevo</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/tool_dock_widget.cpp" line="130" />
+            <source>Return this panel to the main window</source>
+            <translation>Devolver este panel a la ventana principal</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::integrations::FallbackFileBrowserHost</name>
+        <message>
+            <location filename="../src/integrations/src/fallback_file_browser_host.cpp" line="27" />
+            <source>Up</source>
+            <translation>Subir</translation>
+        </message>
+        <message>
+            <location filename="../src/integrations/src/fallback_file_browser_host.cpp" line="36" />
+            <source>Open Folder</source>
+            <translation>Abrir carpeta</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::integrations::KioFileBrowserHost</name>
+        <message>
+            <location filename="../src/integrations/src/kio_file_browser_host.cpp" line="46" />
+            <source>Open in File Manager</source>
+            <translation>Abrir en el gestor de archivos</translation>
+        </message>
+        <message>
+            <location filename="../src/integrations/src/kio_file_browser_host.cpp" line="47" />
+            <source>Open or highlight current selection in File Manager</source>
+            <translation>Abrir o resaltar la selección actual en el gestor de archivos</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::plotting::PlotWorkspace</name>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="46" />
+            <source> Analysis: </source>
+            <translation> Análisis: </translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="54" />
+            <source>+ Plot</source>
+            <translation>+ Gráfica</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="56" />
+            <source>+ Bode</source>
+            <translation>+ Bode</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="58" />
+            <source>+ Polar</source>
+            <translation>+ Polar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="59" />
+            <source>+ Smith</source>
+            <translation>+ Smith</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="60" />
+            <source>+ FFT</source>
+            <translation>+ FFT</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="61" />
+            <source>+ Table</source>
+            <translation>+ Tabla</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="63" />
+            <source>+ Pane</source>
+            <translation>+ Subpanel</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="65" />
+            <source>Embed</source>
+            <translation>Incrustar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="67" />
+            <source>Fit</source>
+            <translation>Ajustar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="72" />
+            <source>Cursors</source>
+            <translation>Cursores</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="80" />
+            <source> Style: </source>
+            <translation> Estilo: </translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="82" />
+            <source>System Theme</source>
+            <translation>Tema del sistema</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="83" />
+            <source>Publication (LaTeX)</source>
+            <translation>Publicación (LaTeX)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="85" />
+            <source>Dark Oscilloscope</source>
+            <translation>Osciloscopio oscuro</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="92" />
+            <source>Export...</source>
+            <translation>Exportar...</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="112" />
+            <source>Vectors &amp;&amp; Expressions</source>
+            <translation>Vectores y expresiones</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="119" />
+            <source>Double-click a vector to plot it in the active pane.</source>
+            <translation>Haz doble clic en un vector para graficarlo en el subpanel activo.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="129" />
+            <source>Add</source>
+            <translation>Añadir</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="138" />
+            <source>Pane Traces &amp;&amp; Style</source>
+            <translation>Trazas y estilo del subpanel</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="157" />
+            <source>-Pane</source>
+            <translation>-Subpanel</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="158" />
+            <source>Remove selected sub-pane</source>
+            <translation>Eliminar subpanel seleccionado</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="160" />
+            <source>Pane:</source>
+            <translation>Subpanel:</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="191" />
+            <source>Color</source>
+            <translation>Color</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="202" />
+            <source>Remove</source>
+            <translation>Eliminar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="208" />
+            <source>Line:</source>
+            <translation>Línea:</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="214" />
+            <source>Solid</source>
+            <translation>Sólida</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="215" />
+            <source>Dash</source>
+            <translation>Guiones</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="216" />
+            <source>Dot</source>
+            <translation>Puntos</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="217" />
+            <source>DashDot</source>
+            <translation>Guion-Punto</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="224" />
+            <source>No Marker</source>
+            <translation>Sin marcador</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="225" />
+            <source>Circle</source>
+            <translation>Círculo</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="226" />
+            <source>Square</source>
+            <translation>Cuadrado</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="227" />
+            <source>Diamond</source>
+            <translation>Rombo</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="228" />
+            <source>Cross</source>
+            <translation>Cruz</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="234" />
+            <source>Style:</source>
+            <translation>Estilo:</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="240" />
+            <source>Log X</source>
+            <translation>Log X</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="241" />
+            <source>Log Y</source>
+            <translation>Log Y</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="242" />
+            <source>Legend</source>
+            <translation>Leyenda</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="249" />
+            <source>Major Grid</source>
+            <translation>Rejilla mayor</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="250" />
+            <source>Minor Grid</source>
+            <translation>Rejilla menor</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="290" />
+            <source>Run NGSpice (F5) to populate interactive plots, Bode curves, cursors, and measurements.</source>
+            <translation>Ejecuta NGSpice (F5) para llenar gráficas interactivas, curvas de Bode, cursores y mediciones.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="347" />
+            <source>Plot %1</source>
+            <translation>Gráfica %1</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="466" />
+            <source>Calculations</source>
+            <translation>Cálculos</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="510" />
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="546" />
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="581" />
+            <source>No AC Analysis</source>
+            <translation>Sin análisis AC</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="511" />
+            <source>Run a simulation with an .ac directive first to create a Bode plot.</source>
+            <translation>Ejecuta primero una simulación con directiva .ac para crear un diagrama de Bode.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="547" />
+            <source>Run a simulation with an .ac directive to create a Polar plot.</source>
+            <translation>Ejecuta una simulación con directiva .ac para crear una gráfica polar.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="582" />
+            <source>Run a simulation with an .ac directive to create a Smith Chart.</source>
+            <translation>Ejecuta una simulación con directiva .ac para crear una carta de Smith.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="616" />
+            <source>No Transient Analysis</source>
+            <translation>Sin análisis transitorio</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="617" />
+            <source>Run a simulation with a .tran directive first to compute an FFT spectrum.</source>
+            <translation>Ejecuta primero una simulación con directiva .tran para calcular un espectro FFT.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="640" />
+            <source>No Active Plot</source>
+            <translation>Sin gráfica activa</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="641" />
+            <source>Open or generate a plot tab first to embed it on the schematic.</source>
+            <translation>Abre o genera primero una pestaña de gráfica para incrustarla en el esquemático.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="793" />
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="1145" />
+            <source>Pane %1</source>
+            <translation>Subpanel %1</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="794" />
+            <source>Signal</source>
+            <translation>Señal</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="857" />
+            <source>Nothing to Export</source>
+            <translation>Nada que exportar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="858" />
+            <source>Run a simulation and open a plot tab first.</source>
+            <translation>Ejecuta primero una simulación y abre una pestaña de gráfica.</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="863" />
+            <source>Export Plot</source>
+            <translation>Exportar gráfica</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="868" />
+            <source>SVG Vector Image (*.svg)</source>
+            <translation>Imagen vectorial SVG (*.svg)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="870" />
+            <source>PDF Document (*.pdf)</source>
+            <translation>Documento PDF (*.pdf)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="871" />
+            <source>PNG High-Resolution Image (*.png)</source>
+            <translation>Imagen PNG de alta resolución (*.png)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="872" />
+            <source>CSV Data Table (*.csv)</source>
+            <translation>Tabla de datos CSV (*.csv)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="875" />
+            <source>Format:</source>
+            <translation>Formato:</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="879" />
+            <source>Use Publication (White Background / LaTeX) style</source>
+            <translation>Usar estilo de publicación (fondo blanco / LaTeX)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="896" />
+            <source>Export Plot As</source>
+            <translation>Exportar gráfica como</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="921" />
+            <source>Export Failed</source>
+            <translation>Error al exportar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="955" />
+            <source>Invalid Expression</source>
+            <translation>Expresión inválida</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="1046" />
+            <source>Select Trace Color</source>
+            <translation>Seleccionar color de traza</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/plot_workspace.cpp" line="1214" />
+            <source>No active trace data.</source>
+            <translation>Sin datos de traza activos.</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::plotting::ResultTableTabWidget</name>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="29" />
+            <source>Complex:</source>
+            <translation>Complejo:</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="31" />
+            <source>Polar (|Z| ∠ θ°)</source>
+            <translation>Polar (|Z| ∠ θ°)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="32" />
+            <source>Rectangular (a + jb)</source>
+            <translation>Rectangular (a + jb)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="34" />
+            <source>Both (Polar + Rect)</source>
+            <translation>Ambos (Polar + Rect.)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="35" />
+            <source>dB ∠ θ°</source>
+            <translation>dB ∠ θ°</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="43" />
+            <source>Digits:</source>
+            <translation>Dígitos:</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="55" />
+            <source>Add expression (e.g. Z = ac.v(ch1)/(ac.v(ch2)/100), rms(tran.v(ch1)))</source>
+            <translation>Añadir expresión (p. ej. Z = ac.v(ch1)/(ac.v(ch2)/100), rms(tran.v(ch1)))</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="57" />
+            <source>+ Row</source>
+            <translation>+ Fila</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="62" />
+            <source>CSV</source>
+            <translation>CSV</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="64" />
+            <source>Copy LaTeX</source>
+            <translation>Copiar LaTeX</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="66" />
+            <source>Embed</source>
+            <translation>Incrustar</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="67" />
+            <source>Place this results table onto the schematic canvas</source>
+            <translation>Colocar esta tabla de resultados en el esquemático</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="146" />
+            <source>Export Table as CSV</source>
+            <translation>Exportar tabla como CSV</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="148" />
+            <source>CSV Files (*.csv);;All Files (*)</source>
+            <translation>Archivos CSV (*.csv);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <location filename="../src/plotting/src/result_table_widget.cpp" line="154" />
+            <source>Export Failed</source>
+            <translation>Error al exportar</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::schematic::SchematicCanvas</name>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="358" />
+            <source>Mode: Select</source>
+            <translation>Modo: Seleccionar</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="376" />
+            <source>Mode: Place %1</source>
+            <translation>Modo: Colocar %1</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="388" />
+            <source>Mode: Wire</source>
+            <translation>Modo: Cable</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="398" />
+            <source>Mode: Label</source>
+            <translation>Modo: Etiqueta</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="421" />
+            <source>Mode: Place Equations Block</source>
+            <translation>Modo: Colocar bloque de ecuaciones</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="422" />
+            <source>Mode: Place Lcapy Box</source>
+            <translation>Modo: Colocar bloque Lcapy</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="423" />
+            <source>Mode: Place Code Block</source>
+            <translation>Modo: Colocar bloque de código</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="450" />
+            <source>Mode: Place Results Table</source>
+            <translation>Modo: Colocar tabla de resultados</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="472" />
+            <source>Mode: Place Live Diagram (draw)</source>
+            <translation>Modo: Colocar diagrama en vivo (draw)</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="473" />
+            <source>Mode: Place Live Lcapy Output</source>
+            <translation>Modo: Colocar salida Lcapy en vivo</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="474" />
+            <source>Mode: Place Live Variable Display</source>
+            <translation>Modo: Colocar visor de variables en vivo</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="492" />
+            <source>Mode: Place TeX</source>
+            <translation>Modo: Colocar TeX</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="502" />
+            <source>Mode: Move Label</source>
+            <translation>Modo: Mover etiqueta</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="512" />
+            <source>Mode: Probe</source>
+            <translation>Modo: Sonda</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="780" />
+            <source>Rotate</source>
+            <translation>Rotar</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="803" />
+            <source>Mirror</source>
+            <translation>Espejo</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="1573" />
+            <source>Place Net Label</source>
+            <translation>Colocar etiqueta de nodo</translation>
+        </message>
+        <message>
+            <location filename="../src/schematic/src/schematic_canvas.cpp" line="1573" />
+            <source>Net name (e.g. in, out, vcc, 0):</source>
+            <translation>Nombre del nodo (p. ej. in, out, vcc, 0):</translation>
+        </message>
+    </context>
+</TS>

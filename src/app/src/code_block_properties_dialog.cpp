@@ -18,19 +18,19 @@ namespace qucsse::app {
 
 QList<SpiceQuickTemplate> spiceCodeQuickTemplates() {
     return {
-        {QStringLiteral("Transient Analysis (.tran)"), QStringLiteral("Transient"),
+        {QObject::tr("Transient Analysis (.tran)"), QObject::tr("Transient"),
          QStringLiteral(".tran 5u 2m"), core::CodeBlockPlacement::Footer},
-        {QStringLiteral("AC Frequency Sweep (.ac)"), QStringLiteral("AC Sweep"),
+        {QObject::tr("AC Frequency Sweep (.ac)"), QObject::tr("AC Sweep"),
          QStringLiteral(".ac dec 20 10 1Meg"), core::CodeBlockPlacement::Footer},
-        {QStringLiteral("DC Sweep (.dc)"), QStringLiteral("DC Sweep"),
+        {QObject::tr("DC Sweep (.dc)"), QObject::tr("DC Sweep"),
          QStringLiteral(".dc V1 0 5 0.1"), core::CodeBlockPlacement::Footer},
-        {QStringLiteral("Operating Point (.op)"), QStringLiteral("Operating Point"),
+        {QObject::tr("Operating Point (.op)"), QObject::tr("Operating Point"),
          QStringLiteral(".op"), core::CodeBlockPlacement::Footer},
-        {QStringLiteral("Parameters (.param)"), QStringLiteral("Parameters"),
+        {QObject::tr("Parameters (.param)"), QObject::tr("Parameters"),
          QStringLiteral(".param Rval=1k Cval=100n"), core::CodeBlockPlacement::Header},
-        {QStringLiteral("Include Model Library (.include)"), QStringLiteral("Includes"),
+        {QObject::tr("Include Model Library (.include)"), QObject::tr("Includes"),
          QStringLiteral(".include \"models.lib\""), core::CodeBlockPlacement::Header},
-        {QStringLiteral("NGSpice Control Script (.control)"), QStringLiteral("Control Script"),
+        {QObject::tr("NGSpice Control Script (.control)"), QObject::tr("Control Script"),
          QStringLiteral(".control\nrun\nwrite out.raw\n.endc"), core::CodeBlockPlacement::Footer},
     };
 }

@@ -228,6 +228,36 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
             if (!sc.latex.isEmpty()) {
                 so.insert(QStringLiteral("latex"), sc.latex);
             }
+            if (!sc.targetFilter.isEmpty()) {
+                so.insert(QStringLiteral("targetFilter"), sc.targetFilter);
+            }
+            if (!sc.variablesText.isEmpty()) {
+                so.insert(QStringLiteral("variablesText"), sc.variablesText);
+            }
+            if (!sc.texCode.isEmpty()) {
+                so.insert(QStringLiteral("texCode"), sc.texCode);
+            }
+            if (sc.texAdvancedMode) {
+                so.insert(QStringLiteral("texAdvancedMode"), true);
+            }
+            if (!sc.texPreamble.isEmpty()) {
+                so.insert(QStringLiteral("texPreamble"), sc.texPreamble);
+            }
+            if (!sc.showFrame) {
+                so.insert(QStringLiteral("showFrame"), false);
+            }
+            if (sc.analysisType == QStringLiteral("live_vars")) {
+                so.insert(QStringLiteral("complexFormat"), complexFormatToString(sc.complexFormat));
+                so.insert(QStringLiteral("precision"), sc.precision);
+            }
+            if (!sc.cachedSvg.trimmed().isEmpty()) {
+                const QByteArray compressed = qCompress(sc.cachedSvg.toUtf8(), 9);
+                so.insert(QStringLiteral("cachedSvgZ"),
+                          QString::fromLatin1(compressed.toBase64()));
+                const QString hash =
+                    sc.cachedSvgHash.isEmpty() ? sc.computeSourceHash() : sc.cachedSvgHash;
+                so.insert(QStringLiteral("cachedSvgHash"), hash);
+            }
             so.insert(QStringLiteral("x"), sc.position.x());
             so.insert(QStringLiteral("y"), sc.position.y());
             scArr.append(so);
@@ -454,6 +484,23 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         sc.omegaUnit = so.value(QStringLiteral("omegaUnit")).toString(QStringLiteral("rad/s"));
         sc.summaryText = so.value(QStringLiteral("summaryText")).toString();
         sc.latex = so.value(QStringLiteral("latex")).toString();
+        sc.targetFilter = so.value(QStringLiteral("targetFilter")).toString();
+        sc.variablesText = so.value(QStringLiteral("variablesText")).toString();
+        sc.texCode = so.value(QStringLiteral("texCode")).toString();
+        sc.texAdvancedMode = so.value(QStringLiteral("texAdvancedMode")).toBool(false);
+        sc.texPreamble = so.value(QStringLiteral("texPreamble")).toString();
+        sc.showFrame = so.value(QStringLiteral("showFrame")).toBool(true);
+        sc.complexFormat = complexFormatFromString(
+            so.value(QStringLiteral("complexFormat")).toString(), ComplexFormat::Both);
+        sc.precision = std::clamp(so.value(QStringLiteral("precision")).toInt(4), 2, 8);
+        const QString svgZ = so.value(QStringLiteral("cachedSvgZ")).toString();
+        if (!svgZ.isEmpty()) {
+            const QByteArray raw = qUncompress(QByteArray::fromBase64(svgZ.toLatin1()));
+            if (!raw.isEmpty()) {
+                sc.cachedSvg = QString::fromUtf8(raw);
+            }
+        }
+        sc.cachedSvgHash = so.value(QStringLiteral("cachedSvgHash")).toString();
         sc.position = QPointF(so.value(QStringLiteral("x")).toDouble(),
                               so.value(QStringLiteral("y")).toDouble());
         doc.addSymbolicCard(std::move(sc));

@@ -3,6 +3,7 @@
 #include "qucsse/simulation/ngspice_backend.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
+#include <QMap>
 #include <QObject>
 #include <QProcess>
 #include <QString>
@@ -20,6 +21,8 @@ public:
     ~NgspiceRunner() override;
 
     bool isRunning() const;
+    void setExecutableOverrides(const QMap<QString, QString> &overrides);
+    QString executableOverride(const QString &engineId) const;
     SimulatorInfo detectBackend() const;
     SimulatorInfo detectEngine(const QString &engineId) const;
 
@@ -42,6 +45,7 @@ private slots:
 
 private:
     NgspiceBackend m_backend;
+    QMap<QString, QString> m_executableOverrides;
     QProcess *m_process = nullptr;
     std::unique_ptr<QTemporaryDir> m_tempDir;
     QString m_activeNetlistPath;

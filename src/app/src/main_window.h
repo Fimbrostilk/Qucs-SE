@@ -2,12 +2,14 @@
 
 #include "qucsse/core/symbol_library.h"
 #include "qucsse/schematic/code_syntax_highlighter.h"
+#include "qucsse/schematic/schematic_appearance.h"
 #include "qucsse/schematic/schematic_canvas.h"
 #include "qucsse/simulation/ngspice_runner.h"
 
 #include <QList>
 #include <QMainWindow>
 #include <QMap>
+#include <QPointer>
 
 #include <memory>
 
@@ -38,6 +40,7 @@ class SchematicCanvas;
 
 namespace qucsse::app {
 
+struct AppPreferences;
 class ComponentPaletteWidget;
 class OutputPanelWidget;
 class PropertyInspectorWidget;
@@ -56,6 +59,7 @@ private slots:
     void newSchematic();
     void openSchematicFile();
     void openSchematicPath(const QString &filePath);
+    void openExampleSchematic(const QString &filePath);
     void saveSchematicFile();
     void saveSchematicFileAs();
     void closeCurrentSchematicTab();
@@ -82,6 +86,8 @@ private slots:
     void openComponentPropertiesDialog(const QString &compId);
     void openCodeBlockPropertiesDialog(const QString &codeBlockId);
     void openResultTablePropertiesDialog(const QString &tableId);
+    void openSymbolicCardPropertiesDialog(const QString &cardId);
+    void createTexBlockAt(const QPointF &scenePos);
     void openLabelRenameDialog(const QString &labelId);
     void showAboutDialog();
 
@@ -90,9 +96,12 @@ private slots:
 private:
     void setupDocks();
     void setupMenusAndToolbars();
+    void populateExamplesMenu(QMenu *menu);
+    QString findExamplesRootDir() const;
     void setupStatusBar();
     void loadPreferences();
     void savePreferences();
+    void applyPreferences(const AppPreferences &updated, bool applyDockVisibility);
     void applyStartupDocks();
     void applyStatusBarVisibility();
     void rebuildMainToolbar();
@@ -101,6 +110,8 @@ private:
     void applyActiveEngineUi(const QString &engineId);
     void updateEngineStatusBadge();
     void executeLcapyScriptFromEditor();
+    bool isTexCompilerAvailable() const;
+    void renderSymbolicCardSvg(const core::SymbolicCardInstance &card);
     void rehydrateSymbolicCardSvgs(schematic::SchematicCanvas *canvas);
     void onPythonBridgeResponse(quint64 requestId, const QJsonObject &result, const QString &error);
     QStringList activeSymbolSearchPaths() const;
@@ -166,6 +177,7 @@ private:
 
     quint64 m_pendingLcapySyncId = 0;
     quint64 m_pendingLcapyRunId = 0;
+    QPointer<schematic::SchematicCanvas> m_pendingLcapyRunCanvas;
     bool m_runLcapyAfterSync = false;
     QMap<quint64, QString> m_pendingCardSvgIds;
 
@@ -182,11 +194,17 @@ private:
     bool m_statusShowNgspiceVersion = true;
 
     schematic::WheelBehavior m_wheelBehavior = schematic::WheelBehavior::PanWithCtrlZoom;
+    schematic::SchematicAppearance m_appearance;
     bool m_showScrollBars = true;
+    QString m_uiLanguage = QStringLiteral("system");
     int m_gridStep = 20;
 
     QStringList m_userSymbolPaths;
+    QString m_ngspiceExecutable;
+    QString m_xyceExecutable;
+    QString m_spiceOpusExecutable;
     QString m_pythonExecutable;
+    QString m_latexBinDir;
 };
 
 } // namespace qucsse::app

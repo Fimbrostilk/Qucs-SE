@@ -99,15 +99,32 @@ bool NgspiceRunner::isRunning() const {
     return m_process->state() != QProcess::NotRunning;
 }
 
+void NgspiceRunner::setExecutableOverrides(const QMap<QString, QString> &overrides) {
+    m_executableOverrides.clear();
+    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
+        const QString val = it.value().trimmed();
+        if (!val.isEmpty()) {
+            m_executableOverrides.insert(it.key().trimmed().toLower(), val);
+        }
+    }
+}
+
+QString NgspiceRunner::executableOverride(const QString &engineId) const {
+    return m_executableOverrides.value(engineId.trimmed().toLower());
+}
+
 SimulatorInfo NgspiceRunner::detectBackend() const {
-    return m_backend.detect();
+    return detectEngine(QStringLiteral("ngspice"));
 }
 
 SimulatorInfo NgspiceRunner::detectEngine(const QString &engineId) const {
-    if (engineId.isEmpty() || engineId.compare(QStringLiteral("ngspice"), Qt::CaseInsensitive) == 0) {
+    const QString key =
+        engineId.trimmed().isEmpty() ? QStringLiteral("ngspice") : engineId.trimmed().toLower();
+    const QString ov = m_executableOverrides.value(key);
+    if (key == QStringLiteral("ngspice") && ov.isEmpty()) {
         return m_backend.detect();
     }
-    return SimulationEngineRegistry::detectCliEngine(engineId);
+    return SimulationEngineRegistry::detectCliEngine(key, ov);
 }
 
 void NgspiceRunner::runNetlist(const QString &netlist, const QString &workingDirectory) {

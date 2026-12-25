@@ -2,6 +2,7 @@
 
 #include "code_block_properties_dialog.h"
 #include "scroll_fade_overlay.h"
+#include "tex_block_dialog.h"
 #include "qucsse/integrations/text_editor_host.h"
 
 #include <QCheckBox>
@@ -68,11 +69,23 @@ PropertyInspectorWidget::PropertyInspectorWidget(QWidget *parent) : QWidget(pare
     m_rtTimer->setInterval(kLiveDebounceMs);
     connect(m_rtTimer, &QTimer::timeout, this, &PropertyInspectorWidget::flushResultTableEdit);
 
+    m_dcTimer = new QTimer(this);
+    m_dcTimer->setSingleShot(true);
+    m_dcTimer->setInterval(kLiveDebounceMs);
+    connect(m_dcTimer, &QTimer::timeout, this, &PropertyInspectorWidget::flushSymbolicCardEdit);
+
+    m_texTimer = new QTimer(this);
+    m_texTimer->setSingleShot(true);
+    m_texTimer->setInterval(650);
+    connect(m_texTimer, &QTimer::timeout, this, &PropertyInspectorWidget::flushTexBlockEdit);
+
     setupDocumentPage();
     setupComponentPage();
     setupCodeBlockPage();
     setupLabelPage();
     setupResultTablePage();
+    setupDisplayCardPage();
+    setupTexBlockPage();
 
     m_stack->setCurrentIndex(PageDocument);
 }
@@ -97,11 +110,21 @@ void PropertyInspectorWidget::setScrollBarsVisible(bool visible) {
         m_rtRowsTable->setVerticalScrollBarPolicy(policy);
         m_rtRowsTable->setHorizontalScrollBarPolicy(policy);
     }
+    if (m_dcVarsEdit) {
+        m_dcVarsEdit->setVerticalScrollBarPolicy(policy);
+        m_dcVarsEdit->setHorizontalScrollBarPolicy(policy);
+    }
 }
 
 void PropertyInspectorWidget::setKateViMode(bool enabled) {
     if (m_cbCodeEditor) {
         m_cbCodeEditor->setViModeEnabled(enabled);
+    }
+    if (m_texPreambleEditor) {
+        m_texPreambleEditor->setViModeEnabled(enabled);
+    }
+    if (m_texEditor) {
+        m_texEditor->setViModeEnabled(enabled);
     }
 }
 
@@ -532,6 +555,152 @@ void PropertyInspectorWidget::setupResultTablePage() {
     m_stack->addWidget(page);
 }
 
+void PropertyInspectorWidget::setupDisplayCardPage() {
+    auto *page = new QWidget(m_stack);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setSpacing(8);
+
+    auto *metaGroup = new QGroupBox(tr("Live Display Block"), page);
+    auto *form = new QFormLayout(metaGroup);
+
+    m_dcTitleEdit = new QLineEdit(metaGroup);
+    connect(m_dcTitleEdit, &QLineEdit::textEdited, this,
+            [this]() { scheduleDisplayCardEdit(false); });
+    form->addRow(tr("Title:"), m_dcTitleEdit);
+
+    m_dcModeCombo = new QComboBox(metaGroup);
+    m_dcModeCombo->addItem(tr("Variables (All Simulators)"), QStringLiteral("live_vars"));
+    m_dcModeCombo->addItem(tr("Lcapy show() Output"), QStringLiteral("live_show"));
+    m_dcModeCombo->addItem(tr("Lcapy draw() Diagram"), QStringLiteral("live_draw"));
+    connect(m_dcModeCombo, &QComboBox::currentIndexChanged, this, [this]() {
+        const QString mode = m_dcModeCombo->currentData().toString();
+        const bool showFilter =
+            (mode == QStringLiteral("live_show") || mode == QStringLiteral("live_draw"));
+        const bool showVars = (mode == QStringLiteral("live_vars"));
+        if (m_dcFilterLabel) m_dcFilterLabel->setVisible(showFilter);
+        if (m_dcFilterEdit) m_dcFilterEdit->setVisible(showFilter);
+        if (m_dcVarsLabel) m_dcVarsLabel->setVisible(showVars);
+        if (m_dcVarsEdit) m_dcVarsEdit->setVisible(showVars);
+        if (m_dcSpiceRowWidget) m_dcSpiceRowWidget->setVisible(showVars);
+        scheduleDisplayCardEdit(true);
+    });
+    form->addRow(tr("Mode:"), m_dcModeCombo);
+
+    m_dcShowFrameCheck = new QCheckBox(tr("Show frame && title"), metaGroup);
+    connect(m_dcShowFrameCheck, &QCheckBox::toggled, this,
+            [this]() { scheduleDisplayCardEdit(true); });
+    form->addRow(QString(), m_dcShowFrameCheck);
+
+    m_dcFilterLabel = new QLabel(tr("Target / Filter:"), metaGroup);
+    m_dcFilterEdit = new QLineEdit(metaGroup);
+    m_dcFilterEdit->setPlaceholderText(tr("Optional title, label, index, or variable"));
+    connect(m_dcFilterEdit, &QLineEdit::textEdited, this,
+            [this]() { scheduleDisplayCardEdit(false); });
+    form->addRow(m_dcFilterLabel, m_dcFilterEdit);
+
+    layout->addWidget(metaGroup);
+
+    m_dcVarsLabel = new QLabel(tr("Variables / Expressions (empty = auto all):"), page);
+    m_dcVarsLabel->setWordWrap(true);
+    layout->addWidget(m_dcVarsLabel);
+
+    m_dcVarsEdit = new QPlainTextEdit(page);
+    m_dcVarsEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_dcVarsEdit->setMinimumHeight(110);
+    m_dcVarsEdit->setPlaceholderText(tr("Z\nH\nV_out"));
+    connect(m_dcVarsEdit, &QPlainTextEdit::textChanged, this,
+            [this]() { scheduleDisplayCardEdit(false); });
+    layout->addWidget(m_dcVarsEdit, 1);
+
+    m_dcSpiceRowWidget = new QWidget(page);
+    auto *spiceRow = new QHBoxLayout(m_dcSpiceRowWidget);
+    spiceRow->setContentsMargins(0, 0, 0, 0);
+    m_dcComplexCombo = new QComboBox(m_dcSpiceRowWidget);
+    m_dcComplexCombo->addItem(tr("Both"), static_cast<int>(core::ComplexFormat::Both));
+    m_dcComplexCombo->addItem(tr("Polar"), static_cast<int>(core::ComplexFormat::Polar));
+    m_dcComplexCombo->addItem(tr("Rect"), static_cast<int>(core::ComplexFormat::Rectangular));
+    m_dcComplexCombo->addItem(tr("dB∠"), static_cast<int>(core::ComplexFormat::DbAngle));
+    connect(m_dcComplexCombo, &QComboBox::currentIndexChanged, this,
+            [this]() { scheduleDisplayCardEdit(true); });
+    m_dcPrecisionSpin = new QSpinBox(m_dcSpiceRowWidget);
+    m_dcPrecisionSpin->setRange(2, 8);
+    connect(m_dcPrecisionSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this]() { scheduleDisplayCardEdit(true); });
+    spiceRow->addWidget(new QLabel(tr("SPICE:"), m_dcSpiceRowWidget));
+    spiceRow->addWidget(m_dcComplexCombo, 1);
+    spiceRow->addWidget(new QLabel(tr("Digits:"), m_dcSpiceRowWidget));
+    spiceRow->addWidget(m_dcPrecisionSpin);
+    layout->addWidget(m_dcSpiceRowWidget);
+
+    layout->addStretch(1);
+    m_stack->addWidget(page);
+}
+
+void PropertyInspectorWidget::setupTexBlockPage() {
+    auto *page = new QWidget(m_stack);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(6, 6, 6, 6);
+    layout->setSpacing(8);
+
+    auto *metaGroup = new QGroupBox(tr("TeX"), page);
+    auto *form = new QFormLayout(metaGroup);
+
+    m_texTitleEdit = new QLineEdit(metaGroup);
+    m_texTitleEdit->setPlaceholderText(tr("Optional title"));
+    connect(m_texTitleEdit, &QLineEdit::textEdited, this,
+            [this]() { scheduleTexBlockEdit(false); });
+    form->addRow(tr("Title:"), m_texTitleEdit);
+
+    m_texShowFrameCheck = new QCheckBox(tr("Show frame && title"), metaGroup);
+    connect(m_texShowFrameCheck, &QCheckBox::toggled, this,
+            [this]() { scheduleTexBlockEdit(true); });
+    form->addRow(QString(), m_texShowFrameCheck);
+
+    m_texAdvancedCheck = new QCheckBox(tr("Advanced Mode (custom preamble)"), metaGroup);
+    connect(m_texAdvancedCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (m_texPreambleGroup) {
+            m_texPreambleGroup->setVisible(checked);
+        }
+        if (checked && m_texPreambleEditor &&
+            m_texPreambleEditor->text().trimmed().isEmpty()) {
+            m_texPreambleEditor->setText(TexBlockDialog::defaultTexPreamble());
+        }
+        scheduleTexBlockEdit(true);
+    });
+    form->addRow(QString(), m_texAdvancedCheck);
+
+    layout->addWidget(metaGroup);
+
+    auto *preGroup = new QGroupBox(tr("LaTeX Preamble (Kate)"), page);
+    m_texPreambleGroup = preGroup;
+    auto *pLay = new QVBoxLayout(preGroup);
+    m_texPreambleEditor = integrations::createTextEditorHost(preGroup, this);
+    m_texPreambleEditor->setHighlightingMode(QStringLiteral("LaTeX"));
+    m_texPreambleEditor->widget()->setMinimumHeight(110);
+    connect(m_texPreambleEditor, &integrations::ITextEditorHost::textChanged, this,
+            [this]() { scheduleTexBlockEdit(false); });
+    pLay->addWidget(m_texPreambleEditor->widget(), 1);
+    preGroup->setVisible(false);
+    layout->addWidget(preGroup);
+
+    auto *texGroup = new QGroupBox(tr("TeX (Kate)"), page);
+    auto *tLay = new QVBoxLayout(texGroup);
+    m_texEditor = integrations::createTextEditorHost(texGroup, this);
+    m_texEditor->setHighlightingMode(QStringLiteral("LaTeX"));
+    m_texEditor->widget()->setMinimumHeight(200);
+    connect(m_texEditor, &integrations::ITextEditorHost::textChanged, this,
+            [this]() { scheduleTexBlockEdit(false); });
+    tLay->addWidget(m_texEditor->widget(), 1);
+
+    auto *renderBtn = new QPushButton(tr("Render TeX Now"), texGroup);
+    connect(renderBtn, &QPushButton::clicked, this, [this]() { scheduleTexBlockEdit(true); });
+    tLay->addWidget(renderBtn);
+
+    layout->addWidget(texGroup, 1);
+    m_stack->addWidget(page);
+}
+
 void PropertyInspectorWidget::showDocument(const QString &title, int codeBlockCount) {
     if (m_selfUpdating) {
         return;
@@ -539,6 +708,9 @@ void PropertyInspectorWidget::showDocument(const QString &title, int codeBlockCo
     m_compTimer->stop();
     m_cbTimer->stop();
     m_labelTimer->stop();
+    m_rtTimer->stop();
+    m_dcTimer->stop();
+    m_texTimer->stop();
 
     m_loadingUi = true;
     m_docTitleEdit->setText(title);
@@ -559,6 +731,9 @@ void PropertyInspectorWidget::showComponent(const core::ComponentInstance &comp,
     m_cbTimer->stop();
     m_labelTimer->stop();
     m_compTimer->stop();
+    m_rtTimer->stop();
+    m_dcTimer->stop();
+    m_texTimer->stop();
 
     m_loadingUi = true;
     m_activeComponent = comp;
@@ -644,6 +819,9 @@ void PropertyInspectorWidget::showCodeBlock(const core::CodeBlockInstance &block
     m_compTimer->stop();
     m_labelTimer->stop();
     m_cbTimer->stop();
+    m_rtTimer->stop();
+    m_dcTimer->stop();
+    m_texTimer->stop();
 
     m_loadingUi = true;
     m_activeCodeBlock = block;
@@ -678,6 +856,9 @@ void PropertyInspectorWidget::showLabel(const core::NetLabel &label) {
     m_compTimer->stop();
     m_cbTimer->stop();
     m_labelTimer->stop();
+    m_rtTimer->stop();
+    m_dcTimer->stop();
+    m_texTimer->stop();
 
     m_loadingUi = true;
     m_activeLabelId = label.id;
@@ -695,6 +876,8 @@ void PropertyInspectorWidget::showResultTable(const core::ResultTableInstance &t
     m_cbTimer->stop();
     m_labelTimer->stop();
     m_rtTimer->stop();
+    m_dcTimer->stop();
+    m_texTimer->stop();
 
     m_loadingUi = true;
     m_activeResultTable = table;
@@ -724,6 +907,79 @@ void PropertyInspectorWidget::showResultTable(const core::ResultTableInstance &t
     }
 
     m_stack->setCurrentIndex(PageResultTable);
+    m_loadingUi = false;
+}
+
+void PropertyInspectorWidget::showSymbolicCard(const core::SymbolicCardInstance &card) {
+    if (m_selfUpdating) {
+        return;
+    }
+    m_docTimer->stop();
+    m_compTimer->stop();
+    m_cbTimer->stop();
+    m_labelTimer->stop();
+    m_rtTimer->stop();
+    m_dcTimer->stop();
+    m_texTimer->stop();
+
+    m_loadingUi = true;
+    m_activeCard = card;
+
+    if (card.isTexBlock()) {
+        m_texTitleEdit->setText(card.title);
+        m_texShowFrameCheck->setChecked(card.showFrame);
+        m_texAdvancedCheck->setChecked(card.texAdvancedMode);
+        if (m_texPreambleGroup) {
+            m_texPreambleGroup->setVisible(card.texAdvancedMode);
+        }
+        if (m_texPreambleEditor) {
+            m_texPreambleEditor->setText(
+                card.texPreamble.isEmpty() ? TexBlockDialog::defaultTexPreamble()
+                                           : card.texPreamble);
+            m_texPreambleEditor->setHighlightingMode(QStringLiteral("LaTeX"));
+        }
+        if (m_texEditor) {
+            m_texEditor->setText(card.texCode);
+            m_texEditor->setHighlightingMode(QStringLiteral("LaTeX"));
+        }
+        m_stack->setCurrentIndex(PageTexBlock);
+        m_loadingUi = false;
+        return;
+    }
+
+    m_dcTitleEdit->setText(card.title);
+    // Ensure static snapshot types are selectable if present
+    while (m_dcModeCombo->count() > 3) {
+        m_dcModeCombo->removeItem(3);
+    }
+    if (!card.isLiveDisplay()) {
+        m_dcModeCombo->addItem(tr("Static Embedded Snapshot"), card.analysisType);
+    }
+    const int mIdx = m_dcModeCombo->findData(card.analysisType);
+    if (mIdx >= 0) {
+        m_dcModeCombo->setCurrentIndex(mIdx);
+    }
+    m_dcShowFrameCheck->setChecked(card.showFrame);
+    m_dcFilterEdit->setText(card.targetFilter);
+    if (m_dcVarsEdit->toPlainText() != card.variablesText) {
+        m_dcVarsEdit->setPlainText(card.variablesText);
+    }
+    const int cIdx = m_dcComplexCombo->findData(static_cast<int>(card.complexFormat));
+    if (cIdx >= 0) {
+        m_dcComplexCombo->setCurrentIndex(cIdx);
+    }
+    m_dcPrecisionSpin->setValue(card.precision);
+
+    const bool showFilter = (card.analysisType == QStringLiteral("live_show") ||
+                             card.analysisType == QStringLiteral("live_draw"));
+    const bool showVars = (card.analysisType == QStringLiteral("live_vars"));
+    m_dcFilterLabel->setVisible(showFilter);
+    m_dcFilterEdit->setVisible(showFilter);
+    m_dcVarsLabel->setVisible(showVars);
+    m_dcVarsEdit->setVisible(showVars);
+    m_dcSpiceRowWidget->setVisible(showVars);
+
+    m_stack->setCurrentIndex(PageDisplayCard);
     m_loadingUi = false;
 }
 
@@ -761,6 +1017,30 @@ void PropertyInspectorWidget::scheduleResultTableEdit(bool immediate) {
         flushResultTableEdit();
     } else {
         m_rtTimer->start();
+    }
+}
+
+void PropertyInspectorWidget::scheduleDisplayCardEdit(bool immediate) {
+    if (m_loadingUi || m_stack->currentIndex() != PageDisplayCard || m_activeCard.id.isEmpty()) {
+        return;
+    }
+    if (immediate) {
+        m_dcTimer->stop();
+        flushSymbolicCardEdit();
+    } else {
+        m_dcTimer->start();
+    }
+}
+
+void PropertyInspectorWidget::scheduleTexBlockEdit(bool immediate) {
+    if (m_loadingUi || m_stack->currentIndex() != PageTexBlock || m_activeCard.id.isEmpty()) {
+        return;
+    }
+    if (immediate) {
+        m_texTimer->stop();
+        flushTexBlockEdit();
+    } else {
+        m_texTimer->start();
     }
 }
 
@@ -868,6 +1148,41 @@ core::ResultTableInstance PropertyInspectorWidget::collectResultTableState() con
     return out;
 }
 
+core::SymbolicCardInstance PropertyInspectorWidget::collectDisplayCardState() const {
+    core::SymbolicCardInstance out = m_activeCard;
+    out.title = m_dcTitleEdit->text().trimmed();
+    out.analysisType = m_dcModeCombo->currentData().toString();
+    out.showFrame = m_dcShowFrameCheck->isChecked();
+    out.targetFilter = m_dcFilterEdit->text().trimmed();
+    out.variablesText = m_dcVarsEdit->toPlainText();
+    out.complexFormat =
+        static_cast<core::ComplexFormat>(m_dcComplexCombo->currentData().toInt());
+    out.precision = m_dcPrecisionSpin->value();
+    return out;
+}
+
+core::SymbolicCardInstance PropertyInspectorWidget::collectTexBlockState() const {
+    core::SymbolicCardInstance out = m_activeCard;
+    out.analysisType = QStringLiteral("tex_block");
+    out.title = m_texTitleEdit->text().trimmed();
+    out.showFrame = m_texShowFrameCheck->isChecked();
+    out.texAdvancedMode = m_texAdvancedCheck->isChecked();
+    if (m_texPreambleEditor && out.texAdvancedMode) {
+        out.texPreamble = m_texPreambleEditor->text();
+    }
+    if (m_texEditor) {
+        out.texCode = m_texEditor->text();
+    }
+    if (out.texCode != m_activeCard.texCode ||
+        out.texAdvancedMode != m_activeCard.texAdvancedMode ||
+        out.texPreamble != m_activeCard.texPreamble) {
+        out.cachedSvg.clear();
+        out.cachedSvgHash.clear();
+        out.runtimeStatus.clear();
+    }
+    return out;
+}
+
 void PropertyInspectorWidget::flushComponentEdit() {
     if (m_loadingUi || m_activeComponent.id.isEmpty()) {
         return;
@@ -895,6 +1210,26 @@ void PropertyInspectorWidget::flushResultTableEdit() {
     m_activeResultTable = collectResultTableState();
     m_selfUpdating = true;
     emit resultTableEdited(m_activeResultTable, true);
+    m_selfUpdating = false;
+}
+
+void PropertyInspectorWidget::flushSymbolicCardEdit() {
+    if (m_loadingUi || m_activeCard.id.isEmpty()) {
+        return;
+    }
+    m_activeCard = collectDisplayCardState();
+    m_selfUpdating = true;
+    emit symbolicCardEdited(m_activeCard, true);
+    m_selfUpdating = false;
+}
+
+void PropertyInspectorWidget::flushTexBlockEdit() {
+    if (m_loadingUi || m_activeCard.id.isEmpty()) {
+        return;
+    }
+    m_activeCard = collectTexBlockState();
+    m_selfUpdating = true;
+    emit symbolicCardEdited(m_activeCard, true);
     m_selfUpdating = false;
 }
 

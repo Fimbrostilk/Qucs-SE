@@ -266,6 +266,62 @@ class TestQucsSePythonPackage(unittest.TestCase):
             self.assertTrue(diag["ok"], diag.get("error"))
             self.assertIn("<svg", diag["svg"])
 
+    @unittest.skipUnless(HAS_LCAPY, "lcapy not installed in test python interpreter")
+    def test_lcapy_live_display_targets_and_auto_tex_svg(self) -> None:
+        from qucsse_py import build_lcapy_script, run_lcapy_script
+        from qucsse_py.lcapy_bridge import render_tex_to_svg
+
+        sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
+        sch.code_blocks.append(
+            {
+                "title": "Analysis",
+                "kind": "lcapy_code",
+                "enabled": True,
+                "order": 0,
+                "code": (
+                    "H = cct_sym.transfer('in', 0, 'out', 0)(s).simplify()\n"
+                    "sm = cct_sym.s_model()\n"
+                    "show('H(s)', H)\n"
+                    "draw('s-Domain Model', sm)\n"
+                ),
+            }
+        )
+        built = build_lcapy_script(sch)
+        run = run_lcapy_script(
+            built["script"],
+            schematic=sch,
+            fg_hex="#e6e6e6",
+            render_svg=True,
+            display_targets=[
+                {"id": "c-show", "mode": "show", "target": ""},
+                {"id": "c-draw", "mode": "draw", "target": "s-Domain Model"},
+                {"id": "c-vars", "mode": "variables", "variables": ["H"]},
+                {"id": "c-var-diag", "mode": "variables", "variables": ["sm"]},
+            ],
+        )
+        self.assertTrue(run["ok"], run.get("error"))
+        updates = {u["id"]: u for u in run["display_updates"]}
+        self.assertTrue(updates["c-show"]["ok"])
+        self.assertIn("<svg", updates["c-show"]["svg"])
+        self.assertTrue(updates["c-draw"]["ok"])
+        self.assertTrue(updates["c-draw"]["is_diagram"])
+        self.assertIn("<svg", updates["c-draw"]["svg"])
+        self.assertTrue(updates["c-vars"]["ok"])
+        self.assertIn(r"\frac", updates["c-vars"]["latex"])
+        self.assertIn("<svg", updates["c-vars"]["svg"])
+        self.assertTrue(updates["c-var-diag"]["ok"])
+        self.assertTrue(updates["c-var-diag"]["is_diagram"])
+        self.assertIn("<svg", updates["c-var-diag"]["svg"])
+
+        tex_math = render_tex_to_svg(
+            r"Z(\jw) = R + \frac{1}{\jw C} \\ |Z| = \sqrt{R^2 + (\omega C)^{-2}}",
+            fg_hex="#e6e6e6",
+            mode="auto",
+            preamble="\\usepackage{amsmath,amssymb}\n\\newcommand{\\jw}{\\mathrm{j}\\omega}",
+        )
+        self.assertTrue(tex_math["ok"], tex_math.get("error"))
+        self.assertIn("<svg", tex_math["svg"])
+
 
 if __name__ == "__main__":
     unittest.main()

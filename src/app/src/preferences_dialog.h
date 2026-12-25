@@ -1,5 +1,6 @@
 #pragma once
 
+#include "qucsse/schematic/schematic_appearance.h"
 #include "qucsse/schematic/schematic_canvas.h"
 
 #include <QDialog>
@@ -7,10 +8,13 @@
 
 class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPushButton;
 class QSpinBox;
+class QStackedWidget;
 
 namespace qucsse::integrations {
 class ITextEditorHost;
@@ -18,11 +22,17 @@ class ITextEditorHost;
 
 namespace qucsse::app {
 
+class AppearancePreviewWidget;
+class ColorSwatchButton;
+
 struct AppPreferences {
     schematic::WheelBehavior wheelBehavior = schematic::WheelBehavior::PanWithCtrlZoom;
     bool showScrollBars = true;
     int gridStep = 20;
     bool kateViMode = false;
+    QString uiLanguage = QStringLiteral("system"); // "system", "en", "es"
+
+    schematic::SchematicAppearance appearance;
 
     bool showPaletteOnStart = true;
     bool showFilesOnStart = true;
@@ -37,7 +47,11 @@ struct AppPreferences {
     bool statusShowNgspiceVersion = true;
 
     QStringList userSymbolPaths;
+    QString ngspiceExecutable;
+    QString xyceExecutable;
+    QString spiceOpusExecutable;
     QString pythonExecutable;
+    QString latexBinDir;
 };
 
 class PreferencesDialog : public QDialog {
@@ -51,14 +65,27 @@ public:
 
     AppPreferences preferences() const;
 
+signals:
+    void preferencesApplied(const qucsse::app::AppPreferences &prefs);
+
 private:
+    void loadFromPreferences(const AppPreferences &prefs);
+    void applyAppearanceToWidgets(const schematic::SchematicAppearance &app);
+    schematic::SchematicAppearance collectAppearance() const;
+    void refreshAppearancePreview();
+    void restoreDefaults();
     void testPythonEnvironment();
+    void testSpiceSimulators();
 
-    QComboBox *m_wheelCombo = nullptr;
-    QCheckBox *m_showScrollBarsCheck = nullptr;
-    QSpinBox *m_gridStepSpin = nullptr;
-    QCheckBox *m_viModeCheck = nullptr;
+    QString m_projectDir;
+    bool m_supportsVi = false;
 
+    QListWidget *m_sidebar = nullptr;
+    QLabel *m_pageTitleLabel = nullptr;
+    QLabel *m_pageDescLabel = nullptr;
+    QStackedWidget *m_pages = nullptr;
+
+    // General & Workspace page
     QCheckBox *m_showPaletteCheck = nullptr;
     QCheckBox *m_showFilesCheck = nullptr;
     QCheckBox *m_showEditorCheck = nullptr;
@@ -66,15 +93,48 @@ private:
     QCheckBox *m_showSimOutputCheck = nullptr;
     QCheckBox *m_showPlotCheck = nullptr;
     QCheckBox *m_autoShowSimCheck = nullptr;
-
-    QCheckBox *m_statusShowZoomCheck = nullptr;
-    QCheckBox *m_statusShowCoordsCheck = nullptr;
     QCheckBox *m_statusShowNgspiceCheck = nullptr;
+    QCheckBox *m_statusShowCoordsCheck = nullptr;
+    QCheckBox *m_statusShowZoomCheck = nullptr;
+    QCheckBox *m_showScrollBarsCheck = nullptr;
+    QComboBox *m_languageCombo = nullptr;
 
+    // Schematic page
+    QComboBox *m_wheelCombo = nullptr;
+    QSpinBox *m_gridStepSpin = nullptr;
+    QComboBox *m_gridStyleCombo = nullptr;
+    QDoubleSpinBox *m_wireWidthSpin = nullptr;
+    QDoubleSpinBox *m_symbolWidthScaleSpin = nullptr;
+
+    // Appearance page
+    AppearancePreviewWidget *m_previewWidget = nullptr;
+    ColorSwatchButton *m_bgColorBtn = nullptr;
+    ColorSwatchButton *m_gridColorBtn = nullptr;
+    ColorSwatchButton *m_wireColorBtn = nullptr;
+    ColorSwatchButton *m_junctionColorBtn = nullptr;
+    ColorSwatchButton *m_symbolColorBtn = nullptr;
+    ColorSwatchButton *m_textColorBtn = nullptr;
+    ColorSwatchButton *m_netLabelColorBtn = nullptr;
+    ColorSwatchButton *m_selectionColorBtn = nullptr;
+    ColorSwatchButton *m_crosshairColorBtn = nullptr;
+    QCheckBox *m_overrideCardsCheck = nullptr;
+    ColorSwatchButton *m_cardBgBtn = nullptr;
+    ColorSwatchButton *m_cardHeaderBtn = nullptr;
+    ColorSwatchButton *m_cardBorderBtn = nullptr;
+    ColorSwatchButton *m_cardTextBtn = nullptr;
+
+    // Editor & Libraries page
+    QCheckBox *m_viModeCheck = nullptr;
     QListWidget *m_symbolPathsList = nullptr;
+
+    // Simulators & Tools page
+    QLineEdit *m_ngspicePathEdit = nullptr;
+    QLineEdit *m_xycePathEdit = nullptr;
+    QLineEdit *m_spiceOpusPathEdit = nullptr;
+    QLabel *m_spiceStatusLabel = nullptr;
     QLineEdit *m_pythonPathEdit = nullptr;
+    QLineEdit *m_latexDirEdit = nullptr;
     QLabel *m_pythonStatusLabel = nullptr;
-    QString m_projectDir;
 };
 
 } // namespace qucsse::app

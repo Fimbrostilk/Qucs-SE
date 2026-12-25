@@ -4,6 +4,7 @@
 #include "qucsse/core/symbol_library.h"
 #include "qucsse/plotting/calculation_engine.h"
 #include "qucsse/schematic/code_syntax_highlighter.h"
+#include "qucsse/schematic/schematic_appearance.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
 #include <QGraphicsView>
@@ -24,6 +25,7 @@ class ComponentTextGraphicsItem;
 class NetLabelGraphicsItem;
 class NetLabelTagGraphicsItem;
 class ResultTableGraphicsItem;
+class SymbolicCardGraphicsItem;
 
 enum class EditorMode {
     Select,
@@ -32,6 +34,7 @@ enum class EditorMode {
     PlaceLabel,
     PlaceCodeBlock,
     PlaceResultTable,
+    PlaceSymbolicCard,
     MoveText,
     Probe,
 };
@@ -74,10 +77,14 @@ public:
     bool scrollBarsVisible() const { return m_scrollBarsVisible; }
     void setScrollBarsVisible(bool visible);
 
+    const SchematicAppearance &appearance() const { return m_appearance; }
+    void setAppearance(const SchematicAppearance &appearance);
+
     QString selectedComponentId() const;
     QString selectedLabelId() const;
     QString selectedCodeBlockId() const;
     QString selectedResultTableId() const;
+    QString selectedSymbolicCardId() const;
 
     void updateComponentProperties(const QString &compId,
                                    const QString &designator,
@@ -94,9 +101,16 @@ public:
     void addEmbeddedPlot(const QJsonObject &figureJson);
     void addCodeBlockAtSuggestedPos(core::CodeBlockInstance block);
     void addResultTableAtSuggestedPos(core::ResultTableInstance table);
+    void addSymbolicCard(core::SymbolicCardInstance card);
     void addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance card);
-    void updateSymbolicCardInstance(const core::SymbolicCardInstance &updated);
+    void updateSymbolicCardInstance(const core::SymbolicCardInstance &updated,
+                                    bool mergeable = false);
     void setSymbolicCardCachedSvg(const QString &cardId, const QString &svg);
+    void setSymbolicCardLiveOutput(const QString &cardId,
+                                   const QString &summaryText,
+                                   const QString &latex,
+                                   const QString &svg,
+                                   const QString &runtimeStatus = QString());
 
     // Called by QUndoCommand subclasses after mutating m_document.
     void notifyDocumentMutated(const QSet<QString> &preserveSelectionIds = {});
@@ -115,6 +129,11 @@ public slots:
     void startPlaceEquationsBlock();
     void startPlaceLcapyBlock(const QString &title, const QString &initialCode);
     void startPlaceResultTable();
+    void startPlaceLiveDisplay(const QString &mode = QStringLiteral("live_vars"),
+                               const QString &title = QStringLiteral("Live Display"),
+                               const QString &targetFilter = QString(),
+                               const QString &variablesText = QString());
+    void startPlaceTexBlock();
     void startDrawWire();
     void startPlaceLabel();
     void startMoveTextMode();
@@ -136,6 +155,7 @@ signals:
     void codeBlockDoubleClicked(const QString &codeBlockId);
     void resultTableDoubleClicked(const QString &resultTableId);
     void symbolicCardDoubleClicked(const QString &cardId);
+    void texBlockPlacementRequested(const QPointF &scenePos);
     void embeddedPlotDoubleClicked(const QString &embeddedPlotId);
     void netProbed(const QString &netName);
     void componentCurrentProbed(const QString &designator);
@@ -169,6 +189,7 @@ private:
     void updateGhostLabel(const QPointF &scenePos);
     void updateGhostCodeBlock(const QPointF &scenePos);
     void updateGhostResultTable(const QPointF &scenePos);
+    void updateGhostSymbolicCard(const QPointF &scenePos);
     void updateWirePreview(const QPointF &scenePos);
     void refreshCalculatedTables();
     ComponentTextGraphicsItem *findTextItemByComponentId(const QString &compId) const;
@@ -184,6 +205,7 @@ private:
 
     EditorMode m_mode = EditorMode::Select;
     WheelBehavior m_wheelBehavior = WheelBehavior::PanWithCtrlZoom;
+    SchematicAppearance m_appearance;
     bool m_scrollBarsVisible = true;
     int m_gridStep = 20;
     double m_zoomFactor = 1.0;
@@ -207,6 +229,8 @@ private:
     CodeBlockGraphicsItem *m_ghostCodeBlock = nullptr;
     core::ResultTableInstance m_placeResultTableTemplate;
     ResultTableGraphicsItem *m_ghostResultTable = nullptr;
+    core::SymbolicCardInstance m_placeSymbolicCardTemplate;
+    SymbolicCardGraphicsItem *m_ghostSymbolicCard = nullptr;
 
     // DrawWire state
     bool m_wireDrawing = false;

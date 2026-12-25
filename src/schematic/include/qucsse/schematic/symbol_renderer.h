@@ -1,6 +1,7 @@
 #pragma once
 
 #include "qucsse/core/symbol_definition.h"
+#include "qucsse/schematic/schematic_appearance.h"
 
 #include <QIcon>
 #include <QPalette>
@@ -15,7 +16,8 @@ public:
                             const core::SymbolDefinition &symbol,
                             const QPalette &palette,
                             bool selected = false,
-                            bool ghost = false);
+                            bool ghost = false,
+                            const SchematicAppearance *appearance = nullptr);
 
     static QIcon renderIcon(const core::SymbolDefinition &symbol,
                             const QPalette &palette,

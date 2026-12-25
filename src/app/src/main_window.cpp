@@ -4,6 +4,7 @@
 #include "code_block_properties_dialog.h"
 #include "component_palette_widget.h"
 #include "component_properties_dialog.h"
+#include "display_card_properties_dialog.h"
 #include "output_panel_widget.h"
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
@@ -12,6 +13,7 @@
 #include "scroll_fade_overlay.h"
 #include "subckt_wizard_dialog.h"
 #include "symbol_editor_dialog.h"
+#include "tex_block_dialog.h"
 #include "tool_dock_widget.h"
 
 #include "qucsse/core/netlist_generator.h"
@@ -37,6 +39,7 @@
 #include <QIcon>
 #include <QInputDialog>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
@@ -46,6 +49,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTimer>
@@ -181,6 +185,10 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_paletteWidget, &ComponentPaletteWidget::resultTableModeRequested, this, [this]() {
         if (m_canvas) m_canvas->startPlaceResultTable();
     });
+    connect(m_paletteWidget, &ComponentPaletteWidget::liveDisplayRequested, this,
+            [this](const QString &mode, const QString &title) {
+                if (m_canvas) m_canvas->startPlaceLiveDisplay(mode, title);
+            });
     connect(m_paletteWidget, &ComponentPaletteWidget::simulationBoxRequested, this,
             [this](const QString &title, const QString &code, const QString &kind) {
                 if (m_canvas) {
@@ -207,6 +215,17 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_inspectorWidget, &PropertyInspectorWidget::resultTableEdited, this,
             [this](const core::ResultTableInstance &updated, bool mergeable) {
                 if (m_canvas) m_canvas->updateResultTableInstance(updated, mergeable);
+            });
+    connect(m_inspectorWidget, &PropertyInspectorWidget::symbolicCardEdited, this,
+            [this](const core::SymbolicCardInstance &updated, bool mergeable) {
+                if (!m_canvas) return;
+                m_canvas->updateSymbolicCardInstance(updated, mergeable);
+                if (updated.isTexBlock() && !updated.texCode.trimmed().isEmpty()) {
+                    const auto *cur = m_canvas->document().findSymbolicCard(updated.id);
+                    if (!cur || !cur->hasFreshCachedSvg()) {
+                        renderSymbolicCardSvg(updated);
+                    }
+                }
             });
     connect(m_inspectorWidget, &PropertyInspectorWidget::labelEdited, this,
             [this](const QString &labelId, const QString &name, bool mergeable) {
@@ -299,6 +318,7 @@ MainWindow::MainWindow(QWidget *parent)
         m_canvas->setSelectMode();
         applyActiveEngineUi(m_canvas->document().simulationEngine());
     }
+    m_pythonBridge->setLatexBinDir(m_latexBinDir);
     m_pythonBridge->setPythonExecutable(m_pythonExecutable);
 }
 
@@ -466,6 +486,12 @@ void MainWindow::setupMenusAndToolbars() {
                                            &MainWindow::openSchematicFile);
     openSchAct->setShortcut(QKeySequence::Open);
 
+    auto *fileExamplesMenu = fileMenu->addMenu(
+        QIcon::fromTheme(QStringLiteral("help-contents"),
+                         QIcon::fromTheme(QStringLiteral("document-open-folder"))),
+        tr("Examples && &Tutorials"));
+    populateExamplesMenu(fileExamplesMenu);
+
     auto *saveSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save")),
                                            tr("&Save Schematic"), this,
                                            &MainWindow::saveSchematicFile);
@@ -567,6 +593,15 @@ void MainWindow::setupMenusAndToolbars() {
                        tr("Place Results &Table (Σ)"), this, [this]() {
                            if (m_canvas) m_canvas->startPlaceResultTable();
                        });
+    schMenu->addAction(QIcon::fromTheme(QStringLiteral("view-preview")),
+                       tr("Place Live &Display Block"), this, [this]() {
+                           if (!m_canvas) return;
+                           const bool isLcapy =
+                               (activeSimulationEngine() == QStringLiteral("lcapy"));
+                           m_canvas->startPlaceLiveDisplay(
+                               isLcapy ? QStringLiteral("live_show") : QStringLiteral("live_vars"),
+                               isLcapy ? tr("Lcapy Output") : tr("Variables"));
+                       });
     auto *probeAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("crosshairs")),
                                         tr("&Probe Net / Current (P)"), this, [this]() {
                                             if (m_canvas) m_canvas->startProbeMode();
@@ -603,6 +638,7 @@ void MainWindow::setupMenusAndToolbars() {
     resetViewAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
 
     viewMenu->addSeparator();
+    m_editorDock->toggleViewAction()->setText(tr("Netlist && Editor"));
     viewMenu->addAction(m_paletteDock->toggleViewAction());
     viewMenu->addAction(m_filesDock->toggleViewAction());
     viewMenu->addAction(m_editorDock->toggleViewAction());
@@ -649,6 +685,14 @@ void MainWindow::setupMenusAndToolbars() {
                          tr("Import SPICE &.subckt Symbol Wizard..."), this,
                          &MainWindow::openSubcktWizard);
     toolsMenu->addSeparator();
+    toolsMenu->addAction(
+        QIcon::fromTheme(QStringLiteral("insert-math-expression"),
+                         QIcon::fromTheme(QStringLiteral("accessories-character-map"))),
+        tr("Add &TeX..."), this, [this]() {
+            if (m_canvas) {
+                m_canvas->startPlaceTexBlock();
+            }
+        });
     m_exportLatexAction = toolsMenu->addAction(
         QIcon::fromTheme(QStringLiteral("document-export")),
         tr("Export LaTeX / &CircuiTikZ..."), this, &MainWindow::openCircuitikzExportDialog);
@@ -659,6 +703,12 @@ void MainWindow::setupMenusAndToolbars() {
 
     // Help menu
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
+    auto *helpTutorialsMenu = helpMenu->addMenu(
+        QIcon::fromTheme(QStringLiteral("help-contents"),
+                         QIcon::fromTheme(QStringLiteral("document-open-folder"))),
+        tr("&Tutorials && Examples"));
+    populateExamplesMenu(helpTutorialsMenu);
+    helpMenu->addSeparator();
     helpMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
                         &MainWindow::showAboutDialog);
 
@@ -750,6 +800,7 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
     canvas->setSymbolLibrary(&m_symbolLibrary);
     canvas->setCodeSyntaxProvider(m_canvasSyntaxProvider.get());
     canvas->setWheelBehavior(m_wheelBehavior);
+    canvas->setAppearance(m_appearance);
     canvas->setScrollBarsVisible(m_showScrollBars);
     canvas->setGridStep(m_gridStep);
     canvas->setDocument(std::move(doc));
@@ -802,14 +853,9 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
     connect(canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
             &MainWindow::openResultTablePropertiesDialog);
     connect(canvas, &schematic::SchematicCanvas::symbolicCardDoubleClicked, this,
-            [this, canvas](const QString &) {
-                if (canvas != m_canvas) {
-                    return;
-                }
-                m_outputDock->showPanel();
-                statusBar()->showMessage(
-                    tr("Edit your Lcapy box on the schematic and press F5 to recompute."), 3500);
-            });
+            &MainWindow::openSymbolicCardPropertiesDialog);
+    connect(canvas, &schematic::SchematicCanvas::texBlockPlacementRequested, this,
+            &MainWindow::createTexBlockAt);
     connect(canvas, &schematic::SchematicCanvas::labelDoubleClicked, this,
             &MainWindow::openLabelRenameDialog);
     connect(canvas, &schematic::SchematicCanvas::embeddedPlotDoubleClicked, this,
@@ -960,6 +1006,134 @@ void MainWindow::openSchematicPath(const QString &filePath) {
         rehydrateSymbolicCardSvgs(target);
     }
     statusBar()->showMessage(tr("Loaded schematic %1").arg(absPath), 3000);
+}
+
+QString MainWindow::findExamplesRootDir() const {
+    QStringList candidates;
+    const QString appDir = QCoreApplication::applicationDirPath();
+    if (!appDir.isEmpty()) {
+        candidates << QDir(appDir).filePath(QStringLiteral("examples"));
+        candidates << QDir(appDir).filePath(QStringLiteral("../share/qucs-se/examples"));
+    }
+#ifdef QUCSSE_SOURCE_EXAMPLES_DIR
+    candidates << QStringLiteral(QUCSSE_SOURCE_EXAMPLES_DIR);
+#endif
+    candidates << QDir::current().filePath(QStringLiteral("examples"));
+
+    for (const QString &cand : candidates) {
+        if (QFileInfo(cand).isDir()) {
+            return QFileInfo(cand).absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+void MainWindow::populateExamplesMenu(QMenu *menu) {
+    if (!menu) {
+        return;
+    }
+    menu->clear();
+    const QString rootPath = findExamplesRootDir();
+    if (rootPath.isEmpty()) {
+        auto *emptyAct = menu->addAction(tr("(No examples directory found)"));
+        emptyAct->setEnabled(false);
+        return;
+    }
+
+    auto readTitle = [](const QString &filePath) -> QString {
+        QFile f(filePath);
+        if (f.open(QIODevice::ReadOnly)) {
+            const QJsonDocument jd = QJsonDocument::fromJson(f.readAll());
+            const QString t = jd.object().value(QStringLiteral("title")).toString().trimmed();
+            if (!t.isEmpty()) {
+                return t;
+            }
+        }
+        return QFileInfo(filePath).completeBaseName();
+    };
+
+    auto addFolderEntries = [this, &readTitle](QMenu *targetMenu, const QString &dirPath) -> int {
+        const QDir dir(dirPath);
+        if (!dir.exists()) {
+            return 0;
+        }
+        const QFileInfoList files =
+            dir.entryInfoList({QStringLiteral("*.qse.json")}, QDir::Files, QDir::Name);
+        for (const QFileInfo &fi : files) {
+            const QString path = fi.absoluteFilePath();
+            targetMenu->addAction(QIcon::fromTheme(QStringLiteral("application-x-designer"),
+                                                   QIcon::fromTheme(QStringLiteral("document-open"))),
+                                  readTitle(path), this,
+                                  [this, path]() { openExampleSchematic(path); });
+        }
+        return static_cast<int>(files.size());
+    };
+
+    int totalAdded = 0;
+    const QString esDir = QDir(rootPath).filePath(QStringLiteral("tutorials/es"));
+    if (QFileInfo(esDir).isDir()) {
+        auto *esMenu = menu->addMenu(tr("Español (Tutoriales)"));
+        totalAdded += addFolderEntries(esMenu, esDir);
+    }
+
+    const QString enDir = QDir(rootPath).filePath(QStringLiteral("tutorials/en"));
+    if (QFileInfo(enDir).isDir()) {
+        auto *enMenu = menu->addMenu(tr("English (Tutorials)"));
+        totalAdded += addFolderEntries(enMenu, enDir);
+    }
+
+    const QDir rootDir(rootPath);
+    const QFileInfoList rootFiles =
+        rootDir.entryInfoList({QStringLiteral("*.qse.json")}, QDir::Files, QDir::Name);
+    if (!rootFiles.isEmpty()) {
+        if (totalAdded > 0) {
+            menu->addSeparator();
+        }
+        totalAdded += addFolderEntries(menu, rootPath);
+    }
+
+    if (totalAdded == 0) {
+        auto *emptyAct = menu->addAction(tr("(No example schematics found)"));
+        emptyAct->setEnabled(false);
+    }
+}
+
+void MainWindow::openExampleSchematic(const QString &filePath) {
+    QString err;
+    auto doc = core::SchematicSerializer::loadFromFile(filePath, &err);
+    if (!doc.has_value()) {
+        QMessageBox::warning(this, tr("Open Tutorial Failed"), err);
+        return;
+    }
+
+    // Open as an editable untitled copy so Ctrl+S prompts Save As into the user's folder
+    // instead of trying to write inside a read-only AppImage or installation folder.
+    doc->setFilePath(QString());
+    const QString title = doc->title();
+    const QList<QJsonObject> savedPlots = doc->workspacePlots();
+    m_liveSyncCheck->setChecked(true);
+
+    schematic::SchematicCanvas *target = nullptr;
+    if (m_canvasTabs->count() == 1 && m_canvas && !m_canvas->isModified() &&
+        m_canvas->document().filePath().isEmpty() && m_canvas->document().components().isEmpty() &&
+        m_canvas->document().wires().isEmpty() && m_canvas->document().labels().isEmpty() &&
+        m_canvas->document().codeBlocks().isEmpty()) {
+        m_canvas->setDocument(std::move(*doc));
+        updateTabTitle(m_canvas);
+        target = m_canvas;
+    } else {
+        target = createSchematicTab(std::move(*doc), true);
+    }
+
+    if (!savedPlots.isEmpty()) {
+        m_plotWorkspace->restoreWorkspaceFigures(savedPlots);
+    }
+    if (target && !target->document().symbolicCards().isEmpty()) {
+        rehydrateSymbolicCardSvgs(target);
+    }
+    statusBar()->showMessage(
+        tr("Opened '%1' — press F5 to simulate, or Ctrl+S to save your own copy.").arg(title),
+        4500);
 }
 
 bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool forceSaveAs) {
@@ -1325,9 +1499,32 @@ void MainWindow::executeLcapyScriptFromEditor() {
 
     QJsonObject params;
     params.insert(QStringLiteral("script"), scriptText);
+    m_pendingLcapyRunCanvas = m_canvas;
     if (m_canvas) {
         params.insert(QStringLiteral("schematic"),
                       core::SchematicSerializer::toJsonObject(m_canvas->document()));
+        QJsonArray targets;
+        for (const auto &card : m_canvas->document().symbolicCards()) {
+            if (!card.isLiveDisplay()) {
+                continue;
+            }
+            QJsonObject tObj;
+            tObj.insert(QStringLiteral("id"), card.id);
+            if (card.analysisType == QStringLiteral("live_show")) {
+                tObj.insert(QStringLiteral("mode"), QStringLiteral("show"));
+                tObj.insert(QStringLiteral("target"), card.targetFilter);
+            } else if (card.analysisType == QStringLiteral("live_draw")) {
+                tObj.insert(QStringLiteral("mode"), QStringLiteral("draw"));
+                tObj.insert(QStringLiteral("target"), card.targetFilter);
+            } else if (card.analysisType == QStringLiteral("live_vars")) {
+                tObj.insert(QStringLiteral("mode"), QStringLiteral("variables"));
+                tObj.insert(QStringLiteral("variables"), card.variablesText);
+            }
+            targets.append(tObj);
+        }
+        if (!targets.isEmpty()) {
+            params.insert(QStringLiteral("display_targets"), targets);
+        }
     }
     QJsonArray symPaths;
     for (const QString &p : activeSymbolSearchPaths()) {
@@ -1354,21 +1551,86 @@ void MainWindow::stopActiveSimulation() {
     m_ngspiceRunner->stop();
 }
 
+bool MainWindow::isTexCompilerAvailable() const {
+    if (m_pythonBridge) {
+        const auto env = m_pythonBridge->environmentInfo();
+        if (env.available) {
+            return env.hasLatex && env.hasDvisvgm;
+        }
+    }
+    auto findTool = [this](const QString &name) -> bool {
+        if (!m_latexBinDir.trimmed().isEmpty()) {
+            const QDir dir(m_latexBinDir.trimmed());
+            for (const QString &cand : {name, name + QStringLiteral(".exe")}) {
+                if (QFileInfo::exists(dir.filePath(cand))) {
+                    return true;
+                }
+            }
+        }
+        return !QStandardPaths::findExecutable(name).isEmpty();
+    };
+    return (findTool(QStringLiteral("latex")) || findTool(QStringLiteral("pdflatex"))) &&
+           findTool(QStringLiteral("dvisvgm"));
+}
+
+void MainWindow::renderSymbolicCardSvg(const core::SymbolicCardInstance &card) {
+    if (!m_pythonBridge) {
+        return;
+    }
+    if (!isTexCompilerAvailable()) {
+        if (m_canvas) {
+            m_canvas->setSymbolicCardLiveOutput(
+                card.id, card.summaryText, card.latex, card.cachedSvg,
+                tr("TeX (latex/dvisvgm) not detected — configure path in Preferences → Simulators."));
+        }
+        return;
+    }
+    const QString fgHex = palette().color(QPalette::Text).name(QColor::HexRgb);
+    if (card.isTexBlock()) {
+        if (card.texCode.trimmed().isEmpty()) {
+            return;
+        }
+        QJsonObject params;
+        params.insert(QStringLiteral("tex"), card.texCode);
+        params.insert(QStringLiteral("mode"), QStringLiteral("auto"));
+        params.insert(QStringLiteral("fg_hex"), fgHex);
+        if (card.texAdvancedMode && !card.texPreamble.trimmed().isEmpty()) {
+            params.insert(QStringLiteral("preamble"), card.texPreamble);
+        }
+        const quint64 reqId = m_pythonBridge->sendRequest(QStringLiteral("render_svg"), params);
+        m_pendingCardSvgIds.insert(reqId, card.id);
+        return;
+    }
+    if (card.latex.trimmed().isEmpty()) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("tex"), card.latex);
+    const bool isDiagram = (card.analysisType == QStringLiteral("diagram") ||
+                            card.analysisType == QStringLiteral("live_draw"));
+    params.insert(QStringLiteral("is_math"), !isDiagram);
+    params.insert(QStringLiteral("fg_hex"), fgHex);
+    const quint64 reqId = m_pythonBridge->sendRequest(QStringLiteral("render_svg"), params);
+    m_pendingCardSvgIds.insert(reqId, card.id);
+}
+
 void MainWindow::rehydrateSymbolicCardSvgs(schematic::SchematicCanvas *canvas) {
     if (!m_pythonBridge || !canvas) {
         return;
     }
-    const QString fgHex = palette().color(QPalette::Text).name(QColor::HexRgb);
+    // Precompiled SVGs embedded in .qse.json display offline without ever recompiling.
+    // Only rehydrate cards that have NO cached SVG (e.g. older files) when TeX is available.
+    if (!isTexCompilerAvailable()) {
+        return;
+    }
     for (const auto &card : canvas->document().symbolicCards()) {
-        if (!card.cachedSvg.isEmpty() || card.latex.trimmed().isEmpty()) {
+        if (!card.cachedSvg.trimmed().isEmpty()) {
             continue;
         }
-        QJsonObject params;
-        params.insert(QStringLiteral("tex"), card.latex);
-        params.insert(QStringLiteral("is_math"), card.analysisType != QStringLiteral("diagram"));
-        params.insert(QStringLiteral("fg_hex"), fgHex);
-        const quint64 reqId = m_pythonBridge->sendRequest(QStringLiteral("render_svg"), params);
-        m_pendingCardSvgIds.insert(reqId, card.id);
+        if (card.isTexBlock() ? !card.texCode.trimmed().isEmpty()
+                              : !card.latex.trimmed().isEmpty()) {
+            renderSymbolicCardSvg(card);
+        }
     }
 }
 
@@ -1399,9 +1661,29 @@ void MainWindow::onPythonBridgeResponse(quint64 requestId,
         m_pendingLcapyRunId = 0;
         m_runSimAction->setEnabled(true);
         m_stopSimAction->setEnabled(false);
+        auto *targetCanvas = m_pendingLcapyRunCanvas ? m_pendingLcapyRunCanvas.data() : m_canvas;
+        m_pendingLcapyRunCanvas.clear();
+
         const QString title =
-            m_canvas ? m_canvas->document().title() : QStringLiteral("Lcapy Result");
+            targetCanvas ? targetCanvas->document().title() : QStringLiteral("Lcapy Result");
         m_outputPanel->showLcapyResult(result, error, title);
+
+        if (targetCanvas) {
+            const QJsonArray updates = result.value(QStringLiteral("display_updates")).toArray();
+            for (const QJsonValue &uv : updates) {
+                const QJsonObject uo = uv.toObject();
+                const QString cardId = uo.value(QStringLiteral("id")).toString();
+                if (cardId.isEmpty()) {
+                    continue;
+                }
+                targetCanvas->setSymbolicCardLiveOutput(
+                    cardId, uo.value(QStringLiteral("summary_text")).toString(),
+                    uo.value(QStringLiteral("latex")).toString(),
+                    uo.value(QStringLiteral("svg")).toString(),
+                    uo.value(QStringLiteral("error")).toString());
+            }
+        }
+
         const bool ok = error.isEmpty() && result.value(QStringLiteral("ok")).toBool(false);
         statusBar()->showMessage(ok ? tr("Lcapy symbolic evaluation finished.")
                                     : tr("Lcapy evaluation failed."),
@@ -1411,15 +1693,19 @@ void MainWindow::onPythonBridgeResponse(quint64 requestId,
 
     if (m_pendingCardSvgIds.contains(requestId)) {
         const QString cardId = m_pendingCardSvgIds.take(requestId);
-        if (error.isEmpty() && result.value(QStringLiteral("ok")).toBool(false)) {
-            const QString svg = result.value(QStringLiteral("svg")).toString();
-            if (!svg.isEmpty()) {
-                for (auto *c : allCanvases()) {
-                    if (c->document().findSymbolicCard(cardId)) {
-                        c->setSymbolicCardCachedSvg(cardId, svg);
-                        break;
-                    }
+        const bool ok = error.isEmpty() && result.value(QStringLiteral("ok")).toBool(false);
+        const QString svg = ok ? result.value(QStringLiteral("svg")).toString() : QString();
+        const QString errMsg =
+            !error.isEmpty() ? error : result.value(QStringLiteral("error")).toString();
+        for (auto *c : allCanvases()) {
+            if (const auto *card = c->document().findSymbolicCard(cardId)) {
+                if (ok && !svg.isEmpty()) {
+                    c->setSymbolicCardCachedSvg(cardId, svg);
+                } else {
+                    c->setSymbolicCardLiveOutput(cardId, card->summaryText, card->latex, QString(),
+                                                 errMsg);
                 }
+                break;
             }
         }
     }
@@ -1446,8 +1732,10 @@ void MainWindow::openPreferences() {
     AppPreferences current;
     current.wheelBehavior = m_wheelBehavior;
     current.showScrollBars = m_showScrollBars;
+    current.uiLanguage = m_uiLanguage;
     current.gridStep = m_gridStep;
     current.kateViMode = m_textEditor->viModeEnabled();
+    current.appearance = m_appearance;
     current.showPaletteOnStart = m_showPaletteOnStart;
     current.showFilesOnStart = m_showFilesOnStart;
     current.showEditorOnStart = m_showEditorOnStart;
@@ -1459,20 +1747,31 @@ void MainWindow::openPreferences() {
     current.statusShowCoords = m_statusShowCoords;
     current.statusShowNgspiceVersion = m_statusShowNgspiceVersion;
     current.userSymbolPaths = m_userSymbolPaths;
+    current.ngspiceExecutable = m_ngspiceExecutable;
+    current.xyceExecutable = m_xyceExecutable;
+    current.spiceOpusExecutable = m_spiceOpusExecutable;
     current.pythonExecutable = m_pythonExecutable;
+    current.latexBinDir = m_latexBinDir;
 
     PreferencesDialog dialog(current, m_textEditor,
                              m_fileBrowser ? m_fileBrowser->rootDirectory() : QString(), this);
+    connect(&dialog, &PreferencesDialog::preferencesApplied, this,
+            [this](const AppPreferences &updated) { applyPreferences(updated, false); });
+
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
+    applyPreferences(dialog.preferences(), true);
+}
 
-    const AppPreferences updated = dialog.preferences();
+void MainWindow::applyPreferences(const AppPreferences &updated, bool applyDockVisibility) {
     m_wheelBehavior = updated.wheelBehavior;
     m_showScrollBars = updated.showScrollBars;
     m_gridStep = updated.gridStep;
+    m_appearance = updated.appearance;
     for (auto *c : allCanvases()) {
         c->setWheelBehavior(m_wheelBehavior);
+        c->setAppearance(m_appearance);
         c->setScrollBarsVisible(m_showScrollBars);
         c->setGridStep(m_gridStep);
     }
@@ -1495,20 +1794,50 @@ void MainWindow::openPreferences() {
     m_statusShowZoom = updated.statusShowZoom;
     m_statusShowCoords = updated.statusShowCoords;
     m_statusShowNgspiceVersion = updated.statusShowNgspiceVersion;
+
     const bool pathsChanged = (m_userSymbolPaths != updated.userSymbolPaths);
     m_userSymbolPaths = updated.userSymbolPaths;
+
+    m_ngspiceExecutable = updated.ngspiceExecutable;
+    m_xyceExecutable = updated.xyceExecutable;
+    m_spiceOpusExecutable = updated.spiceOpusExecutable;
+    m_ngspiceRunner->setExecutableOverrides({
+        {QStringLiteral("ngspice"), m_ngspiceExecutable},
+        {QStringLiteral("xyce"), m_xyceExecutable},
+        {QStringLiteral("spiceopus"), m_spiceOpusExecutable},
+    });
+
     const bool pythonChanged = (m_pythonExecutable != updated.pythonExecutable);
+    const bool latexChanged = (m_latexBinDir != updated.latexBinDir);
     m_pythonExecutable = updated.pythonExecutable;
+    m_latexBinDir = updated.latexBinDir;
+
+    const bool langChanged = (m_uiLanguage != updated.uiLanguage);
+    m_uiLanguage = updated.uiLanguage;
 
     savePreferences();
     if (pathsChanged) {
         reloadSymbolLibraries();
     }
-    if (pythonChanged && m_pythonBridge) {
-        m_pythonBridge->setPythonExecutable(m_pythonExecutable);
+    if (m_pythonBridge) {
+        if (latexChanged) {
+            m_pythonBridge->setLatexBinDir(m_latexBinDir);
+        }
+        if (pythonChanged) {
+            m_pythonBridge->setPythonExecutable(m_pythonExecutable);
+        }
     }
-    applyStartupDocks();
+    if (applyDockVisibility) {
+        applyStartupDocks();
+    }
     applyStatusBarVisibility();
+    updateEngineStatusBadge();
+
+    if (langChanged) {
+        QMessageBox::information(
+            this, tr("Language Changed"),
+            tr("Please restart Qucs-SE for the new interface language to take full effect."));
+    }
 
     statusBar()->showMessage(tr("Preferences updated."), 3000);
 }
@@ -1634,6 +1963,65 @@ void MainWindow::openResultTablePropertiesDialog(const QString &tableId) {
     }
 }
 
+void MainWindow::openSymbolicCardPropertiesDialog(const QString &cardId) {
+    if (!m_canvas) {
+        return;
+    }
+    const auto *card = m_canvas->document().findSymbolicCard(cardId);
+    if (!card) {
+        return;
+    }
+    if (card->isTexBlock()) {
+        TexBlockDialog dialog(*card, m_textEditor->viModeEnabled(), this);
+        if (dialog.exec() == QDialog::Accepted) {
+            const auto updated = dialog.resultInstance();
+            m_canvas->updateSymbolicCardInstance(updated);
+            if (!updated.texCode.trimmed().isEmpty()) {
+                const auto *cur = m_canvas->document().findSymbolicCard(updated.id);
+                if (!cur || !cur->hasFreshCachedSvg()) {
+                    renderSymbolicCardSvg(updated);
+                }
+            }
+        }
+        return;
+    }
+
+    DisplayCardPropertiesDialog dialog(*card, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        const auto updated = dialog.resultInstance();
+        m_canvas->updateSymbolicCardInstance(updated);
+        if (updated.isLiveDisplay() && activeSimulationEngine() == QStringLiteral("lcapy")) {
+            statusBar()->showMessage(
+                tr("Display block updated. Press F5 to refresh live Lcapy output."), 3500);
+        }
+    }
+}
+
+void MainWindow::createTexBlockAt(const QPointF &scenePos) {
+    if (!m_canvas) {
+        return;
+    }
+    core::SymbolicCardInstance draft;
+    draft.id = core::SchematicDocument::generateId(QStringLiteral("tex"));
+    draft.analysisType = QStringLiteral("tex_block");
+    draft.title = tr("TeX");
+    draft.texCode = QStringLiteral("Z(j\\omega) = R + \\frac{1}{j\\omega C}");
+    draft.showFrame = true;
+    draft.position = scenePos;
+
+    TexBlockDialog dialog(draft, m_textEditor->viModeEnabled(), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto created = dialog.resultInstance();
+    if (created.texCode.trimmed().isEmpty()) {
+        return;
+    }
+    m_canvas->addSymbolicCard(created);
+    renderSymbolicCardSvg(created);
+    statusBar()->showMessage(tr("Added TeX block."), 3000);
+}
+
 void MainWindow::openLabelRenameDialog(const QString &labelId) {
     if (!m_canvas) {
         return;
@@ -1658,10 +2046,40 @@ void MainWindow::loadPreferences() {
         static_cast<int>(schematic::WheelBehavior::PanWithCtrlZoom)).toInt();
     m_wheelBehavior = static_cast<schematic::WheelBehavior>(wheelMode);
     m_showScrollBars = settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
+    m_uiLanguage =
+        settings.value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
     m_gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
+
+    auto readColor = [&settings](const QString &key) -> QColor {
+        const QString s = settings.value(key).toString().trimmed();
+        return s.isEmpty() ? QColor() : QColor(s);
+    };
+    m_appearance = schematic::SchematicAppearance{};
+    m_appearance.background = readColor(QStringLiteral("appearance/background"));
+    m_appearance.gridStyle = static_cast<schematic::GridStyle>(
+        settings.value(QStringLiteral("appearance/gridStyle"), 0).toInt());
+    m_appearance.gridColor = readColor(QStringLiteral("appearance/gridColor"));
+    m_appearance.wireColor = readColor(QStringLiteral("appearance/wireColor"));
+    m_appearance.wireWidth = settings.value(QStringLiteral("appearance/wireWidth"), 2.0).toDouble();
+    m_appearance.junctionColor = readColor(QStringLiteral("appearance/junctionColor"));
+    m_appearance.symbolColor = readColor(QStringLiteral("appearance/symbolColor"));
+    m_appearance.symbolWidthScale =
+        settings.value(QStringLiteral("appearance/symbolWidthScale"), 1.0).toDouble();
+    m_appearance.textColor = readColor(QStringLiteral("appearance/textColor"));
+    m_appearance.netLabelColor = readColor(QStringLiteral("appearance/netLabelColor"));
+    m_appearance.selectionColor = readColor(QStringLiteral("appearance/selectionColor"));
+    m_appearance.crosshairColor = readColor(QStringLiteral("appearance/crosshairColor"));
+    m_appearance.overrideCardColors =
+        settings.value(QStringLiteral("appearance/overrideCardColors"), false).toBool();
+    m_appearance.cardBackground = readColor(QStringLiteral("appearance/cardBackground"));
+    m_appearance.cardHeaderBackground =
+        readColor(QStringLiteral("appearance/cardHeaderBackground"));
+    m_appearance.cardBorder = readColor(QStringLiteral("appearance/cardBorder"));
+    m_appearance.cardText = readColor(QStringLiteral("appearance/cardText"));
 
     for (auto *c : allCanvases()) {
         c->setWheelBehavior(m_wheelBehavior);
+        c->setAppearance(m_appearance);
         c->setScrollBarsVisible(m_showScrollBars);
         c->setGridStep(m_gridStep);
     }
@@ -1711,7 +2129,16 @@ void MainWindow::loadPreferences() {
     rebuildMainToolbar();
 
     m_userSymbolPaths = settings.value(QStringLiteral("symbols/userPaths")).toStringList();
+    m_ngspiceExecutable = settings.value(QStringLiteral("simulators/ngspice")).toString();
+    m_xyceExecutable = settings.value(QStringLiteral("simulators/xyce")).toString();
+    m_spiceOpusExecutable = settings.value(QStringLiteral("simulators/spiceopus")).toString();
     m_pythonExecutable = settings.value(QStringLiteral("python/executable")).toString();
+    m_latexBinDir = settings.value(QStringLiteral("tools/latexBinDir")).toString();
+    m_ngspiceRunner->setExecutableOverrides({
+        {QStringLiteral("ngspice"), m_ngspiceExecutable},
+        {QStringLiteral("xyce"), m_xyceExecutable},
+        {QStringLiteral("spiceopus"), m_spiceOpusExecutable},
+    });
 }
 
 void MainWindow::savePreferences() {
@@ -1719,8 +2146,38 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("schematic/wheelBehavior"),
                       static_cast<int>(m_wheelBehavior));
     settings.setValue(QStringLiteral("schematic/showScrollBars"), m_showScrollBars);
+    settings.setValue(QStringLiteral("ui/language"), m_uiLanguage);
     settings.setValue(QStringLiteral("schematic/gridStep"), m_gridStep);
     settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
+
+    auto writeColor = [&settings](const QString &key, const QColor &col) {
+        if (col.isValid()) {
+            settings.setValue(key, col.name(QColor::HexRgb));
+        } else {
+            settings.remove(key);
+        }
+    };
+    writeColor(QStringLiteral("appearance/background"), m_appearance.background);
+    settings.setValue(QStringLiteral("appearance/gridStyle"),
+                      static_cast<int>(m_appearance.gridStyle));
+    writeColor(QStringLiteral("appearance/gridColor"), m_appearance.gridColor);
+    writeColor(QStringLiteral("appearance/wireColor"), m_appearance.wireColor);
+    settings.setValue(QStringLiteral("appearance/wireWidth"), m_appearance.wireWidth);
+    writeColor(QStringLiteral("appearance/junctionColor"), m_appearance.junctionColor);
+    writeColor(QStringLiteral("appearance/symbolColor"), m_appearance.symbolColor);
+    settings.setValue(QStringLiteral("appearance/symbolWidthScale"),
+                      m_appearance.symbolWidthScale);
+    writeColor(QStringLiteral("appearance/textColor"), m_appearance.textColor);
+    writeColor(QStringLiteral("appearance/netLabelColor"), m_appearance.netLabelColor);
+    writeColor(QStringLiteral("appearance/selectionColor"), m_appearance.selectionColor);
+    writeColor(QStringLiteral("appearance/crosshairColor"), m_appearance.crosshairColor);
+    settings.setValue(QStringLiteral("appearance/overrideCardColors"),
+                      m_appearance.overrideCardColors);
+    writeColor(QStringLiteral("appearance/cardBackground"), m_appearance.cardBackground);
+    writeColor(QStringLiteral("appearance/cardHeaderBackground"),
+               m_appearance.cardHeaderBackground);
+    writeColor(QStringLiteral("appearance/cardBorder"), m_appearance.cardBorder);
+    writeColor(QStringLiteral("appearance/cardText"), m_appearance.cardText);
 
     settings.setValue(QStringLiteral("startup/showPalette"), m_showPaletteOnStart);
     settings.setValue(QStringLiteral("startup/showFiles"), m_showFilesOnStart);
@@ -1741,7 +2198,11 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("toolbar/showSimulation"), m_tbShowSim);
 
     settings.setValue(QStringLiteral("symbols/userPaths"), m_userSymbolPaths);
+    settings.setValue(QStringLiteral("simulators/ngspice"), m_ngspiceExecutable);
+    settings.setValue(QStringLiteral("simulators/xyce"), m_xyceExecutable);
+    settings.setValue(QStringLiteral("simulators/spiceopus"), m_spiceOpusExecutable);
     settings.setValue(QStringLiteral("python/executable"), m_pythonExecutable);
+    settings.setValue(QStringLiteral("tools/latexBinDir"), m_latexBinDir);
 }
 
 void MainWindow::rebuildMainToolbar() {
@@ -1794,6 +2255,8 @@ void MainWindow::applyStatusBarVisibility() {
 void MainWindow::applyStartupDocks() {
     QSettings settings;
     m_showScrollBars = settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
+    m_uiLanguage =
+        settings.value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
     m_gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     for (auto *c : allCanvases()) {
         c->setScrollBarsVisible(m_showScrollBars);
@@ -1864,6 +2327,14 @@ void MainWindow::showAboutDialog() {
 void MainWindow::refreshInspector() {
     if (!m_canvas || m_inspectorWidget->isSelfUpdating()) {
         return;
+    }
+
+    const QString scId = m_canvas->selectedSymbolicCardId();
+    if (!scId.isEmpty()) {
+        if (const auto *sc = m_canvas->document().findSymbolicCard(scId)) {
+            m_inspectorWidget->showSymbolicCard(*sc);
+            return;
+        }
     }
 
     const QString rtId = m_canvas->selectedResultTableId();

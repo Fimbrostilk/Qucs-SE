@@ -5,6 +5,7 @@
 #include "qucsse/plotting/calculation_engine.h"
 #include "qucsse/plotting/plot_model.h"
 #include "qucsse/schematic/code_syntax_highlighter.h"
+#include "qucsse/schematic/schematic_appearance.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
 #include <QGraphicsItem>
@@ -66,7 +67,7 @@ private:
     QRectF computeTightLocalBox() const;
     QString resolvedWaveformBadge() const;
     void paintWaveformBadge(QPainter *painter, const QString &badge, const QPalette &pal,
-                            bool selected) const;
+                            const SchematicAppearance &app, bool selected) const;
 
     core::ComponentInstance m_instance;
     const core::SymbolDefinition *m_symbol = nullptr;
@@ -345,12 +346,20 @@ public:
     void rememberDragStart() { m_dragStartPos = pos(); }
 
     void setCachedSvg(const QString &svg);
+    void updateLiveContent(const QString &summaryText,
+                           const QString &latex,
+                           const QString &svg,
+                           const QString &runtimeStatus = QString());
 
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 
 private:
     void computeLayout();
+    QString defaultDisplayTitle() const;
+    QString metaTagText() const;
+    QStringList fallbackBodyLines() const;
+    bool useFramelessSvg() const;
 
     core::SymbolicCardInstance m_instance;
     int m_gridStep = 20;
@@ -359,6 +368,7 @@ private:
     QRectF m_cardRect;
     QSizeF m_svgTargetSize;
     bool m_hasValidSvg = false;
+    mutable QColor m_renderedFgColor;
 #ifdef QUCSSE_HAVE_QT_SVG
     std::unique_ptr<QSvgRenderer> m_svgRenderer;
 #endif

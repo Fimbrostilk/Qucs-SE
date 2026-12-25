@@ -893,7 +893,7 @@ SymbolEditorDialog::SymbolEditorDialog(const core::SymbolLibrary *library,
     rightLayout->addWidget(spiceGroup);
 
     // CircuiTikZ / Lcapy group
-    auto *ctGroup = new QGroupBox(tr("CircuiTikZ & Lcapy"), rightContainer);
+    auto *ctGroup = new QGroupBox(tr("CircuiTikZ && Lcapy"), rightContainer);
     auto *ctForm = new QFormLayout(ctGroup);
     m_ctikzElementEdit = new QLineEdit(ctGroup);
     m_lcapyPrefixEdit = new QLineEdit(ctGroup);
@@ -902,7 +902,7 @@ SymbolEditorDialog::SymbolEditorDialog(const core::SymbolLibrary *library,
     rightLayout->addWidget(ctGroup);
 
     // Pins & Primitives lists
-    auto *listsGroup = new QGroupBox(tr("Pins & Primitives"), rightContainer);
+    auto *listsGroup = new QGroupBox(tr("Pins && Primitives"), rightContainer);
     auto *listsLayout = new QHBoxLayout(listsGroup);
     m_pinsList = new QListWidget(listsGroup);
     m_pinsList->setMaximumHeight(110);

@@ -1,5 +1,6 @@
 #include "qucsse/core/schematic_document.h"
 
+#include <QCryptographicHash>
 #include <QSet>
 #include <QUuid>
 
@@ -15,6 +16,35 @@ void ComponentInstance::setValue(const QString &val) {
 
 QString CodeBlockInstance::effectiveSpiceCode() const {
     return code;
+}
+
+QString SymbolicCardInstance::computeSourceHash() const {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    const QByteArrayView sep("\0", 1);
+    if (isTexBlock()) {
+        hash.addData(QByteArrayView("tex_block\0", 10));
+        hash.addData(texCode.toUtf8());
+        hash.addData(sep);
+        hash.addData(texAdvancedMode ? QByteArrayView("1\0", 2) : QByteArrayView("0\0", 2));
+        if (texAdvancedMode) {
+            hash.addData(texPreamble.toUtf8());
+        }
+    } else {
+        hash.addData(analysisType.toUtf8());
+        hash.addData(sep);
+        hash.addData(latex.toUtf8());
+    }
+    return QString::fromLatin1(hash.result().toHex());
+}
+
+bool SymbolicCardInstance::hasFreshCachedSvg() const {
+    if (cachedSvg.trimmed().isEmpty()) {
+        return false;
+    }
+    if (cachedSvgHash.trimmed().isEmpty()) {
+        return true;
+    }
+    return cachedSvgHash == computeSourceHash();
 }
 
 SchematicDocument::SchematicDocument(QString title) : m_title(std::move(title)) {}

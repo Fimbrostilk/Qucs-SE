@@ -36,6 +36,7 @@ public:
     void showComponent(const core::ComponentInstance &comp, const core::SymbolDefinition *symbol);
     void showCodeBlock(const core::CodeBlockInstance &block);
     void showResultTable(const core::ResultTableInstance &table);
+    void showSymbolicCard(const core::SymbolicCardInstance &card);
     void showLabel(const core::NetLabel &label);
     void showDocument(const QString &title, int codeBlockCount);
 
@@ -45,6 +46,7 @@ signals:
     void componentInstanceEdited(const core::ComponentInstance &updated, bool mergeable);
     void codeBlockEdited(const core::CodeBlockInstance &updated, bool mergeable);
     void resultTableEdited(const core::ResultTableInstance &updated, bool mergeable);
+    void symbolicCardEdited(const core::SymbolicCardInstance &updated, bool mergeable);
     void labelEdited(const QString &labelId, const QString &name, bool mergeable);
     void documentTitleEdited(const QString &title, bool mergeable);
     void addCodeBlockRequested(const QString &title,
@@ -55,6 +57,8 @@ private slots:
     void flushComponentEdit();
     void flushCodeBlockEdit();
     void flushResultTableEdit();
+    void flushSymbolicCardEdit();
+    void flushTexBlockEdit();
     void flushLabelEdit();
     void flushDocumentEdit();
 
@@ -65,6 +69,8 @@ private:
         PageCodeBlock = 2,
         PageLabel = 3,
         PageResultTable = 4,
+        PageDisplayCard = 5,
+        PageTexBlock = 6,
     };
 
     void setupDocumentPage();
@@ -72,16 +78,22 @@ private:
     void setupCodeBlockPage();
     void setupLabelPage();
     void setupResultTablePage();
+    void setupDisplayCardPage();
+    void setupTexBlockPage();
 
     void scheduleComponentEdit(bool immediate = false);
     void scheduleCodeBlockEdit(bool immediate = false);
     void scheduleResultTableEdit(bool immediate = false);
+    void scheduleDisplayCardEdit(bool immediate = false);
+    void scheduleTexBlockEdit(bool immediate = false);
     void scheduleLabelEdit(bool immediate = false);
     void scheduleDocumentEdit(bool immediate = false);
 
     core::ComponentInstance collectComponentState() const;
     core::CodeBlockInstance collectCodeBlockState() const;
     core::ResultTableInstance collectResultTableState() const;
+    core::SymbolicCardInstance collectDisplayCardState() const;
+    core::SymbolicCardInstance collectTexBlockState() const;
 
     bool m_loadingUi = false;
     bool m_selfUpdating = false;
@@ -141,6 +153,29 @@ private:
     QSpinBox *m_rtMaxRowsSpin = nullptr;
     QTableWidget *m_rtRowsTable = nullptr;
     QTimer *m_rtTimer = nullptr;
+
+    // Live Display Card page
+    core::SymbolicCardInstance m_activeCard;
+    QLineEdit *m_dcTitleEdit = nullptr;
+    QComboBox *m_dcModeCombo = nullptr;
+    QCheckBox *m_dcShowFrameCheck = nullptr;
+    QLabel *m_dcFilterLabel = nullptr;
+    QLineEdit *m_dcFilterEdit = nullptr;
+    QLabel *m_dcVarsLabel = nullptr;
+    QPlainTextEdit *m_dcVarsEdit = nullptr;
+    QComboBox *m_dcComplexCombo = nullptr;
+    QSpinBox *m_dcPrecisionSpin = nullptr;
+    QWidget *m_dcSpiceRowWidget = nullptr;
+    QTimer *m_dcTimer = nullptr;
+
+    // TeX Equation Block page (embedded Kate)
+    QLineEdit *m_texTitleEdit = nullptr;
+    QCheckBox *m_texShowFrameCheck = nullptr;
+    QCheckBox *m_texAdvancedCheck = nullptr;
+    QWidget *m_texPreambleGroup = nullptr;
+    integrations::ITextEditorHost *m_texPreambleEditor = nullptr;
+    integrations::ITextEditorHost *m_texEditor = nullptr;
+    QTimer *m_texTimer = nullptr;
 };
 
 } // namespace qucsse::app

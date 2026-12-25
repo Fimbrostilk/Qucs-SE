@@ -94,7 +94,7 @@ ResultTablePropertiesDialog::ResultTablePropertiesDialog(const core::ResultTable
 
     root->addWidget(metaGroup);
 
-    auto *rowsGroup = new QGroupBox(tr("Displayed Expressions (leave empty to show all Equations & .meas)"), this);
+    auto *rowsGroup = new QGroupBox(tr("Displayed Expressions (leave empty to show all Equations && .meas)"), this);
     auto *rowsLay = new QVBoxLayout(rowsGroup);
 
     auto *hint = new QLabel(

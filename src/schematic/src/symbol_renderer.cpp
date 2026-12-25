@@ -13,17 +13,23 @@ namespace qucsse::schematic {
 
 namespace {
 
-QColor roleColor(const QString &role, const QPalette &palette, bool selected) {
+QColor roleColor(const QString &role,
+                 const QPalette &palette,
+                 bool selected,
+                 const SchematicAppearance *appearance) {
     if (selected) {
-        return palette.color(QPalette::Highlight);
+        return appearance ? appearance->resolvedSelectionColor(palette)
+                          : palette.color(QPalette::Highlight);
     }
     if (role == QStringLiteral("pin")) {
-        return palette.color(QPalette::Link);
+        return appearance ? appearance->resolvedWireColor(palette) : palette.color(QPalette::Link);
     }
     if (role == QStringLiteral("accent")) {
-        return palette.color(QPalette::Highlight);
+        return appearance ? appearance->resolvedSelectionColor(palette)
+                          : palette.color(QPalette::Highlight);
     }
-    return palette.color(QPalette::WindowText);
+    return appearance ? appearance->resolvedSymbolColor(palette)
+                      : palette.color(QPalette::WindowText);
 }
 
 void paintSymbolGeometry(QPainter *painter,
@@ -32,20 +38,24 @@ void paintSymbolGeometry(QPainter *painter,
                          bool selected,
                          bool ghost,
                          bool iconMode,
-                         double iconScale) {
+                         double iconScale,
+                         const SchematicAppearance *appearance) {
     painter->save();
     if (ghost) {
         painter->setOpacity(0.55);
     }
 
+    const double widthScale =
+        (!iconMode && appearance) ? std::clamp(appearance->symbolWidthScale, 0.5, 2.5) : 1.0;
+
     for (const auto &prim : symbol.primitives) {
-        const QColor color = roleColor(prim.role, palette, selected);
+        const QColor color = roleColor(prim.role, palette, selected, appearance);
         const bool pureFill = prim.filled && prim.strokeWidth > 0.0 && prim.strokeWidth <= 0.5;
 
         if (pureFill && !selected) {
             painter->setPen(Qt::NoPen);
         } else {
-            const double baseWidth = (prim.strokeWidth > 0.0) ? prim.strokeWidth : 1.8;
+            const double baseWidth = ((prim.strokeWidth > 0.0) ? prim.strokeWidth : 1.8) * widthScale;
             double width = selected ? (baseWidth + 0.6) : baseWidth;
             if (iconMode && iconScale > 0.0) {
                 // Keep icon strokes bold and legible when scaled down into palette thumbnails
@@ -97,10 +107,15 @@ void paintSymbolGeometry(QPainter *painter,
 
     // Subtle terminal dots on schematic canvas (omitted in compact palette thumbnails for clarity)
     if (!iconMode) {
-        QColor pinColor =
-            selected ? palette.color(QPalette::Highlight) : palette.color(QPalette::Link);
+        const QColor pinColor =
+            selected ? (appearance ? appearance->resolvedSelectionColor(palette)
+                                   : palette.color(QPalette::Highlight))
+                     : (appearance ? appearance->resolvedWireColor(palette)
+                                   : palette.color(QPalette::Link));
+        const QColor pinFill =
+            appearance ? appearance->resolvedBackground(palette) : palette.color(QPalette::Base);
         painter->setPen(QPen(pinColor, 1.2));
-        painter->setBrush(palette.color(QPalette::Base));
+        painter->setBrush(pinFill);
         for (const auto &pin : symbol.pins) {
             painter->drawEllipse(pin.position, 2.6, 2.6);
         }
@@ -115,8 +130,9 @@ void SymbolRenderer::paintSymbol(QPainter *painter,
                                  const core::SymbolDefinition &symbol,
                                  const QPalette &palette,
                                  bool selected,
-                                 bool ghost) {
-    paintSymbolGeometry(painter, symbol, palette, selected, ghost, false, 1.0);
+                                 bool ghost,
+                                 const SchematicAppearance *appearance) {
+    paintSymbolGeometry(painter, symbol, palette, selected, ghost, false, 1.0, appearance);
 }
 
 QIcon SymbolRenderer::renderIcon(const core::SymbolDefinition &symbol,
@@ -141,7 +157,7 @@ QIcon SymbolRenderer::renderIcon(const core::SymbolDefinition &symbol,
         painter.scale(scale, scale);
         painter.translate(-bounds.center());
 
-        paintSymbolGeometry(&painter, symbol, palette, false, false, true, scale);
+        paintSymbolGeometry(&painter, symbol, palette, false, false, true, scale, nullptr);
         painter.end();
 
         QPixmap pixmap = QPixmap::fromImage(image);

@@ -30,6 +30,7 @@ signals:
     void codeBlockModeRequested();
     void equationsBlockModeRequested();
     void resultTableModeRequested();
+    void liveDisplayRequested(const QString &mode, const QString &title);
     void simulationBoxRequested(const QString &title,
                                 const QString &initialCode,
                                 const QString &kind);

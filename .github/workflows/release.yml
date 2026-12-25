@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0)"
+        description: "Release tag (e.g. v0.2.0)"
         required: false
-        default: "v0.1.0"
+        default: "v0.2.0"
 
 permissions:
   contents: write
@@ -238,20 +238,20 @@ jobs:
           name: Qucs-SE ${{ github.ref_name }}
           generate_release_notes: true
           body: |
-            ## Qucs-SE ${{ github.ref_name }} — First Public Release
+            ## Qucs-SE ${{ github.ref_name }}
 
             **Qucs-SE** (*Qucs-S Evolution*) is a clean-room, MIT-licensed C++20 / Qt 6 electronic circuit schematic capture, SPICE simulation, waveform analysis, and symbolic analysis studio.
 
-            ### Highlights
-            - **Unified Multi-Engine Paradigm**: Choose your simulation engine per schematic (**NGSpice**, **Lcapy Symbolic**, **Xyce**, **SpiceOpus**); *Components*, *Netlist & Editor*, and *Output* panels adapt dynamically.
-            - **1:1 CircuiTikZ Standard Symbol Library**: 33 theme-aware vector symbols with exact CircuiTikZ geometry, plus a built-in **Symbol Editor** and **SPICE `.subckt` Import Wizard**.
-            - **NGSpice Simulation & Plotting**: Interactive multi-pane engineering plots (linear/log/dB/phase, cursors, math expressions, vector SVG/CSV export) plus **on-canvas embedded plots and calculation result tables**.
-            - **Native Lcapy Symbolic Engine**: Transparent Python/Lcapy script workflow with exact fractions/functions (`1/8`, `sqrt(2)`), LaTeX/CircuiTikZ export, symbolic transfer/impedance analysis, and `draw()` / `s_model()` circuit diagram rendering & on-canvas embedding.
-            - **Modern UX**: Multi-tab schematics, unsaved-changes guard, configurable modular *Main* toolbar, crosshair guides, and native KDE Frameworks 6 (embedded Kate + KIO/Dolphin) or portable pure Qt 6 builds.
+            ### What's New in v0.2.0
+            - **Live Dynamic Display Blocks**: On-canvas blocks (`Live Output — show()`, `Live Diagram — draw()`, and `Live Variables`) that automatically refresh on every simulation (`F5`) in both Lcapy (LaTeX / CircuiTikZ) and SPICE engines.
+            - **KISS TeX Blocks with Embedded Kate & Offline SVG Cache**: Write LaTeX equations or CircuiTikZ notes directly on the schematic (with an optional *Advanced Mode* custom preamble). Rendered SVGs are zlib-compressed (`cachedSvgZ`) inside `.qse.json` with SHA-256 freshness hashes and theme-adaptive recoloring — opening schematics without TeX Live / MiKTeX displays crisp equations immediately.
+            - **KDE Plasma-Style Preferences & Schematic Appearance**: Tabbed configuration dialog (*General*, *Schematic*, *Appearance*, *Editor*, *Simulators*) with live color preview, presets (*System Theme*, *Dark CAD*, *Light Paper*), custom grid/stroke controls, and manual executable path overrides for NGSpice, Xyce, SpiceOpus, Python/Lcapy, and LaTeX/MiKTeX.
+            - **Bilingual Interactive Tutorials (`ES` / `EN`)**: 5 progressive ready-to-run tutorials bundled under `File → Examples & Tutorials` and `Help → Tutorials & Examples` (covering setup, NGSpice transient/AC/impedance tables, and Lcapy symbolic impedance/transfer/Thévenin analysis).
+            - **Full Spanish & English Localization**: Complete UI translation (925 strings, including symbol catalog & templates) selectable from *Preferences → General → Interface*.
 
             ### Downloads
-            - **Linux (`x86_64`)**: `Qucs-SE-${{ github.ref_name }}-x86_64.AppImage` (`chmod +x` and run; optional `ngspice` and Python `lcapy` + LaTeX for full features).
-            - **Windows (`x64`)**: `Qucs-SE-${{ github.ref_name }}-win64.zip` (extract and run `qucs-se.exe`; optional `ngspice` and Python `lcapy` in `PATH`).
+            - **Linux (`x86_64`)**: `Qucs-SE-${{ github.ref_name }}-x86_64.AppImage` (`chmod +x` and run; optional `ngspice`, Python `lcapy`, and TeX Live/MiKTeX for live TeX compilation).
+            - **Windows (`x64`)**: `Qucs-SE-${{ github.ref_name }}-win64.zip` (extract and run `qucs-se.exe`; optional `ngspice`, Python `lcapy`, and MiKTeX configurable inside *Preferences → Simulators*).
             - **Checksums**: `SHA256SUMS.txt`.
           files: |
             release-assets/Qucs-SE-*-x86_64.AppImage

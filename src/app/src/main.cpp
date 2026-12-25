@@ -5,8 +5,12 @@
 #include <QApplication>
 #include <QIcon>
 #include <QImage>
+#include <QLibraryInfo>
+#include <QLocale>
 #include <QPainter>
 #include <QPixmap>
+#include <QSettings>
+#include <QTranslator>
 
 #ifdef QUCSSE_HAVE_QT_SVG
 #include <QSvgRenderer>
@@ -47,6 +51,40 @@ int main(int argc, char *argv[]) {
     QApplication::setApplicationVersion(qucsse::core::applicationVersion());
     QApplication::setOrganizationName(QStringLiteral("Qucs-SE"));
     QApplication::setDesktopFileName(QStringLiteral("qucs-se"));
+
+    // Load interface translation (English default, Spanish supported via embedded Qt .qm)
+    const QString langPref =
+        QSettings().value(QStringLiteral("ui/language"), QStringLiteral("system")).toString().trimmed().toLower();
+    bool useSpanish = (langPref == QStringLiteral("es"));
+    if (langPref.isEmpty() || langPref == QStringLiteral("system")) {
+        const QLocale sysLoc = QLocale::system();
+        if (sysLoc.language() == QLocale::Spanish ||
+            sysLoc.name().startsWith(QStringLiteral("es"), Qt::CaseInsensitive)) {
+            useSpanish = true;
+        } else {
+            for (const QString &uiLang : sysLoc.uiLanguages()) {
+                if (uiLang.startsWith(QStringLiteral("es"), Qt::CaseInsensitive)) {
+                    useSpanish = true;
+                    break;
+                }
+                if (uiLang.startsWith(QStringLiteral("en"), Qt::CaseInsensitive)) {
+                    break;
+                }
+            }
+        }
+    }
+
+    QTranslator qtTranslator;
+    QTranslator appTranslator;
+    if (useSpanish) {
+        if (qtTranslator.load(QStringLiteral("qtbase_es"),
+                              QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+            app.installTranslator(&qtTranslator);
+        }
+        if (appTranslator.load(QStringLiteral(":/i18n/qucs-se_es.qm"))) {
+            app.installTranslator(&appTranslator);
+        }
+    }
 
     if (QIcon::themeName().isEmpty()) {
         QIcon::setFallbackThemeName(QStringLiteral("breeze"));

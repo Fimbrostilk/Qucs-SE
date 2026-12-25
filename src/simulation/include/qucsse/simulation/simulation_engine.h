@@ -25,7 +25,8 @@ class SimulationEngineRegistry {
 public:
     static QList<SimulationEngineSpec> allEngines();
     static SimulationEngineSpec findEngine(const QString &engineId);
-    static SimulatorInfo detectCliEngine(const QString &engineId);
+    static SimulatorInfo detectCliEngine(const QString &engineId,
+                                         const QString &executableOverride = {});
 };
 
 } // namespace qucsse::simulation

@@ -32,6 +32,8 @@ public:
 
     void setPythonExecutable(const QString &executablePath);
     QString pythonExecutable() const { return m_pythonExecutable; }
+    void setLatexBinDir(const QString &binDirOrExe);
+    QString latexBinDir() const { return m_latexBinDir; }
     PythonEnvironmentInfo environmentInfo() const { return m_envInfo; }
     bool isRunning() const;
 
@@ -42,8 +44,10 @@ public:
 
     static QString pythonPackageDir();
     static QString detectBestPythonExecutable(const QString &projectDir = QString());
+    static QString detectBestLatexBinDir();
     static PythonEnvironmentInfo probeExecutableSync(const QString &executablePath,
-                                                     int timeoutMs = 4500);
+                                                     int timeoutMs = 4500,
+                                                     const QString &latexBinDir = QString());
 
 signals:
     void environmentReady(const qucsse::integrations::PythonEnvironmentInfo &info);
@@ -57,6 +61,7 @@ private:
     void failAllPending(const QString &reason);
 
     QString m_pythonExecutable;
+    QString m_latexBinDir;
     PythonEnvironmentInfo m_envInfo;
     QProcess *m_process = nullptr;
     QByteArray m_stdoutBuffer;

@@ -111,10 +111,11 @@ void AddSymbolicCardCommand::redo() {
 EditSymbolicCardCommand::EditSymbolicCardCommand(SchematicCanvas *canvas,
                                                  QString cardId,
                                                  core::SymbolicCardInstance oldState,
-                                                 core::SymbolicCardInstance newState)
-    : QUndoCommand(QObject::tr("Update Symbolic Result '%1'").arg(newState.title)),
+                                                 core::SymbolicCardInstance newState,
+                                                 bool mergeable)
+    : QUndoCommand(QObject::tr("Update Display Block '%1'").arg(newState.title)),
       m_canvas(canvas), m_cardId(std::move(cardId)), m_oldState(std::move(oldState)),
-      m_newState(std::move(newState)) {}
+      m_newState(std::move(newState)), m_mergeable(mergeable) {}
 
 void EditSymbolicCardCommand::undo() {
     if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(m_cardId)) {
@@ -128,6 +129,23 @@ void EditSymbolicCardCommand::redo() {
         *sc = m_newState;
     }
     m_canvas->notifyDocumentMutated({m_cardId});
+}
+
+int EditSymbolicCardCommand::id() const {
+    return m_mergeable ? 1006 : -1;
+}
+
+bool EditSymbolicCardCommand::mergeWith(const QUndoCommand *other) {
+    if (!m_mergeable || other->id() != id()) {
+        return false;
+    }
+    const auto *next = static_cast<const EditSymbolicCardCommand *>(other);
+    if (!next->m_mergeable || next->m_cardId != m_cardId) {
+        return false;
+    }
+    m_newState = next->m_newState;
+    setText(QObject::tr("Update Display Block '%1'").arg(m_newState.title));
+    return true;
 }
 
 DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,

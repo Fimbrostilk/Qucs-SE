@@ -92,15 +92,19 @@ public:
     EditSymbolicCardCommand(SchematicCanvas *canvas,
                             QString cardId,
                             core::SymbolicCardInstance oldState,
-                            core::SymbolicCardInstance newState);
+                            core::SymbolicCardInstance newState,
+                            bool mergeable = false);
     void undo() override;
     void redo() override;
+    int id() const override;
+    bool mergeWith(const QUndoCommand *other) override;
 
 private:
     SchematicCanvas *m_canvas = nullptr;
     QString m_cardId;
     core::SymbolicCardInstance m_oldState;
     core::SymbolicCardInstance m_newState;
+    bool m_mergeable = false;
 };
 
 class DeleteItemsCommand final : public QUndoCommand {

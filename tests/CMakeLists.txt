@@ -1,4 +1,8 @@
 add_executable(test_core test_core.cpp)
+target_compile_definitions(test_core
+    PRIVATE
+        QUCSSE_SOURCE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
+)
 target_link_libraries(test_core
     PRIVATE
         qucsse::core

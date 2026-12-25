@@ -999,8 +999,10 @@ def render_tex_to_svg(
     is_math: bool = False,
     fg_hex: Optional[str] = None,
     timeout_sec: int = 15,
+    mode: str = "",
+    preamble: str = "",
 ) -> Dict[str, Any]:
-    """Compile a CircuiTikZ or LaTeX math snippet to SVG via latex + dvisvgm (DVI pipeline)."""
+    """Compile a CircuiTikZ, math, or auto-detected LaTeX snippet to SVG via latex + dvisvgm."""
     latex_bin = shutil.which("latex")
     pdflatex_bin = shutil.which("pdflatex")
     dvisvgm_bin = shutil.which("dvisvgm")
@@ -1018,22 +1020,86 @@ def render_tex_to_svg(
             "error": "'dvisvgm' not found in PATH. Install TeX Live dvisvgm for SVG preview.",
         }
 
-    if "\\documentclass" in tex_body:
-        full_tex = tex_body
-    elif is_math:
-        color_pkg = "\\usepackage{xcolor}\n" if fg_hex else ""
-        color_cmd = f"\\color[HTML]{{{fg_hex.lstrip('#')}}}\n" if fg_hex else ""
-        full_tex = (
-            "\\documentclass[dvisvgm,border=4pt]{standalone}\n"
-            "\\usepackage{amsmath,amssymb}\n"
-            f"{color_pkg}"
+    stripped = tex_body.strip()
+    if not stripped:
+        return {"ok": False, "svg": "", "error": "Empty TeX snippet."}
+
+    extra_pre = preamble.strip()
+    color_pkg = "\\usepackage{xcolor}\n" if fg_hex else ""
+    color_cmd = f"\\color[HTML]{{{fg_hex.lstrip('#')}}}\n" if fg_hex else ""
+
+    def _assemble_doc(doc_class: str, needs_circuitikz: bool, body_content: str) -> str:
+        if extra_pre and "\\documentclass" in extra_pre:
+            pre_block = extra_pre + "\n"
+            if fg_hex and "xcolor" not in pre_block:
+                pre_block += color_pkg
+            if needs_circuitikz and "circuitikz" not in pre_block:
+                pre_block += "\\usepackage{circuitikz}\n"
+            return (
+                f"{pre_block}"
+                "\\begin{document}\n"
+                f"{color_cmd}"
+                f"{body_content}\n"
+                "\\end{document}\n"
+            )
+        base_pkgs = "" if ("amsmath" in extra_pre) else "\\usepackage{amsmath,amssymb}\n"
+        ck_pkg = (
+            "\\usepackage{circuitikz}\n"
+            if (needs_circuitikz and "circuitikz" not in extra_pre)
+            else ""
+        )
+        col_pkg = color_pkg if (fg_hex and "xcolor" not in extra_pre) else ""
+        user_pre = (extra_pre + "\n") if extra_pre else ""
+        return (
+            f"{doc_class}\n"
+            f"{base_pkgs}"
+            f"{col_pkg}"
+            f"{ck_pkg}"
+            f"{user_pre}"
             "\\begin{document}\n"
             f"{color_cmd}"
-            f"$\\displaystyle {tex_body}$\n"
+            f"{body_content}\n"
             "\\end{document}\n"
         )
+
+    if "\\documentclass" in stripped:
+        full_tex = stripped
+    elif mode == "auto":
+        if "\\begin{circuitikz}" in stripped or "\\begin{tikzpicture}" in stripped:
+            full_tex = _assemble_doc(
+                "\\documentclass[dvisvgm,border=4pt]{standalone}", True, stripped
+            )
+        elif (
+            re.search(
+                r"\\begin\{(?:align|gather|equation|multline|eqnarray|flalign)\*?\}", stripped
+            )
+            or "$" in stripped
+            or "\\[" in stripped
+            or "\\(" in stripped
+        ):
+            full_tex = _assemble_doc(
+                "\\documentclass[dvisvgm,border=4pt,varwidth]{standalone}", False, stripped
+            )
+        else:
+            math_inner = stripped
+            if "\\\\" in math_inner and "\\begin{" not in math_inner:
+                env = "aligned" if "&" in math_inner else "gathered"
+                math_inner = f"\\begin{{{env}}}\n{math_inner}\n\\end{{{env}}}"
+            full_tex = _assemble_doc(
+                "\\documentclass[dvisvgm,border=4pt]{standalone}",
+                False,
+                f"$\\displaystyle {math_inner}$",
+            )
+    elif is_math:
+        full_tex = _assemble_doc(
+            "\\documentclass[dvisvgm,border=4pt]{standalone}",
+            False,
+            f"$\\displaystyle {stripped}$",
+        )
     else:
-        full_tex = _wrap_standalone(tex_body, fg_hex=fg_hex)
+        full_tex = _assemble_doc(
+            "\\documentclass[dvisvgm,border=4pt]{standalone}", True, stripped
+        )
 
     with tempfile.TemporaryDirectory(prefix="qucsse_tex_") as tmp:
         tmp_path = Path(tmp)
@@ -1058,6 +1124,8 @@ def render_tex_to_svg(
                 cwd=tmp,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout_sec,
             )
         except subprocess.TimeoutExpired:
@@ -1085,6 +1153,8 @@ def render_tex_to_svg(
                 cwd=tmp,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout_sec,
             )
         except subprocess.TimeoutExpired:
@@ -1097,9 +1167,17 @@ def render_tex_to_svg(
                 "error": f"dvisvgm failed: {dvi_proc.stderr.strip() or dvi_proc.stdout.strip()}",
             }
 
+        svg_text = svg_file.read_text(encoding="utf-8")
+        if fg_hex:
+            fg_norm = "#" + fg_hex.lstrip("#").lower()
+            marker = f"<!-- qucsse-fg:{fg_norm} -->"
+            if "</svg>" in svg_text:
+                svg_text = svg_text.replace("</svg>", f"{marker}\n</svg>", 1)
+            else:
+                svg_text += f"\n{marker}\n"
         return {
             "ok": True,
-            "svg": svg_file.read_text(encoding="utf-8"),
+            "svg": svg_text,
             "error": "",
         }
 
@@ -1471,6 +1549,7 @@ def run_lcapy_script(
     schematic: Optional[Schematic] = None,
     fg_hex: Optional[str] = None,
     render_svg: bool = True,
+    display_targets: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Execute a transparent Lcapy script and return expressions, diagrams, SVG, stdout, and Python variables."""
     import contextlib
@@ -1720,19 +1799,47 @@ def run_lcapy_script(
     user_vars.sort(key=lambda r: r["name"])
     variables = user_vars + circuit_vars + env_vars
 
+    def _build_aligned_latex(recs: List[Dict[str, str]]) -> str:
+        rows: List[str] = []
+        for rec in recs:
+            lhs = (
+                _escape_latex_text(rec["name"])
+                .replace("jω", r"$j\omega$")
+                .replace("ω", r"$\omega$")
+            )
+            if rec["name"].startswith("Node "):
+                rows.append(rf"\text{{{lhs}:}} \quad & {rec['latex']}")
+            else:
+                rows.append(rf"\text{{{lhs}}} &= {rec['latex']}")
+        return "\\begin{aligned}\n" + " \\\\\n".join(rows) + "\n\\end{aligned}" if rows else ""
+
+    def _value_to_record(label: str, val: Any) -> Dict[str, str]:
+        if isinstance(val, dict):
+            txt = ", ".join(f"{k} (mult {v})" for k, v in val.items()) if val else "none"
+            ltx = (
+                r",\ ".join(
+                    k.latex() if hasattr(k, "latex") else sp.latex(k) for k in val.keys()
+                )
+                if val
+                else r"\text{none}"
+            )
+            return {"name": label, "text": txt, "latex": ltx}
+        if hasattr(val, "latex"):
+            try:
+                ltx = val.latex()
+            except Exception:
+                ltx = _escape_latex_text(str(val))
+            return {"name": label, "text": str(val), "latex": ltx}
+        if isinstance(val, str):
+            return {"name": label, "text": val, "latex": rf"\text{{{_escape_latex_text(val)}}}"}
+        try:
+            ltx = sp.latex(val)
+        except Exception:
+            ltx = rf"\text{{{_escape_latex_text(str(val))}}}"
+        return {"name": label, "text": str(val), "latex": ltx}
+
     summary_lines = [f"{rec['name']} = {rec['text']}" for rec in expressions]
-    aligned_rows = []
-    for rec in expressions:
-        lhs = _escape_latex_text(rec["name"]).replace("jω", r"$j\omega$").replace("ω", r"$\omega$")
-        if rec["name"].startswith("Node "):
-            aligned_rows.append(rf"\text{{{lhs}:}} \quad & {rec['latex']}")
-        else:
-            aligned_rows.append(rf"\text{{{lhs}}} &= {rec['latex']}")
-    combined_latex = (
-        "\\begin{aligned}\n" + " \\\\\n".join(aligned_rows) + "\n\\end{aligned}"
-        if aligned_rows
-        else ""
-    )
+    combined_latex = _build_aligned_latex(expressions)
 
     svg_out = ""
     svg_error = ""
@@ -1741,6 +1848,226 @@ def run_lcapy_script(
         svg_out = svg_res.get("svg", "")
         if not svg_res.get("ok"):
             svg_error = svg_res.get("error", "")
+
+    # Resolve any live on-canvas display blocks in the same pass
+    display_updates: List[Dict[str, Any]] = []
+    if display_targets:
+        stdout_text = stdout_buf.getvalue().strip()
+        for tgt in display_targets:
+            card_id = str(tgt.get("id", ""))
+            mode = str(tgt.get("mode", "")).strip().lower()
+            filt = str(tgt.get("target", "")).strip()
+            upd: Dict[str, Any] = {
+                "id": card_id,
+                "ok": False,
+                "is_diagram": False,
+                "summary_text": "",
+                "latex": "",
+                "svg": "",
+                "error": "",
+            }
+
+            if not ok:
+                upd["error"] = "Lcapy script error — see Output panel."
+                display_updates.append(upd)
+                continue
+
+            if mode == "show":
+                if not filt:
+                    if expressions:
+                        upd["ok"] = True
+                        upd["summary_text"] = "\n".join(summary_lines)
+                        upd["latex"] = combined_latex
+                        upd["svg"] = svg_out
+                        upd["error"] = svg_error
+                    elif stdout_text:
+                        upd["ok"] = True
+                        upd["summary_text"] = stdout_text
+                    else:
+                        upd["error"] = "No show() output recorded. Call show('label', expr)."
+                else:
+                    tokens = [
+                        tok.strip()
+                        for tok in re.split(r"[\r\n,]+", filt)
+                        if tok.strip()
+                    ]
+                    matched_recs: List[Dict[str, str]] = []
+                    for tok in tokens:
+                        if tok.isdigit():
+                            idx = int(tok) - 1
+                            if 0 <= idx < len(expressions) and expressions[idx] not in matched_recs:
+                                matched_recs.append(expressions[idx])
+                        else:
+                            low = tok.lower()
+                            exact = [r for r in expressions if r["name"].lower() == low]
+                            cands = exact or [r for r in expressions if low in r["name"].lower()]
+                            for r in cands:
+                                if r not in matched_recs:
+                                    matched_recs.append(r)
+                    if not matched_recs:
+                        upd["error"] = f"No show() expression matched '{filt}'."
+                    else:
+                        sub_latex = _build_aligned_latex(matched_recs)
+                        upd["ok"] = True
+                        upd["summary_text"] = "\n".join(
+                            f"{r['name']} = {r['text']}" for r in matched_recs
+                        )
+                        upd["latex"] = sub_latex
+                        if render_svg and sub_latex:
+                            sr = render_tex_to_svg(sub_latex, is_math=True, fg_hex=fg_hex)
+                            upd["svg"] = sr.get("svg", "")
+                            if not sr.get("ok"):
+                                upd["error"] = sr.get("error", "")
+
+            elif mode == "draw":
+                upd["is_diagram"] = True
+                chosen: Optional[Dict[str, Any]] = None
+                if not filt:
+                    if diagrams:
+                        chosen = diagrams[0]
+                else:
+                    if filt.isdigit():
+                        idx = int(filt) - 1
+                        if 0 <= idx < len(diagrams):
+                            chosen = diagrams[idx]
+                    if chosen is None:
+                        low = filt.lower()
+                        for d in diagrams:
+                            if d.get("title", "").lower() == low:
+                                chosen = d
+                                break
+                    if chosen is None:
+                        low = filt.lower()
+                        for d in diagrams:
+                            if low in d.get("title", "").lower():
+                                chosen = d
+                                break
+                    if chosen is None:
+                        # Allow referencing a Python variable or expression directly (e.g. 'sm' or 'cct_sym.s_model()')
+                        try:
+                            val = ns[filt] if filt in ns else eval(filt, ns)
+                            if isinstance(val, (NetlistMixin, Network)) or hasattr(val, "elements"):
+                                chosen = draw_lcapy_object(
+                                    val,
+                                    schematic=schematic,
+                                    title=filt,
+                                    fg_hex=fg_hex,
+                                    orig_netlist_draw=orig_netlist_draw,
+                                    orig_network_draw=orig_network_draw,
+                                )
+                        except Exception as exc:
+                            upd["error"] = f"Diagram '{filt}' not found ({exc})."
+
+                if chosen is not None:
+                    upd["ok"] = bool(chosen.get("ok", False))
+                    upd["summary_text"] = str(chosen.get("title", "Diagram"))
+                    upd["latex"] = str(chosen.get("latex", ""))
+                    upd["svg"] = str(chosen.get("svg", ""))
+                    upd["error"] = str(chosen.get("error", ""))
+                elif not upd["error"]:
+                    upd["error"] = (
+                        f"Diagram '{filt}' not found."
+                        if filt
+                        else "No draw() diagram recorded. Call draw(...) in a Lcapy box."
+                    )
+
+            elif mode == "variables":
+                raw_vars = tgt.get("variables")
+                var_lines: List[str] = []
+                if isinstance(raw_vars, list):
+                    var_lines = [str(v).strip() for v in raw_vars if str(v).strip()]
+                elif isinstance(raw_vars, str):
+                    var_lines = [
+                        ln.strip()
+                        for ln in raw_vars.splitlines()
+                        if ln.strip() and not ln.strip().startswith("#")
+                    ]
+
+                # Auto-pick user-computed variables when none specified
+                if not var_lines:
+                    var_lines = [
+                        v["name"]
+                        for v in user_vars
+                        if not callable(ns.get(v["name"]))
+                    ]
+
+                if not var_lines:
+                    upd["error"] = "No variables found. Define variables in a Lcapy box or list them."
+                    display_updates.append(upd)
+                    continue
+
+                # Parse optional 'Label = expr' lines
+                parsed_specs: List[Tuple[str, str]] = []
+                for ln in var_lines:
+                    m_assign = re.match(r"^([^=<>!]+?)\s*=\s*(?!=)(.+)$", ln)
+                    if m_assign:
+                        parsed_specs.append((m_assign.group(1).strip(), m_assign.group(2).strip()))
+                    else:
+                        parsed_specs.append((ln, ln))
+
+                # Single drawable circuit/network variable -> render directly as diagram SVG!
+                if len(parsed_specs) == 1:
+                    lbl_s, expr_s = parsed_specs[0]
+                    try:
+                        val = ns[expr_s] if expr_s in ns else eval(expr_s, ns)
+                        if isinstance(val, (NetlistMixin, Network)):
+                            dres = draw_lcapy_object(
+                                val,
+                                schematic=schematic,
+                                title=lbl_s,
+                                fg_hex=fg_hex,
+                                orig_netlist_draw=orig_netlist_draw,
+                                orig_network_draw=orig_network_draw,
+                            )
+                            upd["ok"] = bool(dres.get("ok", False))
+                            upd["is_diagram"] = True
+                            upd["summary_text"] = lbl_s
+                            upd["latex"] = str(dres.get("latex", ""))
+                            upd["svg"] = str(dres.get("svg", ""))
+                            upd["error"] = str(dres.get("error", ""))
+                            display_updates.append(upd)
+                            continue
+                    except Exception:
+                        pass
+
+                var_recs: List[Dict[str, str]] = []
+                var_errs: List[str] = []
+                for lbl_s, expr_s in parsed_specs:
+                    try:
+                        val = ns[expr_s] if expr_s in ns else eval(expr_s, ns)
+                        if isinstance(val, (NetlistMixin, Network)):
+                            # Skip raw Circuit objects in multi-variable auto lists
+                            if not raw_vars:
+                                continue
+                            nodes_txt = ", ".join(str(n) for n in getattr(val, "nodes", ()))
+                            var_recs.append(
+                                {
+                                    "name": lbl_s,
+                                    "text": f"Circuit(nodes=[{nodes_txt}])",
+                                    "latex": rf"\text{{Circuit}}(\text{{{_escape_latex_text(nodes_txt)}}})",
+                                }
+                            )
+                        else:
+                            var_recs.append(_value_to_record(lbl_s, val))
+                    except Exception as exc:
+                        var_errs.append(f"{lbl_s}: {exc}")
+
+                if var_recs:
+                    var_latex = _build_aligned_latex(var_recs)
+                    upd["ok"] = True
+                    upd["summary_text"] = "\n".join(
+                        f"{r['name']} = {r['text']}" for r in var_recs
+                    )
+                    upd["latex"] = var_latex
+                    if render_svg and var_latex:
+                        sr = render_tex_to_svg(var_latex, is_math=True, fg_hex=fg_hex)
+                        upd["svg"] = sr.get("svg", "")
+                        if not sr.get("ok"):
+                            var_errs.append(str(sr.get("error", "")))
+                if var_errs:
+                    upd["error"] = "; ".join(var_errs)
+
+            display_updates.append(upd)
 
     return {
         "ok": ok,
@@ -1754,4 +2081,5 @@ def run_lcapy_script(
         "latex": combined_latex,
         "svg": svg_out,
         "svg_error": svg_error,
+        "display_updates": display_updates,
     }

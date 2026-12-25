@@ -33,7 +33,22 @@ QString venvPythonInDir(const QString &dirPath) {
     return {};
 }
 
-QProcessEnvironment buildWorkerEnvironment() {
+QString normalizeLatexDir(const QString &path) {
+    const QString cleaned = path.trimmed();
+    if (cleaned.isEmpty()) {
+        return {};
+    }
+    const QFileInfo fi(cleaned);
+    if (fi.isFile()) {
+        return fi.absolutePath();
+    }
+    if (fi.isDir()) {
+        return fi.absoluteFilePath();
+    }
+    return cleaned;
+}
+
+QProcessEnvironment buildWorkerEnvironment(const QString &latexBinDir = QString()) {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     const QString pkgDir = PythonBridge::pythonPackageDir();
     if (!pkgDir.isEmpty()) {
@@ -42,6 +57,15 @@ QProcessEnvironment buildWorkerEnvironment() {
             env.insert(QStringLiteral("PYTHONPATH"), pkgDir);
         } else {
             env.insert(QStringLiteral("PYTHONPATH"), pkgDir + QDir::listSeparator() + existing);
+        }
+    }
+    const QString texDir = normalizeLatexDir(latexBinDir);
+    if (!texDir.isEmpty()) {
+        const QString existingPath = env.value(QStringLiteral("PATH"));
+        if (existingPath.isEmpty()) {
+            env.insert(QStringLiteral("PATH"), texDir);
+        } else {
+            env.insert(QStringLiteral("PATH"), texDir + QDir::listSeparator() + existingPath);
         }
     }
     env.insert(QStringLiteral("PYTHONUNBUFFERED"), QStringLiteral("1"));
@@ -108,6 +132,43 @@ void PythonBridge::setPythonExecutable(const QString &executablePath) {
     m_envInfo = PythonEnvironmentInfo{};
     m_envInfo.executable = m_pythonExecutable;
     restart();
+}
+
+void PythonBridge::setLatexBinDir(const QString &binDirOrExe) {
+    const QString normalized = normalizeLatexDir(binDirOrExe);
+    if (normalized == m_latexBinDir) {
+        return;
+    }
+    m_latexBinDir = normalized;
+    if (isRunning()) {
+        restart();
+    }
+}
+
+QString PythonBridge::detectBestLatexBinDir() {
+    for (const QString &bin : {QStringLiteral("dvisvgm"), QStringLiteral("latex"),
+                               QStringLiteral("pdflatex")}) {
+        const QString found = QStandardPaths::findExecutable(bin);
+        if (!found.isEmpty()) {
+            return QFileInfo(found).absolutePath();
+        }
+    }
+#ifdef Q_OS_WIN
+    const QString localApp = qEnvironmentVariable("LOCALAPPDATA");
+    const QStringList winCandidates = {
+        localApp + QStringLiteral("/Programs/MiKTeX/miktex/bin/x64"),
+        QStringLiteral("C:/Program Files/MiKTeX/miktex/bin/x64"),
+        QStringLiteral("C:/texlive/2025/bin/windows"),
+        QStringLiteral("C:/texlive/2024/bin/windows"),
+        QStringLiteral("C:/texlive/2023/bin/windows"),
+    };
+    for (const QString &dir : winCandidates) {
+        if (QFileInfo::exists(QDir(dir).filePath(QStringLiteral("dvisvgm.exe")))) {
+            return QFileInfo(dir).absoluteFilePath();
+        }
+    }
+#endif
+    return {};
 }
 
 bool PythonBridge::isRunning() const {
@@ -180,7 +241,8 @@ QString PythonBridge::detectBestPythonExecutable(const QString &projectDir) {
 }
 
 PythonEnvironmentInfo PythonBridge::probeExecutableSync(const QString &executablePath,
-                                                        int timeoutMs) {
+                                                        int timeoutMs,
+                                                        const QString &latexBinDir) {
     PythonEnvironmentInfo info;
     const QString exec =
         executablePath.trimmed().isEmpty() ? detectBestPythonExecutable() : executablePath.trimmed();
@@ -196,7 +258,7 @@ PythonEnvironmentInfo PythonBridge::probeExecutableSync(const QString &executabl
     }
 
     QProcess proc;
-    proc.setProcessEnvironment(buildWorkerEnvironment());
+    proc.setProcessEnvironment(buildWorkerEnvironment(latexBinDir));
     proc.start(exec, {QStringLiteral("-u"), QStringLiteral("-m"), QStringLiteral("qucsse_py.worker")});
     if (!proc.waitForStarted(timeoutMs)) {
         info.errorMessage = QStringLiteral("Failed to launch '%1': %2")
@@ -270,7 +332,7 @@ bool PythonBridge::ensureStarted(QString *errorMessage) {
     m_stdoutBuffer.clear();
 
     m_process = new QProcess(this);
-    m_process->setProcessEnvironment(buildWorkerEnvironment());
+    m_process->setProcessEnvironment(buildWorkerEnvironment(m_latexBinDir));
     connect(m_process, &QProcess::readyReadStandardOutput, this, &PythonBridge::onReadyReadStdout);
     connect(m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
             &PythonBridge::onProcessFinished);

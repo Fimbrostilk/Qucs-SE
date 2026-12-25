@@ -31,10 +31,11 @@ Each message on `stdin` and `stdout` is a single compact UTF-8 JSON object termi
 2. `inspect_schematic`: Resolves schematic nets and warnings from `schematic` (JSON object) or `schematic_path` + `symbol_paths`.
 3. `export_lcapy`: Generates `{netlist, python_script, nets, warnings}` in either `symbolic=true` or `symbolic=false` (numeric SI-parsed) mode.
 4. `export_circuitikz`: Generates exact-coordinate `{latex, snippet_latex, standalone_latex, warnings}` directly from schematic geometry (40 scene units = 1 cm, inverted Y axis, automatic junction dots, net labels, polarity-aligned sources).
-5. `render_svg`: Compiles a CircuiTikZ or math LaTeX snippet via `latex`/`pdflatex -output-format=dvi` + `dvisvgm --no-fonts -n --exact-bbox`, tinting foreground with theme `fg_hex`.
-6. `symbolic_analysis`: Runs Lcapy symbolic analysis (`impedance`, `transfer`, `node_voltage`, `thevenin`, `norton`, `nodal_equations`) with optional `remove_port_sources=true` for impedance queries and optional inline `render_svg=true`.
-7. `exec_code`: Executes Python code in a persistent `WorkerServer.namespace` (foundation for Phase 4B Native Qt Notebook).
-8. `shutdown`: Exits worker cleanly with exit code `0`.
+5. `render_svg`: Compiles a CircuiTikZ, math, or auto-detected (`mode="auto"`) LaTeX snippet via `latex`/`pdflatex -output-format=dvi` + `dvisvgm --no-fonts -n --exact-bbox`, tinting foreground with theme `fg_hex`.
+6. `run_lcapy_script`: Executes the transparent Lcapy script and returns `{ok, expressions, diagrams, variables, summary_text, latex, svg, display_updates}`. Accepts an optional `display_targets` array so on-canvas live display blocks (`live_show`, `live_draw`, `live_vars`) update in a single pass on every `F5` run.
+7. `symbolic_analysis`: Runs Lcapy symbolic analysis (`impedance`, `transfer`, `node_voltage`, `thevenin`, `norton`, `nodal_equations`) with optional `remove_port_sources=true` for impedance queries and optional inline `render_svg=true`.
+8. `exec_code`: Executes Python code in a persistent `WorkerServer.namespace` (foundation for Phase 4B Native Qt Notebook).
+9. `shutdown`: Exits worker cleanly with exit code `0`.
 
 ## 4. C++ Integration & UI
 

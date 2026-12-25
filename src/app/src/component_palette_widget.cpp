@@ -6,6 +6,7 @@
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -18,6 +19,59 @@
 #include <QVBoxLayout>
 
 namespace qucsse::app {
+
+namespace {
+
+// Register standard library categories & names for Qt Linguist extraction
+[[maybe_unused]] constexpr const char *kSymbolCatalogStrings[] = {
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Amplifiers"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Connections"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Digital"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Passives"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Semiconductors"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Sources"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Custom"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "AND Gate (2-in)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "BJT NPN"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "BJT PNP"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "CCCS (F Source)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "CCVS (H Source)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Capacitor"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Current Source"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Diode"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Ground (0)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Inductor"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "LED"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "MOSFET NMOS"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "MOSFET PMOS"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "NAND Gate (2-in)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "NOR Gate (2-in)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "NOT Gate (Inverter)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "OR Gate (2-in)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Op-Amp (Ideal 3-pin)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Op-Amp (Powered 5-pin)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Power Rail (VCC)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Power Rail (VDD)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Power Rail (VSS)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Resistor (American)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Resistor (European / IEC)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Schottky Diode"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Subcircuit Port"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Transformer (Coupled Inductors)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "VCCS (Controlled Current)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "VCVS (Controlled Voltage)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Voltage Source"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Voltage-Controlled Switch"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "XOR Gate (2-in)"),
+    QT_TRANSLATE_NOOP("SymbolCatalog", "Zener Diode"),
+};
+
+QString trSymbolText(const QString &englishText) {
+    const QByteArray utf8 = englishText.toUtf8();
+    return QCoreApplication::translate("SymbolCatalog", utf8.constData());
+}
+
+} // namespace
 
 ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent) {
     auto *layout = new QVBoxLayout(this);
@@ -111,6 +165,12 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
             emit resultTableModeRequested();
             return;
         }
+        if (symbolId.startsWith(QStringLiteral("__livedisp:"))) {
+            const QString mode = item->data(0, Qt::UserRole + 1).toString();
+            const QString title = item->data(0, Qt::UserRole + 2).toString();
+            emit liveDisplayRequested(mode, title);
+            return;
+        }
         if (symbolId.startsWith(QStringLiteral("__simbox:"))) {
             const QString boxTitle = item->data(0, Qt::UserRole + 1).toString();
             const QString boxCode = item->data(0, Qt::UserRole + 2).toString();
@@ -182,16 +242,25 @@ void ComponentPaletteWidget::populate() {
 
     const QPalette pal = m_tree ? m_tree->palette() : palette();
     const QString query = m_searchEdit ? m_searchEdit->text().trimmed() : QString();
-    const QList<core::SymbolDefinition> symbols =
-        query.isEmpty() ? m_library->allSymbols() : m_library->search(query);
+    const QList<core::SymbolDefinition> allSyms = m_library->allSymbols();
 
     const bool showAll = m_showAllCheck && m_showAllCheck->isChecked();
     QMap<QString, QList<core::SymbolDefinition>> byCat;
-    for (const auto &sym : symbols) {
+    for (const auto &sym : allSyms) {
         if (!showAll && !core::NetlistGenerator::isSymbolCompatibleWithEngine(sym, m_activeEngineId)) {
             continue;
         }
-        byCat[sym.category].push_back(sym);
+        const QString dispCat = trSymbolText(sym.category);
+        const QString dispName = trSymbolText(sym.name);
+        if (!query.isEmpty() &&
+            !sym.name.contains(query, Qt::CaseInsensitive) &&
+            !dispName.contains(query, Qt::CaseInsensitive) &&
+            !sym.category.contains(query, Qt::CaseInsensitive) &&
+            !dispCat.contains(query, Qt::CaseInsensitive) &&
+            !sym.id.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        byCat[dispCat].push_back(sym);
     }
 
     for (auto it = byCat.cbegin(); it != byCat.cend(); ++it) {
@@ -203,11 +272,12 @@ void ComponentPaletteWidget::populate() {
         catItem->setFont(0, f);
 
         for (const auto &sym : it.value()) {
-            auto *symItem = new QTreeWidgetItem(catItem, {sym.name});
+            const QString dispName = trSymbolText(sym.name);
+            auto *symItem = new QTreeWidgetItem(catItem, {dispName});
             symItem->setData(0, Qt::UserRole, sym.id);
             symItem->setToolTip(
                 0, tr("%1\nID: %2\nSPICE: %3")
-                       .arg(sym.name, sym.id,
+                       .arg(dispName, sym.id,
                             sym.spice.lineTemplate.isEmpty() ? tr("(net/ground)") : sym.spice.lineTemplate));
             symItem->setIcon(0, schematic::SymbolRenderer::renderIcon(sym, pal, 38));
         }
@@ -290,6 +360,21 @@ void ComponentPaletteWidget::populate() {
              QStringLiteral("# cct (exact/numeric) & cct_sym (symbolic) are ready\n"
                             "# show('label', expr)\n"),
              QStringLiteral("lcapy_code")},
+            {tr("Live Output — show()"), QStringLiteral("__livedisp:show__"),
+             QStringLiteral("lcapy live display show output latex symbolic auto update"),
+             tr("On-canvas block that dynamically displays show() LaTeX results on every F5."),
+             QStringLiteral("view-preview"), QStringLiteral("live_show"),
+             QStringLiteral("Lcapy Output"), QString()},
+            {tr("Live Diagram — draw()"), QStringLiteral("__livedisp:draw__"),
+             QStringLiteral("lcapy live display draw diagram s_model circuit auto update"),
+             tr("On-canvas block that dynamically displays draw() / s_model() diagrams on every F5."),
+             QStringLiteral("view-preview"), QStringLiteral("live_draw"),
+             QStringLiteral("Lcapy Diagram"), QString()},
+            {tr("Live Variables (LaTeX)"), QStringLiteral("__livedisp:vars__"),
+             QStringLiteral("lcapy live display variables latex print auto update"),
+             tr("On-canvas block that dynamically prints selected variables in LaTeX (or numeric in SPICE) on F5."),
+             QStringLiteral("view-preview"), QStringLiteral("live_vars"),
+             QStringLiteral("Variables"), QString()},
         };
     } else {
         specials = {
@@ -325,6 +410,11 @@ void ComponentPaletteWidget::populate() {
              QStringLiteral("simulation table tabular results calculations impedance complex"),
              tr("On-canvas calculations table showing Polar/Rectangular complex values, scalars, or sweeps."),
              QStringLiteral("view-form-table"), QString(), QString(), QString()},
+            {tr("Live Variable Display"), QStringLiteral("__livedisp:vars__"),
+             QStringLiteral("simulation live display variables print values latex auto update"),
+             tr("On-canvas block that dynamically prints variable values on F5 (formatted in SPICE, LaTeX in Lcapy)."),
+             QStringLiteral("view-preview"), QStringLiteral("live_vars"),
+             QStringLiteral("Variables"), QString()},
         };
     }
 
@@ -348,7 +438,7 @@ void ComponentPaletteWidget::populate() {
         for (const auto &s : matchedSpecials) {
             auto *item = new QTreeWidgetItem(simCat, {s.label});
             item->setData(0, Qt::UserRole, s.id);
-            if (!s.boxKind.isEmpty()) {
+            if (!s.boxKind.isEmpty() || s.id.startsWith(QStringLiteral("__livedisp:"))) {
                 item->setData(0, Qt::UserRole + 1, s.boxTitle);
                 item->setData(0, Qt::UserRole + 2, s.boxCode);
                 item->setData(0, Qt::UserRole + 3, s.boxKind);

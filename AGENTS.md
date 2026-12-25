@@ -20,22 +20,25 @@ Qucs-SE/
 ├── AGENTS.md                 # This file (always keep concise & current)
 ├── CMakeLists.txt            # Root modular CMake configuration
 ├── CMakePresets.json         # Standard build presets (linux-kf6, portable-qt6)
+├── assets/                   # App icons and README screenshots
 ├── docs/
 │   ├── architecture.md       # Module graph & dependency rules
 │   ├── roadmap.md            # Phased vertical slices
 │   ├── adr/                  # Architecture Decision Records
 │   └── spec/                 # Subsystem specifications
+├── examples/                 # Starter circuits & bilingual interactive tutorials (en/, es/)
 ├── src/
 │   ├── core/                 # Pure domain model (NO QtWidgets, NO KF6)
-│   ├── simulation/           # Simulator interfaces & NGSpice backend (NO QtWidgets)
-│   ├── schematic/            # Qt GraphicsView schematic canvas & tools
-│   ├── plotting/             # Waveform viewer & math expressions
-│   ├── integrations/         # Optional KF6 (Kate/KIO) + fallbacks + Python bridge
-│   └── app/                  # MainWindow, docks, menus, entry point
+│   ├── simulation/           # Simulator interfaces & NGSpice/Xyce/SpiceOpus/Lcapy registry (NO QtWidgets)
+│   ├── schematic/            # Qt GraphicsView schematic canvas, appearance & tools
+│   ├── plotting/             # Waveform viewer, math expressions & calculation tables
+│   ├── integrations/         # Optional KF6 (Kate/KIO) + fallbacks + Python/Lcapy/TeX bridge
+│   └── app/                  # MainWindow, docks, KDE-style preferences, dialogs, entry point
 ├── symbols/                  # CircuiTikZ-style symbol library (.sym.json)
-├── tools/                    # Offline/on-demand authoring utilities (CircuiTikZ extractor)
-├── python/                   # Companion Python package (Lcapy / Jupyter)
-└── tests/                    # Automated unit tests (CTest + Qt6::Test)
+├── translations/             # Qt Linguist localization files (.ts + compiled .qm bundled via app.qrc)
+├── tools/                    # Authoring utilities (CircuiTikZ extractor, tutorial generator)
+├── python/                   # Companion Python package (Lcapy / Jupyter / TeX renderer)
+└── tests/                    # Automated unit tests (CTest + Qt6::Test + Python unittest)
 ```
 
 ## Strict Dependency Boundaries
@@ -63,7 +66,10 @@ ctest --preset portable-qt6 --output-on-failure
 
 ## Working Rules for Changes
 
-- Keep both `linux-kf6` and `portable-qt6` presets compiling and passing `ctest`.
+- Keep both `linux-kf6` and `portable-qt6` presets compiling with zero warnings and passing `ctest` (plus Python unit tests when touching `python/`).
+- Preserve Qt 6.8+ compatibility for CI (e.g., use `QJsonObject::constBegin()`/`constEnd()` instead of `cbegin()`/`cend()`, and `QByteArrayView` for `QCryptographicHash::addData`).
+- Escape literal ampersands as `&&` in Qt widgets/actions that interpret mnemonics (`QCheckBox`, `QPushButton`, `QGroupBox`, `QAction`, `QTabWidget`).
+- Keep `translations/qucs-se_es.ts` and compiled `translations/qucs-se_es.qm` in sync (`lupdate` + `lrelease`) whenever user-facing `tr()` strings change (CI embeds `.qm` via `app.qrc` without `qt6-tools`).
 - Follow `.clang-format` (C++20, 4-space indent, `qucsse::` namespace).
 - Any architectural change must add or update an ADR in `docs/adr/` in the same commit.
 - Write subsystem specs in `docs/spec/` before implementing major features.

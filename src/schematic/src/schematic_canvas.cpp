@@ -19,6 +19,7 @@
 #include <QPalette>
 #include <QPen>
 #include <QPinchGesture>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QWheelEvent>
 
@@ -159,6 +160,17 @@ void SchematicCanvas::setScrollBarsVisible(bool visible) {
     setVerticalScrollBarPolicy(policy);
 }
 
+void SchematicCanvas::setAppearance(const SchematicAppearance &appearance) {
+    if (m_appearance == appearance) {
+        return;
+    }
+    m_appearance = appearance;
+    if (scene()) {
+        scene()->update();
+    }
+    viewport()->update();
+}
+
 QPointF SchematicCanvas::snapToStep(const QPointF &pt, int step) const {
     const double s = static_cast<double>(step);
     return QPointF(std::round(pt.x() / s) * s, std::round(pt.y() / s) * s);
@@ -251,6 +263,11 @@ void SchematicCanvas::clearInteractivePreviews() {
         delete m_ghostResultTable;
         m_ghostResultTable = nullptr;
     }
+    if (m_ghostSymbolicCard) {
+        scene()->removeItem(m_ghostSymbolicCard);
+        delete m_ghostSymbolicCard;
+        m_ghostSymbolicCard = nullptr;
+    }
     if (m_wirePreview1) {
         scene()->removeItem(m_wirePreview1);
         delete m_wirePreview1;
@@ -300,6 +317,7 @@ void SchematicCanvas::applyModeCursor() {
     case EditorMode::PlaceLabel:
     case EditorMode::PlaceCodeBlock:
     case EditorMode::PlaceResultTable:
+    case EditorMode::PlaceSymbolicCard:
     case EditorMode::Probe:
         viewport()->setCursor(Qt::CrossCursor);
         setCursor(Qt::CrossCursor);
@@ -317,6 +335,7 @@ bool SchematicCanvas::shouldShowCrosshair() const {
     case EditorMode::PlaceLabel:
     case EditorMode::PlaceCodeBlock:
     case EditorMode::PlaceResultTable:
+    case EditorMode::PlaceSymbolicCard:
         return true;
     case EditorMode::Select:
         return m_trackingMove;
@@ -431,6 +450,48 @@ void SchematicCanvas::startPlaceResultTable() {
     emit editorModeChanged(m_mode, tr("Mode: Place Results Table"));
 }
 
+void SchematicCanvas::startPlaceLiveDisplay(const QString &mode,
+                                            const QString &title,
+                                            const QString &targetFilter,
+                                            const QString &variablesText) {
+    clearInteractivePreviews();
+    m_mode = EditorMode::PlaceSymbolicCard;
+    m_placeSymbolicCardTemplate = core::SymbolicCardInstance{};
+    m_placeSymbolicCardTemplate.id = QStringLiteral("__ghost_sym__");
+    m_placeSymbolicCardTemplate.analysisType = mode;
+    m_placeSymbolicCardTemplate.title = title;
+    m_placeSymbolicCardTemplate.targetFilter = targetFilter;
+    m_placeSymbolicCardTemplate.variablesText = variablesText;
+    m_placeSymbolicCardTemplate.showFrame = true;
+    setDragMode(QGraphicsView::NoDrag);
+    applyModeCursor();
+    setFocus();
+    viewport()->update();
+    const QString hint =
+        (mode == QStringLiteral("live_draw"))
+            ? tr("Mode: Place Live Diagram (draw)")
+            : ((mode == QStringLiteral("live_show")) ? tr("Mode: Place Live Lcapy Output")
+                                                     : tr("Mode: Place Live Variable Display"));
+    emit editorModeChanged(m_mode, hint);
+}
+
+void SchematicCanvas::startPlaceTexBlock() {
+    clearInteractivePreviews();
+    m_mode = EditorMode::PlaceSymbolicCard;
+    m_placeSymbolicCardTemplate = core::SymbolicCardInstance{};
+    m_placeSymbolicCardTemplate.id = QStringLiteral("__ghost_tex__");
+    m_placeSymbolicCardTemplate.analysisType = QStringLiteral("tex_block");
+    m_placeSymbolicCardTemplate.title = QStringLiteral("TeX");
+    m_placeSymbolicCardTemplate.texCode =
+        QStringLiteral("Z(j\\omega) = R + \\frac{1}{j\\omega C}");
+    m_placeSymbolicCardTemplate.showFrame = true;
+    setDragMode(QGraphicsView::NoDrag);
+    applyModeCursor();
+    setFocus();
+    viewport()->update();
+    emit editorModeChanged(m_mode, tr("Mode: Place TeX"));
+}
+
 void SchematicCanvas::startMoveTextMode() {
     clearInteractivePreviews();
     m_mode = EditorMode::MoveText;
@@ -470,6 +531,70 @@ void SchematicCanvas::refreshCalculatedTables() {
                                                                          &m_calcContext);
         }
     }
+
+    // Update cross-simulator live_vars cards when running SPICE engines
+    if (m_document.simulationEngine() == QStringLiteral("lcapy") ||
+        m_simulationDataset.isEmpty()) {
+        return;
+    }
+
+    static const QRegularExpression assignRe(
+        QStringLiteral("^([^=<>!]+?)\\s*=\\s*(?!=)(.+)$"));
+
+    for (const auto &card : m_document.symbolicCards()) {
+        if (card.analysisType != QStringLiteral("live_vars")) {
+            continue;
+        }
+        core::ResultTableInstance tempTable;
+        tempTable.title = card.title;
+        tempTable.complexFormat = card.complexFormat;
+        tempTable.precision = card.precision;
+        tempTable.maxSweepRows = 8;
+
+        const QStringList rawLines =
+            card.variablesText.split(QRegularExpression(QStringLiteral("[\\r\\n]+")),
+                                     Qt::SkipEmptyParts);
+        for (const QString &rawLine : rawLines) {
+            const QString trimmed = rawLine.trimmed();
+            if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#')) ||
+                trimmed.startsWith(QLatin1Char('*')) || trimmed.startsWith(QStringLiteral("//"))) {
+                continue;
+            }
+            const auto m = assignRe.match(trimmed);
+            core::ResultTableRow row;
+            if (m.hasMatch()) {
+                row.label = m.captured(1).trimmed();
+                row.expression = m.captured(2).trimmed();
+            } else {
+                row.label = trimmed;
+                row.expression = trimmed;
+            }
+            tempTable.rows.push_back(std::move(row));
+        }
+
+        const plotting::EvaluatedResultTable eval = plotting::CalculationEngine::evaluateResultTable(
+            tempTable, m_simulationDataset, m_calcContext, true);
+
+        QStringList outLines;
+        if (!eval.isSweepTable) {
+            for (const auto &r : eval.rows) {
+                if (r.size() >= 2) {
+                    outLines << QStringLiteral("%1 = %2").arg(r.at(0), r.at(1));
+                } else if (!r.isEmpty()) {
+                    outLines << r.at(0);
+                }
+            }
+        } else if (!eval.rows.isEmpty()) {
+            outLines << eval.columnHeaders.join(QStringLiteral("  |  "));
+            for (const auto &r : eval.rows) {
+                outLines << r.join(QStringLiteral("  |  "));
+            }
+        }
+
+        const QString status = eval.errors.isEmpty() ? QString() : eval.errors.join(QStringLiteral("; "));
+        setSymbolicCardLiveOutput(card.id, outLines.join(QLatin1Char('\n')), QString(), QString(),
+                                  status);
+    }
 }
 
 void SchematicCanvas::addEmbeddedPlot(const QJsonObject &figureJson) {
@@ -505,6 +630,14 @@ void SchematicCanvas::addResultTableAtSuggestedPos(core::ResultTableInstance tab
     m_undoStack->push(new AddResultTableCommand(this, std::move(table)));
 }
 
+void SchematicCanvas::addSymbolicCard(core::SymbolicCardInstance card) {
+    if (card.id.isEmpty()) {
+        card.id = core::SchematicDocument::generateId(QStringLiteral("sym"));
+    }
+    card.position = snapToGrid(card.position);
+    m_undoStack->push(new AddSymbolicCardCommand(this, std::move(card)));
+}
+
 void SchematicCanvas::addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance card) {
     if (card.id.isEmpty()) {
         card.id = core::SchematicDocument::generateId(QStringLiteral("sym"));
@@ -515,23 +648,62 @@ void SchematicCanvas::addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance c
     m_undoStack->push(new AddSymbolicCardCommand(this, std::move(card)));
 }
 
-void SchematicCanvas::updateSymbolicCardInstance(const core::SymbolicCardInstance &updated) {
+void SchematicCanvas::updateSymbolicCardInstance(const core::SymbolicCardInstance &updated,
+                                                 bool mergeable) {
     const auto *existing = m_document.findSymbolicCard(updated.id);
     if (!existing) {
         return;
     }
-    m_undoStack->push(new EditSymbolicCardCommand(this, updated.id, *existing, updated));
+    core::SymbolicCardInstance next = updated;
+    if (next.cachedSvg.isEmpty() && !existing->cachedSvg.isEmpty() &&
+        next.analysisType == existing->analysisType && next.texCode == existing->texCode &&
+        next.texAdvancedMode == existing->texAdvancedMode &&
+        next.texPreamble == existing->texPreamble && next.latex == existing->latex &&
+        next.targetFilter == existing->targetFilter &&
+        next.variablesText == existing->variablesText) {
+        next.cachedSvg = existing->cachedSvg;
+        next.cachedSvgHash = existing->cachedSvgHash;
+    }
+    m_undoStack->push(
+        new EditSymbolicCardCommand(this, updated.id, *existing, next, mergeable));
 }
 
 void SchematicCanvas::setSymbolicCardCachedSvg(const QString &cardId, const QString &svg) {
     if (auto *sc = m_document.findSymbolicCard(cardId)) {
         sc->cachedSvg = svg;
+        if (!svg.isEmpty()) {
+            sc->cachedSvgHash = sc->computeSourceHash();
+            sc->runtimeStatus.clear();
+        }
     }
     for (QGraphicsItem *item : scene()->items()) {
         if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
             auto *sci = static_cast<SymbolicCardGraphicsItem *>(item);
             if (sci->cardId() == cardId) {
                 sci->setCachedSvg(svg);
+                break;
+            }
+        }
+    }
+}
+
+void SchematicCanvas::setSymbolicCardLiveOutput(const QString &cardId,
+                                                const QString &summaryText,
+                                                const QString &latex,
+                                                const QString &svg,
+                                                const QString &runtimeStatus) {
+    if (auto *sc = m_document.findSymbolicCard(cardId)) {
+        sc->summaryText = summaryText;
+        sc->latex = latex;
+        sc->cachedSvg = svg;
+        sc->cachedSvgHash = svg.isEmpty() ? QString() : sc->computeSourceHash();
+        sc->runtimeStatus = runtimeStatus;
+    }
+    for (QGraphicsItem *item : scene()->items()) {
+        if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+            auto *sci = static_cast<SymbolicCardGraphicsItem *>(item);
+            if (sci->cardId() == cardId) {
+                sci->updateLiveContent(summaryText, latex, svg, runtimeStatus);
                 break;
             }
         }
@@ -572,6 +744,15 @@ QString SchematicCanvas::selectedResultTableId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
             return static_cast<ResultTableGraphicsItem *>(item)->tableId();
+        }
+    }
+    return {};
+}
+
+QString SchematicCanvas::selectedSymbolicCardId() const {
+    for (QGraphicsItem *item : scene()->selectedItems()) {
+        if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+            return static_cast<SymbolicCardGraphicsItem *>(item)->cardId();
         }
     }
     return {};
@@ -857,6 +1038,7 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
 
     rebuildJunctions();
     scene()->blockSignals(false);
+    refreshCalculatedTables();
 
     if (hadGhost && m_mode == EditorMode::PlaceComponent) {
         updateGhostComponent(ghostPos);
@@ -993,6 +1175,18 @@ void SchematicCanvas::updateGhostResultTable(const QPointF &scenePos) {
     }
 }
 
+void SchematicCanvas::updateGhostSymbolicCard(const QPointF &scenePos) {
+    const QPointF snapped = snapToGrid(scenePos);
+    if (!m_ghostSymbolicCard) {
+        core::SymbolicCardInstance preview = m_placeSymbolicCardTemplate;
+        preview.position = snapped;
+        m_ghostSymbolicCard = new SymbolicCardGraphicsItem(preview, m_gridStep, true);
+        scene()->addItem(m_ghostSymbolicCard);
+    } else {
+        m_ghostSymbolicCard->setPos(snapped);
+    }
+}
+
 void SchematicCanvas::updateWirePreview(const QPointF &scenePos) {
     if (!m_wireDrawing) {
         return;
@@ -1002,7 +1196,8 @@ void SchematicCanvas::updateWirePreview(const QPointF &scenePos) {
     const QPointF corner = m_wireHorizontalFirst ? QPointF(endPt.x(), m_wireStart.y())
                                                  : QPointF(m_wireStart.x(), endPt.y());
 
-    QPen pen(palette().color(QPalette::Link), 2.0, Qt::DashLine, Qt::RoundCap);
+    QPen pen(m_appearance.resolvedWireColor(palette()),
+             std::clamp(m_appearance.wireWidth, 1.0, 5.0), Qt::DashLine, Qt::RoundCap);
     if (!m_wirePreview1) {
         m_wirePreview1 = scene()->addLine(QLineF(), pen);
         m_wirePreview1->setZValue(9.0);
@@ -1070,16 +1265,16 @@ void SchematicCanvas::normalizeMultiSelection() {
 
 void SchematicCanvas::drawBackground(QPainter *painter, const QRectF &rect) {
     const QPalette pal = palette();
-    painter->fillRect(rect, pal.color(QPalette::Base));
+    painter->fillRect(rect, m_appearance.resolvedBackground(pal));
 
-    const QColor textColor = pal.color(QPalette::Text);
-    QColor minorGridColor = textColor;
-    minorGridColor.setAlphaF(0.20);
+    const QColor baseGridColor = m_appearance.resolvedGridColor(pal);
+    QColor minorGridColor = baseGridColor;
+    minorGridColor.setAlphaF(m_appearance.gridStyle == GridStyle::Lines ? 0.14 : 0.22);
 
-    QColor majorGridColor = textColor;
-    majorGridColor.setAlphaF(0.36);
+    QColor majorGridColor = baseGridColor;
+    majorGridColor.setAlphaF(m_appearance.gridStyle == GridStyle::Lines ? 0.28 : 0.40);
 
-    QColor axisColor = pal.color(QPalette::Highlight);
+    QColor axisColor = m_appearance.resolvedSelectionColor(pal);
     axisColor.setAlphaF(0.42);
 
     const qreal step = static_cast<qreal>(m_gridStep);
@@ -1092,35 +1287,55 @@ void SchematicCanvas::drawBackground(QPainter *painter, const QRectF &rect) {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, false);
 
-    QList<QPointF> minorPoints;
-    QList<QPointF> majorPoints;
+    if (m_appearance.gridStyle == GridStyle::Dots) {
+        QList<QPointF> minorPoints;
+        QList<QPointF> majorPoints;
 
-    for (qreal x = left; x <= rect.right(); x += effectiveStep) {
-        const bool isMajorX = std::abs(std::fmod(x, majorStep)) < 1e-3;
-        for (qreal y = top; y <= rect.bottom(); y += effectiveStep) {
-            const bool isMajorY = std::abs(std::fmod(y, majorStep)) < 1e-3;
-            if (isMajorX && isMajorY) {
-                majorPoints.append(QPointF(x, y));
-            } else {
-                minorPoints.append(QPointF(x, y));
+        for (qreal x = left; x <= rect.right(); x += effectiveStep) {
+            const bool isMajorX = std::abs(std::fmod(x, majorStep)) < 1e-3;
+            for (qreal y = top; y <= rect.bottom(); y += effectiveStep) {
+                const bool isMajorY = std::abs(std::fmod(y, majorStep)) < 1e-3;
+                if (isMajorX && isMajorY) {
+                    majorPoints.append(QPointF(x, y));
+                } else {
+                    minorPoints.append(QPointF(x, y));
+                }
             }
         }
-    }
 
-    if (!minorPoints.isEmpty()) {
+        if (!minorPoints.isEmpty()) {
+            QPen minorPen(minorGridColor);
+            minorPen.setCosmetic(true);
+            minorPen.setWidthF(1.0);
+            painter->setPen(minorPen);
+            painter->drawPoints(minorPoints.constData(), static_cast<int>(minorPoints.size()));
+        }
+
+        if (!majorPoints.isEmpty()) {
+            QPen majorPen(majorGridColor);
+            majorPen.setCosmetic(true);
+            majorPen.setWidthF(2.0);
+            painter->setPen(majorPen);
+            painter->drawPoints(majorPoints.constData(), static_cast<int>(majorPoints.size()));
+        }
+    } else if (m_appearance.gridStyle == GridStyle::Lines) {
         QPen minorPen(minorGridColor);
         minorPen.setCosmetic(true);
         minorPen.setWidthF(1.0);
-        painter->setPen(minorPen);
-        painter->drawPoints(minorPoints.constData(), static_cast<int>(minorPoints.size()));
-    }
-
-    if (!majorPoints.isEmpty()) {
         QPen majorPen(majorGridColor);
         majorPen.setCosmetic(true);
-        majorPen.setWidthF(2.0);
-        painter->setPen(majorPen);
-        painter->drawPoints(majorPoints.constData(), static_cast<int>(majorPoints.size()));
+        majorPen.setWidthF(1.0);
+
+        for (qreal x = left; x <= rect.right(); x += effectiveStep) {
+            const bool isMajor = std::abs(std::fmod(x, majorStep)) < 1e-3;
+            painter->setPen(isMajor ? majorPen : minorPen);
+            painter->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()));
+        }
+        for (qreal y = top; y <= rect.bottom(); y += effectiveStep) {
+            const bool isMajor = std::abs(std::fmod(y, majorStep)) < 1e-3;
+            painter->setPen(isMajor ? majorPen : minorPen);
+            painter->drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
+        }
     }
 
     QPen axisPen(axisColor);
@@ -1143,7 +1358,7 @@ void SchematicCanvas::drawForeground(QPainter *painter, const QRectF &rect) {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, false);
 
-    QColor guideColor = palette().color(QPalette::Highlight);
+    QColor guideColor = m_appearance.resolvedCrosshairColor(palette());
     guideColor.setAlphaF(0.55);
     QPen guidePen(guideColor, 1.0, Qt::DashLine);
     guidePen.setCosmetic(true);
@@ -1155,7 +1370,7 @@ void SchematicCanvas::drawForeground(QPainter *painter, const QRectF &rect) {
     painter->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()));
 
     // Subtle crisp intersection tick
-    QColor centerColor = palette().color(QPalette::Highlight);
+    QColor centerColor = m_appearance.resolvedCrosshairColor(palette());
     centerColor.setAlphaF(0.9);
     QPen centerPen(centerColor, 1.4, Qt::SolidLine);
     centerPen.setCosmetic(true);
@@ -1304,6 +1519,20 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             rt.position = snapped;
             setSelectMode();
             m_undoStack->push(new AddResultTableCommand(this, std::move(rt)));
+            event->accept();
+            return;
+        }
+
+        if (m_mode == EditorMode::PlaceSymbolicCard) {
+            core::SymbolicCardInstance card = m_placeSymbolicCardTemplate;
+            setSelectMode();
+            if (card.isTexBlock()) {
+                emit texBlockPlacementRequested(snapped);
+            } else {
+                card.id = core::SchematicDocument::generateId(QStringLiteral("sym"));
+                card.position = snapped;
+                m_undoStack->push(new AddSymbolicCardCommand(this, std::move(card)));
+            }
             event->accept();
             return;
         }
@@ -1509,6 +1738,8 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
         updateGhostCodeBlock(scenePos);
     } else if (m_mode == EditorMode::PlaceResultTable) {
         updateGhostResultTable(scenePos);
+    } else if (m_mode == EditorMode::PlaceSymbolicCard) {
+        updateGhostSymbolicCard(scenePos);
     } else if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
         updateWirePreview(scenePos);
     } else if (m_mode == EditorMode::MoveText) {

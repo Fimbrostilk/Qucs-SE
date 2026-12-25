@@ -96,6 +96,7 @@ def _handle_run_lcapy_script(params: Dict[str, Any]) -> Dict[str, Any]:
         schematic=sch,
         fg_hex=params.get("fg_hex") or None,
         render_svg=bool(params.get("render_svg", True)),
+        display_targets=params.get("display_targets") or None,
     )
 
 
@@ -114,6 +115,8 @@ def _handle_render_svg(params: Dict[str, Any]) -> Dict[str, Any]:
         tex_body=str(params.get("tex", "")),
         is_math=bool(params.get("is_math", False)),
         fg_hex=params.get("fg_hex") or None,
+        mode=str(params.get("mode", "")),
+        preamble=str(params.get("preamble", "")),
     )
 
 

@@ -79,4 +79,15 @@
   - `placement` (`"header"` | `"footer"`, default `"footer"`): Controls whether the block is emitted before (`header`, e.g. `.param`/`.include`/`.model`) or after (`footer`, e.g. `.tran`/`.ac`/`.dc`/`.control`) component instances.
   - `order` (integer, default `0`): Deterministic emission ordering within `header` or `footer` (smaller first).
 - `resultTables` (array): Selectable on-canvas calculation / tabular result cards (`id`, `title`, `x`, `y`, `defaultAnalysis`, `complexFormat` `"polar"`/`"rect"`/`"both"`/`"db_angle"`, `precision`, `maxSweepRows`, `rows: [{ label, expression, unit, complexFormat }]`).
+- `symbolicCards` (array): Selectable on-canvas rendered display cards, live simulation output blocks, and user-authored `.tex` equation blocks (`id`, `title`, `analysisType`, `x`, `y`, `showFrame`, `summaryText`, `latex`):
+  - Legacy static cards: `analysisType` in `"impedance"`, `"script"`, `"diagram"`.
+  - Live dynamic display blocks (auto-updated on every `F5` simulation):
+    - `"live_show"`: Displays Lcapy `show()` / `eval_at()` / `show_nodal()` LaTeX output (optional `targetFilter` by label or 1-based index).
+    - `"live_draw"`: Displays Lcapy `draw()` / `.draw()` CircuiTikZ diagram (optional `targetFilter` by diagram title, 1-based index, or Python variable/expression).
+    - `"live_vars"`: Cross-simulator variable display (`variablesText` newline/comma-separated names or `Label = expr`; rendered in LaTeX when running Lcapy, or formatted via `CalculationEngine` with `complexFormat` / `precision` when running SPICE engines).
+  - User-authored `.tex` blocks (`TeX`):
+    - `"tex_block"`: Stores raw user LaTeX in `texCode` (plus optional `texAdvancedMode` and custom `texPreamble` for packages/macros/`\documentclass`), edited via embedded Kate in `LaTeX` mode.
+  - Offline SVG cache (optional, applies to both `tex_block` and Lcapy/Live cards):
+    - `cachedSvgZ` (string): Base64-encoded zlib-compressed (`qCompress`) precompiled SVG so tutorials and schematics render immediately without TeX Live / MiKTeX / Python installed.
+    - `cachedSvgHash` (string): SHA-256 hex digest of the source content used to generate `cachedSvgZ`; Qucs-SE skips recompilation on load and only recompiles if the source is edited while TeX tools are available. SVGs are dynamically recolored to the active theme's text color at render time.
 - `directives` (array of strings, legacy): Automatically migrated into a visible `codeBlocks` entry on load when `codeBlocks` is absent.

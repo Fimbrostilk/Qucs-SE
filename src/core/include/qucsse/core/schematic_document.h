@@ -102,6 +102,10 @@ struct ResultTableInstance {
 struct SymbolicCardInstance {
     QString id;
     QString title = QStringLiteral("Symbolic Result");
+    // Supported types:
+    //   Legacy static: "impedance", "script", "diagram"
+    //   Dynamic live display: "live_show", "live_draw", "live_vars"
+    //   User TeX block: "tex_block"
     QString analysisType = QStringLiteral("impedance");
     QString nodePos;
     QString nodeNeg = QStringLiteral("0");
@@ -113,8 +117,30 @@ struct SymbolicCardInstance {
     QString omegaUnit = QStringLiteral("rad/s");
     QString summaryText;
     QString latex;
-    QString cachedSvg; // Runtime-only SVG cache (not written to .qse.json)
+
+    // Live Display & TeX Block fields
+    QString targetFilter;  // For live_draw (title/index/var) or live_show (label filter)
+    QString variablesText; // For live_vars (newline/comma-separated vars or Label = expr)
+    QString texCode;       // For tex_block (user-authored TeX/LaTeX code)
+    bool texAdvancedMode = false; // For tex_block: enable custom preamble editing
+    QString texPreamble;          // For tex_block: custom LaTeX preamble lines
+    bool showFrame = true; // Render header bar & border around card
+    ComplexFormat complexFormat = ComplexFormat::Both;
+    int precision = 4;
+
+    QString cachedSvg;     // Precompiled SVG (persisted compressed as cachedSvgZ in .qse.json)
+    QString cachedSvgHash; // SHA-256 of source when cachedSvg was compiled
+    QString runtimeStatus; // Runtime-only error/status note (not written to .qse.json)
     QPointF position;
+
+    bool isLiveDisplay() const {
+        return analysisType == QStringLiteral("live_show") ||
+               analysisType == QStringLiteral("live_draw") ||
+               analysisType == QStringLiteral("live_vars");
+    }
+    bool isTexBlock() const { return analysisType == QStringLiteral("tex_block"); }
+    QString computeSourceHash() const;
+    bool hasFreshCachedSvg() const;
 };
 
 class SchematicDocument {

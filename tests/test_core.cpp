@@ -5,6 +5,8 @@
 #include "qucsse/core/symbol_library.h"
 #include "qucsse/core/version.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 
@@ -366,7 +368,7 @@ private slots:
         QCOMPARE(restored->resultTables().first().rows.first().unit, QStringLiteral("Ω"));
     }
 
-    void symbolicCardRoundTripsWithoutSvgBloat() {
+    void symbolicCardRoundTripsWithCompressedSvgCache() {
         auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
         qucsse::core::SymbolicCardInstance sc;
         sc.id = QStringLiteral("sym-1");
@@ -379,13 +381,15 @@ private slots:
         sc.omegaUnit = QStringLiteral("rad/s");
         sc.summaryText = QStringLiteral("Z(in, 0)(s) = 2 + 8/(3*s)");
         sc.latex = QStringLiteral("Z(s) = 2 + \\frac{8}{3 s}");
-        sc.cachedSvg = QStringLiteral("<svg>should-not-serialize</svg>");
+        sc.cachedSvg = QStringLiteral("<svg xmlns='http://www.w3.org/2000/svg'><path d='M0 0L10 10'/></svg>");
         sc.position = QPointF(220.0, -40.0);
         doc.addSymbolicCard(sc);
 
         QString err;
         const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
-        QVERIFY(!bytes.contains("should-not-serialize"));
+        // Stored compressed (cachedSvgZ), not raw XML
+        QVERIFY(bytes.contains("cachedSvgZ"));
+        QVERIFY(!bytes.contains("<svg xmlns="));
         const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
         QVERIFY2(restored.has_value(), qPrintable(err));
         QCOMPARE(restored->symbolicCards().size(), 1);
@@ -395,7 +399,123 @@ private slots:
         QCOMPARE(r.omegaUnit, QStringLiteral("rad/s"));
         QCOMPARE(r.symbolicValues, false);
         QCOMPARE(r.summaryText, sc.summaryText);
-        QVERIFY(r.cachedSvg.isEmpty());
+        QCOMPARE(r.cachedSvg, sc.cachedSvg);
+        QVERIFY(r.hasFreshCachedSvg());
+    }
+
+    void liveDisplayAndTexBlockRoundTrip() {
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+
+        qucsse::core::SymbolicCardInstance liveVars;
+        liveVars.id = QStringLiteral("sym-live-vars");
+        liveVars.title = QStringLiteral("Variables");
+        liveVars.analysisType = QStringLiteral("live_vars");
+        liveVars.variablesText = QStringLiteral("Z\nH = V_out / V_in");
+        liveVars.complexFormat = qucsse::core::ComplexFormat::Polar;
+        liveVars.precision = 5;
+        liveVars.position = QPointF(100.0, 40.0);
+        doc.addSymbolicCard(liveVars);
+
+        qucsse::core::SymbolicCardInstance liveDraw;
+        liveDraw.id = QStringLiteral("sym-live-draw");
+        liveDraw.title = QStringLiteral("s-Model");
+        liveDraw.analysisType = QStringLiteral("live_draw");
+        liveDraw.targetFilter = QStringLiteral("s-Domain Model");
+        liveDraw.position = QPointF(100.0, 200.0);
+        doc.addSymbolicCard(liveDraw);
+
+        qucsse::core::SymbolicCardInstance texBlock;
+        texBlock.id = QStringLiteral("sym-tex");
+        texBlock.title = QStringLiteral("TeX");
+        texBlock.analysisType = QStringLiteral("tex_block");
+        texBlock.texCode = QStringLiteral("Z(j\\omega) = R + \\frac{1}{j\\omega C}");
+        texBlock.texAdvancedMode = true;
+        texBlock.texPreamble = QStringLiteral("\\usepackage{amsmath,amssymb}\n\\newcommand{\\jw}{\\mathrm{j}\\omega}");
+        texBlock.showFrame = false;
+        texBlock.cachedSvg = QStringLiteral("<svg>precompiled-tutorial-svg</svg>");
+        texBlock.cachedSvgHash = texBlock.computeSourceHash();
+        texBlock.runtimeStatus = QStringLiteral("transient-error");
+        texBlock.position = QPointF(240.0, 40.0);
+        doc.addSymbolicCard(texBlock);
+
+        QString err;
+        const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
+        QVERIFY(!bytes.contains("transient-error"));
+        QVERIFY(bytes.contains("cachedSvgZ"));
+
+        const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
+        QVERIFY2(restored.has_value(), qPrintable(err));
+        QCOMPARE(restored->symbolicCards().size(), 3);
+
+        const auto *rVars = restored->findSymbolicCard(QStringLiteral("sym-live-vars"));
+        QVERIFY(rVars != nullptr);
+        QVERIFY(rVars->isLiveDisplay());
+        QVERIFY(!rVars->isTexBlock());
+        QCOMPARE(rVars->variablesText, liveVars.variablesText);
+        QCOMPARE(rVars->complexFormat, qucsse::core::ComplexFormat::Polar);
+        QCOMPARE(rVars->precision, 5);
+
+        const auto *rDraw = restored->findSymbolicCard(QStringLiteral("sym-live-draw"));
+        QVERIFY(rDraw != nullptr);
+        QVERIFY(rDraw->isLiveDisplay());
+        QCOMPARE(rDraw->targetFilter, QStringLiteral("s-Domain Model"));
+
+        const auto *rTex = restored->findSymbolicCard(QStringLiteral("sym-tex"));
+        QVERIFY(rTex != nullptr);
+        QVERIFY(rTex->isTexBlock());
+        QVERIFY(!rTex->isLiveDisplay());
+        QCOMPARE(rTex->texCode, texBlock.texCode);
+        QCOMPARE(rTex->texAdvancedMode, true);
+        QCOMPARE(rTex->texPreamble, texBlock.texPreamble);
+        QCOMPARE(rTex->showFrame, false);
+        QCOMPARE(rTex->cachedSvg, texBlock.cachedSvg);
+        QVERIFY(rTex->hasFreshCachedSvg());
+        auto modifiedTex = *rTex;
+        modifiedTex.texCode += QStringLiteral(" + 1");
+        QVERIFY(!modifiedTex.hasFreshCachedSvg());
+        QVERIFY(rTex->runtimeStatus.isEmpty());
+    }
+
+    void bundledBilingualTutorialsHaveFreshCompressedSvgs() {
+        const QStringList langs = {QStringLiteral("es"), QStringLiteral("en")};
+        const QStringList files = {
+            QStringLiteral("01_welcome_setup.qse.json"),
+            QStringLiteral("02_ngspice_rc_filter.qse.json"),
+            QStringLiteral("03_ngspice_impedance_calc.qse.json"),
+            QStringLiteral("04_lcapy_impedance_diagrams.qse.json"),
+            QStringLiteral("05_lcapy_transfer_thevenin.qse.json"),
+        };
+
+        const QDir examplesDir(QStringLiteral(QUCSSE_SOURCE_EXAMPLES_DIR));
+        for (const QString &lang : langs) {
+            for (const QString &fname : files) {
+                const QString path =
+                    examplesDir.filePath(QStringLiteral("tutorials/%1/%2").arg(lang, fname));
+                QVERIFY2(QFileInfo::exists(path), qPrintable(path));
+                QString err;
+                const auto doc = qucsse::core::SchematicSerializer::loadFromFile(path, &err);
+                QVERIFY2(doc.has_value(), qPrintable(err));
+                QVERIFY(!doc->components().isEmpty());
+                int texCount = 0;
+                for (const auto &sc : doc->symbolicCards()) {
+                    if (sc.isTexBlock()) {
+                        ++texCount;
+                        QVERIFY2(sc.hasFreshCachedSvg(),
+                                 qPrintable(QStringLiteral("Stale/missing TeX SVG in %1 / %2")
+                                                .arg(path, sc.id)));
+                        QVERIFY(sc.cachedSvg.contains(QStringLiteral("<svg")));
+                        QVERIFY(sc.cachedSvg.contains(QStringLiteral("qucsse-fg:")));
+                    } else if (doc->simulationEngine() == QStringLiteral("lcapy") &&
+                               sc.isLiveDisplay()) {
+                        QVERIFY2(sc.hasFreshCachedSvg(),
+                                 qPrintable(QStringLiteral("Stale/missing Lcapy SVG in %1 / %2")
+                                                .arg(path, sc.id)));
+                        QVERIFY(sc.cachedSvg.contains(QStringLiteral("<svg")));
+                    }
+                }
+                QVERIFY2(texCount >= 1, qPrintable(path));
+            }
+        }
     }
 
     void multiEngineDocumentFieldCompatibilityAndDialects() {

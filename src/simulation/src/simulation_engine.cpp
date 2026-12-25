@@ -2,6 +2,8 @@
 
 #include "qucsse/simulation/ngspice_backend.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -9,20 +11,50 @@ namespace qucsse::simulation {
 
 namespace {
 
+QString resolveOverrideBinary(const QString &overridePath, const QStringList &candidateBinaries) {
+    const QString cleaned = overridePath.trimmed();
+    if (cleaned.isEmpty()) {
+        return {};
+    }
+    const QFileInfo fi(cleaned);
+    if (fi.isFile() && fi.isExecutable()) {
+        return fi.absoluteFilePath();
+    }
+    if (fi.isDir()) {
+        const QDir dir(fi.absoluteFilePath());
+        for (const QString &bin : candidateBinaries) {
+            for (const QString &name : {bin, bin + QStringLiteral(".exe")}) {
+                const QFileInfo cand(dir.filePath(name));
+                if (cand.isFile() && cand.isExecutable()) {
+                    return cand.absoluteFilePath();
+                }
+            }
+        }
+    }
+    return {};
+}
+
 SimulatorInfo detectGenericCli(const QString &id,
                                const QString &displayName,
                                const QStringList &candidateBinaries,
-                               const QStringList &versionArgs) {
+                               const QStringList &versionArgs,
+                               const QString &executableOverride = {}) {
     SimulatorInfo info;
     info.id = id;
     info.displayName = displayName;
 
-    for (const QString &bin : candidateBinaries) {
-        const QString found = QStandardPaths::findExecutable(bin);
-        if (!found.isEmpty()) {
-            info.executablePath = found;
-            info.available = true;
-            break;
+    const QString overrideBin = resolveOverrideBinary(executableOverride, candidateBinaries);
+    if (!overrideBin.isEmpty()) {
+        info.executablePath = overrideBin;
+        info.available = true;
+    } else if (executableOverride.trimmed().isEmpty()) {
+        for (const QString &bin : candidateBinaries) {
+            const QString found = QStandardPaths::findExecutable(bin);
+            if (!found.isEmpty()) {
+                info.executablePath = found;
+                info.available = true;
+                break;
+            }
         }
     }
     if (!info.available) {
@@ -73,19 +105,28 @@ SimulationEngineSpec SimulationEngineRegistry::findEngine(const QString &engineI
     return all.first();
 }
 
-SimulatorInfo SimulationEngineRegistry::detectCliEngine(const QString &engineId) {
+SimulatorInfo SimulationEngineRegistry::detectCliEngine(const QString &engineId,
+                                                        const QString &executableOverride) {
     const QString key = engineId.trimmed().toLower();
     if (key == QStringLiteral("ngspice")) {
+        const QString resolved = resolveOverrideBinary(
+            executableOverride,
+            {QStringLiteral("ngspice_con"), QStringLiteral("ngspice")});
+        if (!executableOverride.trimmed().isEmpty()) {
+            return NgspiceBackend(resolved.isEmpty() ? executableOverride.trimmed() : resolved)
+                .detect();
+        }
         return NgspiceBackend().detect();
     }
     if (key == QStringLiteral("xyce")) {
         return detectGenericCli(QStringLiteral("xyce"), QStringLiteral("Xyce"),
                                 {QStringLiteral("Xyce"), QStringLiteral("xyce")},
-                                {QStringLiteral("-v")});
+                                {QStringLiteral("-v")}, executableOverride);
     }
     if (key == QStringLiteral("spiceopus")) {
         return detectGenericCli(QStringLiteral("spiceopus"), QStringLiteral("SpiceOpus"),
-                                {QStringLiteral("spiceopus")}, {QStringLiteral("--version")});
+                                {QStringLiteral("spiceopus")}, {QStringLiteral("--version")},
+                                executableOverride);
     }
     SimulatorInfo fallback;
     fallback.id = key;

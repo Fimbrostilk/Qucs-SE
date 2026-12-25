@@ -121,7 +121,7 @@ SubcktWizardDialog::SubcktWizardDialog(const QString &defaultSaveDir, QWidget *p
     connect(m_categoryCombo, &QComboBox::currentTextChanged, this, &SubcktWizardDialog::updatePreview);
     form->addRow(tr("Category:"), m_categoryCombo);
 
-    m_splitPinsCheck = new QCheckBox(tr("Arrange pins on Left & Right sides (DIP style)"), cfgGroup);
+    m_splitPinsCheck = new QCheckBox(tr("Arrange pins on Left && Right sides (DIP style)"), cfgGroup);
     m_splitPinsCheck->setChecked(true);
     connect(m_splitPinsCheck, &QCheckBox::toggled, this, &SubcktWizardDialog::updatePreview);
     form->addRow(QString(), m_splitPinsCheck);
