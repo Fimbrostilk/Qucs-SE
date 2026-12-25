@@ -1,3 +1,6 @@
+## Note:
+I love Qucs-S; this project is just a hobby to experiment with what Qucs-S would be like with major changes.
+
 <p align="center">
   <img src="assets/icons/qucs-se.svg" alt="Qucs-SE Icon" width="128" height="128">
 </p>
