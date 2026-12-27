@@ -46,14 +46,14 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [ ] Optional `libngspice` shared-library backend for interactive in-memory simulation
 - [ ] Additional SPICE simulator backends (Xyce, LTspice native/Wine, Generic Custom SPICE) via `ISimulatorBackend`
 
-## Phase 4 — Native Python, Lcapy & Notebook Integration *(In Progress)*
+## Phase 4 — Native Python, Lcapy & Notebook Integration *(Complete)*
 ### Phase 4A — Python Bridge, Lcapy Symbolic Analysis & CircuiTikZ Export *(Complete)*
 - [x] Companion MIT Python package (`python/qucsse_py`) reading `.qse.json` schematics, `.sym.json` libraries, and binary/ASCII NGSpice `.raw` files (`ADR-0008`, `docs/spec/python-lcapy-bridge.md`)
 - [x] Out-of-process JSON-RPC `PythonBridge` in `qucsse_integrations` with virtualenv auto-detection and Preferences configuration + environment probe
 - [x] Geometry-faithful exact-coordinate LaTeX / CircuiTikZ export with live DVI+`dvisvgm` SVG preview (works even without `lcapy`)
 - [x] In-app `Lcapy & Symbolic` dock for live $Z(s)$/$Z(j\omega)$, $H(s)$ + poles/zeros, $V(s)$, Thévenin/Norton equivalents, nodal equations, and runnable Lcapy script export
 
-### Phase 4B — Native Lightweight Qt `.ipynb` Notebook *(Next)*
-- [ ] Native Qt Notebook / Console dock (no `Qt6WebEngineWidgets` / no JupyterLab server) executing against the persistent `PythonBridge` worker
-- [ ] Read, edit, run, and save standard `.ipynb` notebooks with live `sch` (active schematic) and `sim` (latest NGSpice dataset) variables
-- [ ] Inline stdout/stderr, rendered LaTeX SVG equations, and matplotlib figure display
+### Phase 4B — Native Lightweight Qt `.ipynb` Notebook *(Complete)*
+- [x] Native Qt `.ipynb` Notebook widget (central tabs + side-by-side dock, no `Qt6WebEngineWidgets` / no JupyterLab server) executing against the persistent `PythonBridge` worker + optional `ipykernel` (ZMQ) adapter (`ADR-0014`, `docs/spec/notebook.md`)
+- [x] Read, edit, run, and save standard nbformat v4.5 `.ipynb` notebooks (with Git-clean output stripping and `# %%` `.py` export) with live `sch`, `sim`, lazy `cct`/`cct_sym`, headless `run_sim()`, atomic undoable `set_param()`, and `push_display()`/`push_table()`/`push_plot()`
+- [x] Streaming stdout/stderr, rendered LaTeX SVG equations, HTML tables, and Matplotlib PNG/SVG figure display + bundled starter notebooks (`examples/notebooks/`)

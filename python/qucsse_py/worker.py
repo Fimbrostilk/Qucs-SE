@@ -19,6 +19,7 @@ from .lcapy_bridge import (
     to_circuitikz,
     to_lcapy_netlist,
 )
+from .jupyter_adapter import JupyterKernelAdapter, list_available_kernels
 from .notebook_kernel import NotebookKernel
 from .schematic import Schematic
 
@@ -158,6 +159,46 @@ class WorkerServer:
         self.kernel = NotebookKernel()
         self.namespace = self.kernel.namespace
         self._event_emitter = event_emitter
+        self._kernel_mode: str = "builtin"
+        self._jupyter: Optional[JupyterKernelAdapter] = None
+
+    def shutdown(self) -> None:
+        if self._jupyter is not None:
+            self._jupyter.shutdown()
+            self._jupyter = None
+
+    def _handle_list_kernels(self, _params: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "active": self._kernel_mode,
+            "kernels": list_available_kernels(),
+        }
+
+    def _handle_set_kernel_mode(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        target = str(params.get("kernel_id", "builtin")).strip() or "builtin"
+        if target == "builtin":
+            if self._jupyter is not None:
+                self._jupyter.shutdown()
+                self._jupyter = None
+            self._kernel_mode = "builtin"
+            return {"ok": True, "active": self._kernel_mode}
+
+        if target.startswith("jupyter:"):
+            spec_name = target.split(":", 1)[1].strip() or "python3"
+            if self._jupyter is not None and self._jupyter.kernel_name != spec_name:
+                self._jupyter.shutdown()
+                self._jupyter = None
+            if self._jupyter is None:
+                self._jupyter = JupyterKernelAdapter(kernel_name=spec_name)
+            self._jupyter.start(spec_name)
+            self._kernel_mode = f"jupyter:{spec_name}"
+            return {"ok": True, "active": self._kernel_mode}
+
+        raise ValueError(f"Unsupported kernel_id: {target}")
+
+    def _handle_interrupt_kernel(self, _params: Dict[str, Any]) -> Dict[str, Any]:
+        if self._kernel_mode.startswith("jupyter:") and self._jupyter is not None:
+            return {"ok": True, "interrupted": self._jupyter.interrupt()}
+        return {"ok": True, "interrupted": False}
 
     def _handle_exec_code(self, params: Dict[str, Any]) -> Dict[str, Any]:
         code = str(params.get("code", ""))
@@ -179,21 +220,29 @@ class WorkerServer:
         }
 
     def _handle_sync_context(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        self.kernel.sync_context(
-            schematic=params.get("schematic") if isinstance(params.get("schematic"), dict) else None,
-            symbol_paths=params.get("symbol_paths"),
-            raw_path=params.get("raw_path"),
-            ngspice_path=params.get("ngspice_path"),
-            fg_hex=params.get("fg_hex"),
-        )
+        kwargs = {
+            "schematic": params.get("schematic") if isinstance(params.get("schematic"), dict) else None,
+            "symbol_paths": params.get("symbol_paths"),
+            "raw_path": params.get("raw_path"),
+            "ngspice_path": params.get("ngspice_path"),
+            "fg_hex": params.get("fg_hex"),
+        }
+        self.kernel.sync_context(**kwargs)
+        if self._jupyter is not None:
+            self._jupyter.sync_context(**kwargs)
         return {"ok": True}
 
     def _handle_reset_kernel(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        if self._kernel_mode.startswith("jupyter:") and self._jupyter is not None:
+            if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
+                self._handle_sync_context(params)
+            self._jupyter.restart()
+            return {"ok": True, "execution_count": self._jupyter.execution_count, "active": self._kernel_mode}
         self.kernel.reset()
         self.namespace = self.kernel.namespace
         if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
             self._handle_sync_context(params)
-        return {"ok": True, "execution_count": self.kernel.execution_count}
+        return {"ok": True, "execution_count": self.kernel.execution_count, "active": self._kernel_mode}
 
     def _handle_exec_cell(self, params: Dict[str, Any], req_id: int = 0) -> Dict[str, Any]:
         if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
@@ -210,6 +259,8 @@ class WorkerServer:
                     }
                 )
 
+        if self._kernel_mode.startswith("jupyter:") and self._jupyter is not None:
+            return self._jupyter.exec_cell(code, stream_callback=on_stream)
         return self.kernel.exec_cell(code, stream_callback=on_stream)
 
     def dispatch(self, method: str, params: Dict[str, Any], req_id: int = 0) -> Dict[str, Any]:
@@ -228,6 +279,9 @@ class WorkerServer:
             "exec_code": self._handle_exec_code,
             "sync_context": self._handle_sync_context,
             "reset_kernel": self._handle_reset_kernel,
+            "list_kernels": self._handle_list_kernels,
+            "set_kernel_mode": self._handle_set_kernel_mode,
+            "interrupt_kernel": self._handle_interrupt_kernel,
         }
         fn = handlers.get(method)
         if fn is None:
@@ -261,6 +315,7 @@ def main() -> int:
             method = str(req.get("method", ""))
             params = req.get("params") or {}
             if method == "shutdown":
+                server.shutdown()
                 resp = {"id": req_id, "ok": True, "result": {}}
                 real_stdout.write(json.dumps(resp) + "\n")
                 real_stdout.flush()

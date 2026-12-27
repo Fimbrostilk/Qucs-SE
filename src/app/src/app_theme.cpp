@@ -176,6 +176,7 @@ const GlyphEntry *lookupGlyph(const QString &name) {
         {"office-chart-line", {0xF012A, 0x223F}},          // chart-line / ∿
         {"insert-image", {0xF087C, 0x25A3}},               // image-plus
         {"go-up", {0xF005D, 0x2191}},                      // arrow-up / ↑
+        {"go-down", {0xF0045, 0x2193}},                    // arrow-down / ↓
         {"window-close", {0xF0156, 0x00D7}},               // close / ×
         {"window-new", {0xF03CC, 0x2197}},                 // open-in-new / ↗
         {"window-restore", {0xF10AF, 0x2199}},             // dock-window / ↙

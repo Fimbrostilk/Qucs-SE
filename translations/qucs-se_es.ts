@@ -5117,5 +5117,61 @@ E1 out 0 inp inm {gain}
             <source>Circuit: %1</source>
             <translation>Circuito: %1</translation>
         </message>
+        <message>
+            <source>Export .py</source>
+            <translation>Exportar .py</translation>
+        </message>
+        <message>
+            <source>Select execution kernel (built-in qucsse_py or installed Jupyter ipykernel)</source>
+            <translation>Seleccionar kernel de ejecución (qucsse_py integrado o Jupyter ipykernel instalado)</translation>
+        </message>
+        <message>
+            <source>qucsse_py (Built-in)</source>
+            <translation>qucsse_py (Integrado)</translation>
+        </message>
+        <message>
+            <source>Sent SIGINT interrupt to Jupyter ipykernel.</source>
+            <translation>Se envió interrupción SIGINT a Jupyter ipykernel.</translation>
+        </message>
+        <message>
+            <source>Export Notebook to Python Script</source>
+            <translation>Exportar Notebook a script de Python</translation>
+        </message>
+        <message>
+            <source>Python Script (*.py);;All Files (*)</source>
+            <translation>Script de Python (*.py);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <source>Export Failed</source>
+            <translation>Error al exportar</translation>
+        </message>
+        <message>
+            <source>Exported Python script: %1</source>
+            <translation>Script de Python exportado: %1</translation>
+        </message>
+        <message>
+            <source>Switching kernel...</source>
+            <translation>Cambiando kernel...</translation>
+        </message>
+        <message>
+            <source>Kernel Switch Failed</source>
+            <translation>Error al cambiar kernel</translation>
+        </message>
+        <message>
+            <source>Active notebook kernel: %1</source>
+            <translation>Kernel activo del Notebook: %1</translation>
+        </message>
+        <message>
+            <source>Busy (%1)...</source>
+            <translation>Ocupado (%1)...</translation>
+        </message>
+        <message>
+            <source>Idle (%1)</source>
+            <translation>Inactivo (%1)</translation>
+        </message>
+        <message>
+            <source>Ready (%1)</source>
+            <translation>Listo (%1)</translation>
+        </message>
     </context>
 </TS>

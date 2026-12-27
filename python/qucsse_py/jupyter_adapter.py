@@ -1,0 +1,326 @@
+"""Optional Jupyter ipykernel (ZMQ) adapter using jupyter_client when installed."""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import tempfile
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+StreamCallback = Callable[[str, str], None]
+
+
+def is_jupyter_client_available() -> bool:
+    try:
+        import jupyter_client  # noqa: F401
+
+        return True
+    except Exception:
+        return False
+
+
+def list_available_kernels() -> List[Dict[str, Any]]:
+    kernels: List[Dict[str, Any]] = [
+        {
+            "id": "builtin",
+            "display_name": "Qucs-SE Python (qucsse_py)",
+            "kind": "builtin",
+            "available": True,
+        }
+    ]
+    try:
+        from jupyter_client.kernelspec import KernelSpecManager  # type: ignore
+
+        ksm = KernelSpecManager()
+        specs = ksm.get_all_specs()
+        for name, info in sorted(specs.items()):
+            spec = info.get("spec") or {}
+            disp = str(spec.get("display_name") or name)
+            lang = str(spec.get("language") or "")
+            if lang and lang.lower() != "python":
+                continue
+            kernels.append(
+                {
+                    "id": f"jupyter:{name}",
+                    "display_name": f"Jupyter: {disp}",
+                    "kind": "ipykernel",
+                    "spec": name,
+                    "available": True,
+                }
+            )
+    except Exception:
+        pass
+    return kernels
+
+
+class JupyterKernelAdapter:
+    """Bridges Qucs-SE Notebook cells to a real Jupyter ipykernel over ZMQ."""
+
+    def __init__(self, kernel_name: str = "python3") -> None:
+        self.kernel_name = kernel_name
+        self.execution_count = 0
+        self._km: Any = None
+        self._kc: Any = None
+        self._tmp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
+        self._context: Dict[str, Any] = {}
+        self._bootstrapped = False
+
+    def is_running(self) -> bool:
+        return self._km is not None and self._km.is_alive()
+
+    def start(self, kernel_name: Optional[str] = None) -> None:
+        if kernel_name:
+            self.kernel_name = kernel_name
+        if self.is_running():
+            return
+        from jupyter_client import KernelManager  # type: ignore
+
+        self._tmp_dir = tempfile.TemporaryDirectory(prefix="qucsse_jup_")
+        self._km = KernelManager(kernel_name=self.kernel_name)
+        env = os.environ.copy()
+        pkg_root = str(Path(__file__).resolve().parent.parent)
+        existing_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = (
+            f"{pkg_root}{os.pathsep}{existing_pp}" if existing_pp else pkg_root
+        )
+        self._km.start_kernel(env=env)
+        self._kc = self._km.client()
+        self._kc.start_channels()
+        self._kc.wait_for_ready(timeout=20)
+        self._bootstrapped = False
+        self.execution_count = 0
+        self._sync_into_kernel()
+
+    def sync_context(
+        self,
+        schematic: Optional[Dict[str, Any]] = None,
+        symbol_paths: Optional[Sequence[str]] = None,
+        raw_path: Optional[str] = None,
+        ngspice_path: Optional[str] = None,
+        fg_hex: Optional[str] = None,
+    ) -> None:
+        if schematic is not None:
+            self._context["schematic"] = schematic
+        if symbol_paths is not None:
+            self._context["symbol_paths"] = [str(p) for p in symbol_paths if p]
+        if raw_path is not None:
+            self._context["raw_path"] = str(raw_path or "")
+        if ngspice_path is not None:
+            self._context["ngspice_path"] = str(ngspice_path or "")
+        if fg_hex is not None:
+            self._context["fg_hex"] = fg_hex or ""
+        if self.is_running():
+            self._sync_into_kernel()
+
+    def _actions_file(self) -> Path:
+        assert self._tmp_dir is not None
+        return Path(self._tmp_dir.name) / "canvas_actions.json"
+
+    def _context_file(self) -> Path:
+        assert self._tmp_dir is not None
+        return Path(self._tmp_dir.name) / "context.json"
+
+    def _sync_into_kernel(self) -> None:
+        if not self.is_running() or self._tmp_dir is None:
+            return
+        ctx_path = self._context_file()
+        act_path = self._actions_file()
+        ctx_path.write_text(json.dumps(self._context), encoding="utf-8")
+        if act_path.exists():
+            act_path.unlink(missing_ok=True)
+
+        bootstrap = f"""
+import json as _q_json
+from pathlib import Path as _q_Path
+from qucsse_py.notebook_kernel import NotebookKernel as _q_NotebookKernel
+
+if '_qucsse_bridge_kernel' not in globals():
+    _qucsse_bridge_kernel = _q_NotebookKernel()
+
+_q_ctx = _q_json.loads(_q_Path({str(ctx_path)!r}).read_text(encoding='utf-8'))
+_qucsse_bridge_kernel.sync_context(
+    schematic=_q_ctx.get('schematic'),
+    symbol_paths=_q_ctx.get('symbol_paths'),
+    raw_path=_q_ctx.get('raw_path'),
+    ngspice_path=_q_ctx.get('ngspice_path'),
+    fg_hex=_q_ctx.get('fg_hex'),
+)
+_qucsse_bridge_kernel._cell_canvas_actions = []
+sch = _qucsse_bridge_kernel.namespace.get('sch')
+sim = _qucsse_bridge_kernel.namespace.get('sim')
+cct = _qucsse_bridge_kernel.namespace.get('cct')
+cct_sym = _qucsse_bridge_kernel.namespace.get('cct_sym')
+run_sim = _qucsse_bridge_kernel.namespace['run_sim']
+
+def _q_flush_actions():
+    _q_Path({str(act_path)!r}).write_text(
+        _q_json.dumps(_qucsse_bridge_kernel._cell_canvas_actions), encoding='utf-8'
+    )
+
+def set_param(designator, value, param='value'):
+    _qucsse_bridge_kernel._builtin_set_param(designator, value, param)
+    _q_flush_actions()
+
+def push_display(title, value, latex=None):
+    _qucsse_bridge_kernel._builtin_push_display(title, value, latex)
+    _q_flush_actions()
+
+def push_table(title, rows):
+    _qucsse_bridge_kernel._builtin_push_table(title, rows)
+    _q_flush_actions()
+
+def push_plot(*args, **kwargs):
+    _qucsse_bridge_kernel._builtin_push_plot(*args, **kwargs)
+    _q_flush_actions()
+
+def show(label, expr=None):
+    try:
+        from IPython.display import display as _ip_disp, Math as _ip_Math
+        if expr is None:
+            _ip_disp(label)
+            return
+        mime = _qucsse_bridge_kernel._format_object_to_mime(expr, render_svg=False)
+        lx = mime.get('text/latex', '')
+        if lx:
+            lx = lx.strip().strip('$').strip()
+            _ip_disp(_ip_Math(f"{{label}} = {{lx}}"))
+        else:
+            print(f"{{label}} = {{expr}}")
+    except Exception:
+        print(f"{{label}} = {{expr}}")
+"""
+        self._kc.execute(bootstrap, silent=True, store_history=False)
+        self._drain_until_idle(timeout=15.0)
+        self._bootstrapped = True
+
+    def _drain_until_idle(
+        self,
+        parent_msg_id: Optional[str] = None,
+        stream_callback: Optional[StreamCallback] = None,
+        timeout: float = 120.0,
+    ) -> List[Dict[str, Any]]:
+        outputs: List[Dict[str, Any]] = []
+        while True:
+            try:
+                msg = self._kc.get_iopub_msg(timeout=timeout)
+            except queue.Empty:
+                break
+            if parent_msg_id and msg.get("parent_header", {}).get("msg_id") != parent_msg_id:
+                continue
+            mtype = msg.get("msg_type", "")
+            content = msg.get("content") or {}
+            if mtype == "status" and content.get("execution_state") == "idle":
+                break
+            if mtype == "stream":
+                name = str(content.get("name", "stdout"))
+                text = str(content.get("text", ""))
+                if stream_callback is not None:
+                    stream_callback(name, text)
+                if outputs and outputs[-1].get("output_type") == "stream" and outputs[-1].get("name") == name:
+                    outputs[-1]["text"] += text
+                else:
+                    outputs.append({"output_type": "stream", "name": name, "text": text})
+            elif mtype in ("display_data", "execute_result"):
+                item: Dict[str, Any] = {
+                    "output_type": mtype,
+                    "data": dict(content.get("data") or {}),
+                    "metadata": dict(content.get("metadata") or {}),
+                }
+                if mtype == "execute_result":
+                    item["execution_count"] = content.get("execution_count", self.execution_count)
+                outputs.append(item)
+            elif mtype == "error":
+                outputs.append(
+                    {
+                        "output_type": "error",
+                        "ename": str(content.get("ename", "Error")),
+                        "evalue": str(content.get("evalue", "")),
+                        "traceback": [str(t) for t in (content.get("traceback") or [])],
+                    }
+                )
+        return outputs
+
+    def exec_cell(
+        self,
+        code: str,
+        stream_callback: Optional[StreamCallback] = None,
+    ) -> Dict[str, Any]:
+        if not self.is_running():
+            self.start()
+        elif not self._bootstrapped:
+            self._sync_into_kernel()
+
+        act_path = self._actions_file()
+        if act_path.exists():
+            act_path.unlink(missing_ok=True)
+
+        msg_id = self._kc.execute(code, silent=False, store_history=True)
+        outputs = self._drain_until_idle(parent_msg_id=msg_id, stream_callback=stream_callback)
+
+        ok = True
+        try:
+            reply = self._kc.get_shell_msg(timeout=10.0)
+            rcontent = reply.get("content") or {}
+            if "execution_count" in rcontent and isinstance(rcontent["execution_count"], int):
+                self.execution_count = rcontent["execution_count"]
+            else:
+                self.execution_count += 1
+            if rcontent.get("status") != "ok":
+                ok = False
+        except Exception:
+            self.execution_count += 1
+
+        canvas_actions: List[Dict[str, Any]] = []
+        if act_path.is_file():
+            try:
+                loaded = json.loads(act_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    canvas_actions = loaded
+            except Exception:
+                pass
+
+        return {
+            "ok": ok,
+            "execution_count": self.execution_count,
+            "outputs": outputs,
+            "canvas_actions": canvas_actions,
+        }
+
+    def interrupt(self) -> bool:
+        if self.is_running():
+            self._km.interrupt_kernel()
+            return True
+        return False
+
+    def restart(self) -> None:
+        if self.is_running():
+            self._km.restart_kernel(now=True)
+            self._kc.wait_for_ready(timeout=20)
+            self.execution_count = 0
+            self._bootstrapped = False
+            self._sync_into_kernel()
+        else:
+            self.start()
+
+    def shutdown(self) -> None:
+        if self._kc is not None:
+            try:
+                self._kc.stop_channels()
+            except Exception:
+                pass
+            self._kc = None
+        if self._km is not None:
+            try:
+                self._km.shutdown_kernel(now=True)
+            except Exception:
+                pass
+            self._km = None
+        if self._tmp_dir is not None:
+            try:
+                self._tmp_dir.cleanup()
+            except Exception:
+                pass
+            self._tmp_dir = None
+        self._bootstrapped = False

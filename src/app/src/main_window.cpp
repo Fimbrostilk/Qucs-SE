@@ -1204,6 +1204,30 @@ void MainWindow::applyNotebookCanvasActions(const QJsonArray &actions) {
             if (!tbl.rows.isEmpty()) {
                 m_canvas->addResultTableAtSuggestedPos(std::move(tbl));
             }
+        } else if (act == QStringLiteral("push_plot")) {
+            const QString title =
+                op.value(QStringLiteral("title")).toString(QStringLiteral("Notebook Plot"));
+            const QString svg = op.value(QStringLiteral("svg")).toString();
+            const QString summary = op.value(QStringLiteral("summary")).toString(title);
+
+            bool updatedExisting = false;
+            for (const auto &sc : m_canvas->document().symbolicCards()) {
+                if (sc.title == title) {
+                    m_canvas->setSymbolicCardLiveOutput(sc.id, summary, QString(), svg);
+                    updatedExisting = true;
+                    break;
+                }
+            }
+            if (!updatedExisting) {
+                core::SymbolicCardInstance card;
+                card.id = core::SchematicDocument::generateId(QStringLiteral("nbplot"));
+                card.title = title;
+                card.analysisType = QStringLiteral("diagram");
+                card.summaryText = summary;
+                card.cachedSvg = svg;
+                card.cachedSvgHash = card.computeSourceHash();
+                m_canvas->addSymbolicCardAtSuggestedPos(std::move(card));
+            }
         }
     }
 

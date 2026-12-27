@@ -616,7 +616,7 @@ class NotebookKernel:
             }
         )
 
-    def _builtin_push_plot(
+    def _render_simple_svg_plot(
         self,
         title: str,
         x_values: Sequence[float],
@@ -624,16 +624,154 @@ class NotebookKernel:
         x_label: str = "",
         y_label: str = "",
         log_x: bool = False,
+    ) -> str:
+        import math
+        from xml.sax.saxutils import escape
+
+        xs = [float(v) for v in x_values]
+        if len(xs) < 2 or not series:
+            return ""
+        tx = [math.log10(max(v, 1e-30)) for v in xs] if log_x else xs
+        x_min, x_max = min(tx), max(tx)
+        if x_max <= x_min:
+            x_max = x_min + 1.0
+
+        all_y: List[float] = []
+        clean_series: Dict[str, List[float]] = {}
+        for name, vals in series.items():
+            ys = [float(v) for v in vals[: len(xs)]]
+            if len(ys) >= 2:
+                clean_series[str(name)] = ys
+                all_y.extend(ys)
+        if not all_y:
+            return ""
+        y_min, y_max = min(all_y), max(all_y)
+        if y_max <= y_min:
+            y_min -= 1.0
+            y_max += 1.0
+        pad_y = (y_max - y_min) * 0.08
+        y_min -= pad_y
+        y_max += pad_y
+
+        w, h = 440.0, 260.0
+        ml, mr, mt, mb = 54.0, 16.0, 28.0, 36.0
+        pw, ph = w - ml - mr, h - mt - mb
+        fg = self._fg_hex or "#eff0f1"
+        palette = ["#3daee9", "#2ecc71", "#f39c12", "#e74c3c", "#9b59b6", "#1abc9c"]
+
+        def map_x(val: float) -> float:
+            return ml + ((val - x_min) / (x_max - x_min)) * pw
+
+        def map_y(val: float) -> float:
+            return mt + ph - ((val - y_min) / (y_max - y_min)) * ph
+
+        parts = [
+            f"<svg xmlns='http://www.w3.org/2000/svg' width='{int(w)}' height='{int(h)}' "
+            f"viewBox='0 0 {int(w)} {int(h)}'>",
+            f"<rect x='{ml}' y='{mt}' width='{pw}' height='{ph}' fill='none' "
+            f"stroke='{fg}' stroke-opacity='0.35' stroke-width='1'/>",
+        ]
+        # Subtle 4x4 grid + tick labels
+        for i in range(5):
+            frac = i / 4.0
+            gx = ml + frac * pw
+            gy = mt + ph - frac * ph
+            parts.append(
+                f"<line x1='{gx:.1f}' y1='{mt}' x2='{gx:.1f}' y2='{mt+ph}' "
+                f"stroke='{fg}' stroke-opacity='0.14' stroke-width='1'/>"
+            )
+            parts.append(
+                f"<line x1='{ml}' y1='{gy:.1f}' x2='{ml+pw}' y2='{gy:.1f}' "
+                f"stroke='{fg}' stroke-opacity='0.14' stroke-width='1'/>"
+            )
+            yv = y_min + frac * (y_max - y_min)
+            xv_raw = x_min + frac * (x_max - x_min)
+            xv = (10.0 ** xv_raw) if log_x else xv_raw
+            parts.append(
+                f"<text x='{ml-5:.1f}' y='{gy+3:.1f}' fill='{fg}' font-size='9' "
+                f"text-anchor='end' opacity='0.8'>{yv:.3g}</text>"
+            )
+            parts.append(
+                f"<text x='{gx:.1f}' y='{mt+ph+13:.1f}' fill='{fg}' font-size='9' "
+                f"text-anchor='middle' opacity='0.8'>{xv:.3g}</text>"
+            )
+
+        if title:
+            parts.append(
+                f"<text x='{ml+pw/2:.1f}' y='17' fill='{fg}' font-size='11' "
+                f"font-weight='bold' text-anchor='middle'>{escape(title)}</text>"
+            )
+        if x_label:
+            parts.append(
+                f"<text x='{ml+pw/2:.1f}' y='{h-5:.1f}' fill='{fg}' font-size='9.5' "
+                f"text-anchor='middle'>{escape(x_label)}</text>"
+            )
+        if y_label:
+            parts.append(
+                f"<text x='13' y='{mt+ph/2:.1f}' fill='{fg}' font-size='9.5' "
+                f"text-anchor='middle' transform='rotate(-90 13 {mt+ph/2:.1f})'>{escape(y_label)}</text>"
+            )
+
+        for idx, (name, ys) in enumerate(clean_series.items()):
+            col = palette[idx % len(palette)]
+            pts = " ".join(f"{map_x(tx[i]):.1f},{map_y(ys[i]):.1f}" for i in range(len(ys)))
+            parts.append(
+                f"<polyline fill='none' stroke='{col}' stroke-width='1.8' points='{pts}'/>"
+            )
+            ly = mt + 13 + idx * 13
+            parts.append(
+                f"<line x1='{ml+pw-86:.1f}' y1='{ly-3:.1f}' x2='{ml+pw-74:.1f}' y2='{ly-3:.1f}' "
+                f"stroke='{col}' stroke-width='2'/>"
+            )
+            parts.append(
+                f"<text x='{ml+pw-70:.1f}' y='{ly:.1f}' fill='{fg}' font-size='9'>{escape(name)}</text>"
+            )
+
+        parts.append("</svg>")
+        return "".join(parts)
+
+    def _builtin_push_plot(
+        self,
+        title: str = "Notebook Plot",
+        x_or_fig: Any = None,
+        series: Optional[Dict[str, Sequence[float]]] = None,
+        x_label: str = "",
+        y_label: str = "",
+        log_x: bool = False,
     ) -> None:
+        svg_str = ""
+        # Case 1: Matplotlib Figure passed directly (or push_plot("Title") capturing current plt figure)
+        fig = None
+        if hasattr(x_or_fig, "savefig") and hasattr(x_or_fig, "get_axes"):
+            fig = x_or_fig
+        elif x_or_fig is None and series is None:
+            import sys
+
+            if "matplotlib.pyplot" in sys.modules:
+                plt = sys.modules["matplotlib.pyplot"]
+                if plt.get_fignums():
+                    fig = plt.gcf()
+
+        if fig is not None:
+            buf = io.StringIO()
+            fig.savefig(buf, format="svg", bbox_inches="tight")
+            svg_str = buf.getvalue()
+        elif x_or_fig is not None and isinstance(series, dict):
+            svg_str = self._render_simple_svg_plot(
+                title=str(title or "Notebook Plot"),
+                x_values=x_or_fig,
+                series=series,
+                x_label=str(x_label),
+                y_label=str(y_label),
+                log_x=bool(log_x),
+            )
+
         self._cell_canvas_actions.append(
             {
                 "action": "push_plot",
                 "title": str(title or "Notebook Plot"),
-                "x_label": str(x_label),
-                "y_label": str(y_label),
-                "log_x": bool(log_x),
-                "x": [float(v) for v in x_values],
-                "series": {str(k): [float(v) for v in vals] for k, vals in series.items()},
+                "svg": svg_str,
+                "summary": f"Plot: {title}",
             }
         )
 

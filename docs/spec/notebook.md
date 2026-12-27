@@ -32,8 +32,10 @@ Executes inside the existing out-of-process `qucsse_py.worker` process with stre
   - `push_display(title, expr_or_text, latex=None)` / `push_table(title, rows)` / `push_plot(title, x, ys, ...)`: Pushes rich results, tables, or plots directly onto the active schematic canvas.
   - `display(obj)` / `show(label, expr)`: Emits rich MIME outputs inside the cell.
 
-### Milestone 2 (Planned): Optional `ipykernel` ZMQ Backend
-- Kernel selector supporting an external Jupyter `ipykernel` via `jupyter_client` when installed in the user's Python environment, bridging the same `sch`/`sim`/`run_sim()` helper module.
+### Milestone 2: Optional `ipykernel` (ZMQ) Backend & Canvas Plot Push
+- `python/qucsse_py/jupyter_adapter.py`: Discovers installed Python kernelspecs via `jupyter_client.kernelspec.KernelSpecManager` (`list_kernels`), switches seamlessly via `set_kernel_mode`, forwards IOPub streaming/rich outputs, supports true SIGINT `interrupt_kernel` without losing kernel memory, and bootstraps `sch`, `sim`, `cct`, `cct_sym`, `run_sim()`, `set_param()`, `push_display()`, `push_table()`, `push_plot()`, and `show()` inside external `ipykernel` sessions.
+- `push_plot()`: Accepts either a Matplotlib `Figure` (or current `plt.gcf()`) or pure-Python `(x, series)` arrays, generating a crisp vector SVG cached directly inside `.qse.json` on the active schematic canvas.
+- Toolbar Kernel Selector, Export to `# %%` Python script (`.py`), Move Cell Down, and output image Copy/Save context menu.
 
 ## 4. Native Qt 6 Notebook UI (`src/integrations` + `src/app`)
 

@@ -14,6 +14,7 @@
 #include <functional>
 
 class QAction;
+class QComboBox;
 class QLabel;
 class QScrollArea;
 class QToolBar;
@@ -69,6 +70,8 @@ public slots:
     void interruptExecution();
     void restartKernel();
     void clearAllOutputs();
+    void exportToPythonScript();
+    void refreshAvailableKernels();
 
 signals:
     void modifiedChanged(bool modified);
@@ -95,6 +98,7 @@ private:
     void startNextQueuedCell();
     void onStreamEvent(quint64 requestId, const QString &eventType, const QJsonObject &payload);
     void onBridgeResponse(quint64 requestId, const QJsonObject &result, const QString &error);
+    void onKernelSelectionChanged(int comboIndex);
     void renderMarkdownLatexAsync(NotebookCellCard *card);
     void markModified(bool modified = true);
     void updateKernelBadge();
@@ -105,6 +109,7 @@ private:
 
     QToolBar *m_toolbar = nullptr;
     QToolButton *m_stripToggleBtn = nullptr;
+    QComboBox *m_kernelCombo = nullptr;
     QLabel *m_kernelStatusLabel = nullptr;
     QLabel *m_linkedCircuitLabel = nullptr;
 
@@ -124,11 +129,14 @@ private:
     qint64 m_lastDPressMs = 0;
 
     // Async execution tracking
+    QString m_activeKernelId = QStringLiteral("builtin");
     quint64 m_activeExecReqId = 0;
     QString m_activeExecCellId;
     QQueue<QString> m_execQueue;
     QMap<quint64, QString> m_pendingMdSvgReqs;
     quint64 m_pendingResetReqId = 0;
+    quint64 m_pendingListKernelsReqId = 0;
+    quint64 m_pendingSetKernelReqId = 0;
 };
 
 } // namespace qucsse::app

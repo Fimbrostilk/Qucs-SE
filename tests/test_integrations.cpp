@@ -198,7 +198,7 @@ void TestIntegrations::testProbeAndAsyncExport() {
     QVERIFY(gotMatch);
     QVERIFY(latexOut.contains(QStringLiteral("\\begin{circuitikz}")));
 
-    // Also test Phase 4B Notebook kernel exec_cell: streaming stdout, last-expr, set_param & push_display
+    // Also test Phase 4B Notebook kernel exec_cell: streaming stdout, last-expr, set_param, push_display & push_plot
     QSignalSpy streamSpy(&bridge, &PythonBridge::streamEventReceived);
     QJsonObject cellParams;
     cellParams.insert(QStringLiteral("schematic"), SchematicSerializer::toJsonObject(doc));
@@ -206,6 +206,7 @@ void TestIntegrations::testProbeAndAsyncExport() {
                       QStringLiteral("print('hello-stream')\n"
                                      "set_param('R1', '2.2k')\n"
                                      "push_display('Test Card', 'ok')\n"
+                                     "push_plot('Test Plot', [1, 2, 3], {'y': [0.1, 0.5, 0.9]})\n"
                                      "sch.title\n"));
     const quint64 cellReqId = bridge.sendRequest(QStringLiteral("exec_cell"), cellParams);
     bool gotCell = false;
@@ -228,7 +229,31 @@ void TestIntegrations::testProbeAndAsyncExport() {
     QVERIFY(cellRes.value(QStringLiteral("ok")).toBool());
     QCOMPARE(cellRes.value(QStringLiteral("execution_count")).toInt(), 1);
     QVERIFY(streamSpy.count() >= 1);
-    QCOMPARE(cellRes.value(QStringLiteral("canvas_actions")).toArray().size(), 2);
+    const QJsonArray actions = cellRes.value(QStringLiteral("canvas_actions")).toArray();
+    QCOMPARE(actions.size(), 3);
+    QVERIFY(actions.at(2).toObject().value(QStringLiteral("svg")).toString().contains(
+        QStringLiteral("<svg")));
+
+    // Verify list_kernels returns at least the built-in qucsse_py kernel
+    const quint64 listReqId = bridge.sendRequest(QStringLiteral("list_kernels"), {});
+    bool gotList = false;
+    QJsonObject listRes;
+    for (int attempt = 0; attempt < 5 && !gotList; ++attempt) {
+        if (respSpy.isEmpty()) {
+            QVERIFY(respSpy.wait(5000));
+        }
+        while (!respSpy.isEmpty()) {
+            const QList<QVariant> args = respSpy.takeFirst();
+            if (args.at(0).toULongLong() == listReqId) {
+                QVERIFY2(args.at(2).toString().isEmpty(), qPrintable(args.at(2).toString()));
+                listRes = args.at(1).toJsonObject();
+                gotList = true;
+                break;
+            }
+        }
+    }
+    QVERIFY(gotList);
+    QVERIFY(listRes.value(QStringLiteral("kernels")).toArray().size() >= 1);
 
     bridge.stop();
 }

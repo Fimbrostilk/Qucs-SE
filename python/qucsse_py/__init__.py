@@ -8,6 +8,7 @@ from .lcapy_bridge import (
     to_circuitikz,
     to_lcapy_netlist,
 )
+from .notebook_kernel import NotebookKernel, SimDatasetProxy, generate_spice_netlist
 from .raw_parser import RawDataset, RawPlot, load_raw
 from .schematic import (
     ResolvedComponent,
@@ -18,11 +19,14 @@ from .schematic import (
 )
 
 __all__ = [
+    "NotebookKernel",
     "RawDataset",
     "RawPlot",
     "ResolvedComponent",
     "Schematic",
+    "SimDatasetProxy",
     "SymbolLibrary",
+    "generate_spice_netlist",
     "load_raw",
     "load_schematic",
     "parse_si_value",
@@ -32,4 +36,4 @@ __all__ = [
     "to_lcapy_netlist",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.3.0"

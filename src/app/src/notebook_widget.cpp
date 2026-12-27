@@ -10,9 +10,12 @@
 #include "qucsse/integrations/text_editor_host.h"
 
 #include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
@@ -20,6 +23,7 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
@@ -113,6 +117,9 @@ public:
                            });
         makeBtn(QStringLiteral("go-up"), QObject::tr("Move cell up"), [this]() {
             if (onMoveRequested) onMoveRequested(-1);
+        });
+        makeBtn(QStringLiteral("go-down"), QObject::tr("Move cell down"), [this]() {
+            if (onMoveRequested) onMoveRequested(+1);
         });
         makeBtn(QStringLiteral("kate"), QObject::tr("Open cell in full editor"), [this]() {
             if (onFullEditorRequested) onFullEditorRequested();
@@ -461,10 +468,37 @@ private:
                 if (pm.loadFromData(raw, "PNG")) {
                     auto *imgLbl = new QLabel(m_outputContainer);
                     imgLbl->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-                    if (pm.width() > 760) {
-                        pm = pm.scaledToWidth(760, Qt::SmoothTransformation);
-                    }
-                    imgLbl->setPixmap(pm);
+                    imgLbl->setContextMenuPolicy(Qt::CustomContextMenu);
+                    QObject::connect(imgLbl, &QWidget::customContextMenuRequested, imgLbl,
+                                     [imgLbl, raw, pm](const QPoint &pos) {
+                                         QMenu menu(imgLbl);
+                                         menu.addAction(QObject::tr("Copy Image"), [pm]() {
+                                             if (auto *cb = QApplication::clipboard()) {
+                                                 cb->setPixmap(pm);
+                                             }
+                                         });
+                                         menu.addAction(QObject::tr("Save Image (.png)..."),
+                                                        [imgLbl, raw]() {
+                                                            const QString path =
+                                                                QFileDialog::getSaveFileName(
+                                                                    imgLbl,
+                                                                    QObject::tr("Save Output Image"),
+                                                                    QStringLiteral("figure.png"),
+                                                                    QObject::tr("PNG Image (*.png)"));
+                                                            if (!path.isEmpty()) {
+                                                                QFile f(path);
+                                                                if (f.open(QIODevice::WriteOnly |
+                                                                           QIODevice::Truncate)) {
+                                                                    f.write(raw);
+                                                                }
+                                                            }
+                                                        });
+                                         menu.exec(imgLbl->mapToGlobal(pos));
+                                     });
+                    QPixmap shown = (pm.width() > 760)
+                                        ? pm.scaledToWidth(760, Qt::SmoothTransformation)
+                                        : pm;
+                    imgLbl->setPixmap(shown);
                     m_outputLayout->addWidget(imgLbl);
                     renderedRich = true;
                 }
@@ -601,6 +635,8 @@ NotebookWidget::NotebookWidget(integrations::PythonBridge *pythonBridge, QWidget
 
     m_toolbar->addAction(AppTheme::icon(QStringLiteral("edit-delete")), tr("Clear"), this,
                          &NotebookWidget::clearAllOutputs);
+    m_toolbar->addAction(AppTheme::icon(QStringLiteral("document-export")), tr("Export .py"), this,
+                         &NotebookWidget::exportToPythonScript);
 
     m_stripToggleBtn = new QToolButton(m_toolbar);
     m_stripToggleBtn->setText(tr("Git-clean"));
@@ -618,6 +654,15 @@ NotebookWidget::NotebookWidget(integrations::PythonBridge *pythonBridge, QWidget
     m_linkedCircuitLabel = new QLabel(m_toolbar);
     m_linkedCircuitLabel->setContentsMargins(6, 0, 8, 0);
     m_toolbar->addWidget(m_linkedCircuitLabel);
+
+    m_kernelCombo = new QComboBox(m_toolbar);
+    m_kernelCombo->setToolTip(
+        tr("Select execution kernel (built-in qucsse_py or installed Jupyter ipykernel)"));
+    m_kernelCombo->addItem(tr("qucsse_py (Built-in)"), QStringLiteral("builtin"));
+    m_kernelCombo->setMaximumWidth(210);
+    connect(m_kernelCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &NotebookWidget::onKernelSelectionChanged);
+    m_toolbar->addWidget(m_kernelCombo);
 
     m_kernelStatusLabel = new QLabel(m_toolbar);
     m_kernelStatusLabel->setContentsMargins(6, 0, 8, 0);
@@ -640,10 +685,19 @@ NotebookWidget::NotebookWidget(integrations::PythonBridge *pythonBridge, QWidget
     root->addWidget(m_scrollArea, 1);
 
     if (m_pythonBridge) {
+        connect(m_pythonBridge, &integrations::PythonBridge::environmentReady, this,
+                [this](const integrations::PythonEnvironmentInfo &info) {
+                    if (info.available) {
+                        refreshAvailableKernels();
+                    }
+                });
         connect(m_pythonBridge, &integrations::PythonBridge::streamEventReceived, this,
                 &NotebookWidget::onStreamEvent);
         connect(m_pythonBridge, &integrations::PythonBridge::responseReceived, this,
                 &NotebookWidget::onBridgeResponse);
+        if (m_pythonBridge->environmentInfo().available) {
+            refreshAvailableKernels();
+        }
     }
 
     updateKernelBadge();
@@ -1038,6 +1092,11 @@ void NotebookWidget::startNextQueuedCell() {
 void NotebookWidget::interruptExecution() {
     m_execQueue.clear();
     if (m_pythonBridge) {
+        if (m_activeKernelId.startsWith(QStringLiteral("jupyter:"))) {
+            m_pythonBridge->sendRequest(QStringLiteral("interrupt_kernel"), {});
+            emit statusMessageRequested(tr("Sent SIGINT interrupt to Jupyter ipykernel."));
+            return;
+        }
         m_pythonBridge->interrupt();
     }
     if (!m_activeExecCellId.isEmpty()) {
@@ -1052,6 +1111,70 @@ void NotebookWidget::interruptExecution() {
     m_activeExecCellId.clear();
     updateKernelBadge();
     emit statusMessageRequested(tr("Notebook execution interrupted."));
+}
+
+void NotebookWidget::exportToPythonScript() {
+    const QString base = m_filePath.isEmpty()
+                             ? QStringLiteral("notebook_export.py")
+                             : QFileInfo(m_filePath).completeBaseName() + QStringLiteral(".py");
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Export Notebook to Python Script"), base,
+        tr("Python Script (*.py);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QString out;
+    out += QStringLiteral("# Exported from Qucs-SE Jupyter Notebook\n\n");
+    const core::NotebookDocument doc = collectDocument();
+    for (const auto &cell : doc.cells) {
+        if (cell.cellType == core::NotebookCellType::Markdown) {
+            out += QStringLiteral("# %% [markdown]\n");
+            for (const QString &line : cell.source.split(QLatin1Char('\n'))) {
+                out += QStringLiteral("# %1\n").arg(line);
+            }
+            out += QLatin1Char('\n');
+        } else {
+            out += QStringLiteral("# %%\n");
+            out += cell.source;
+            if (!cell.source.endsWith(QLatin1Char('\n'))) {
+                out += QLatin1Char('\n');
+            }
+            out += QLatin1Char('\n');
+        }
+    }
+
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        QMessageBox::warning(this, tr("Export Failed"),
+                             tr("Could not write '%1': %2").arg(path, f.errorString()));
+        return;
+    }
+    f.write(out.toUtf8());
+    emit statusMessageRequested(tr("Exported Python script: %1").arg(QFileInfo(path).fileName()));
+}
+
+void NotebookWidget::refreshAvailableKernels() {
+    if (!m_pythonBridge) {
+        return;
+    }
+    m_pendingListKernelsReqId = m_pythonBridge->sendRequest(QStringLiteral("list_kernels"), {});
+}
+
+void NotebookWidget::onKernelSelectionChanged(int comboIndex) {
+    if (!m_kernelCombo || comboIndex < 0 || !m_pythonBridge) {
+        return;
+    }
+    const QString targetId = m_kernelCombo->itemData(comboIndex).toString();
+    if (targetId.isEmpty() || targetId == m_activeKernelId) {
+        return;
+    }
+    QJsonObject params;
+    params.insert(QStringLiteral("kernel_id"), targetId);
+    m_pendingSetKernelReqId = m_pythonBridge->sendRequest(QStringLiteral("set_kernel_mode"), params);
+    if (m_kernelStatusLabel) {
+        m_kernelStatusLabel->setText(tr("Switching kernel..."));
+    }
 }
 
 void NotebookWidget::restartKernel() {
@@ -1118,6 +1241,52 @@ void NotebookWidget::onBridgeResponse(quint64 requestId,
                 }
             }
         }
+        return;
+    }
+
+    if (requestId == m_pendingListKernelsReqId && requestId != 0) {
+        m_pendingListKernelsReqId = 0;
+        if (error.isEmpty() && m_kernelCombo) {
+            const QString active =
+                result.value(QStringLiteral("active")).toString(QStringLiteral("builtin"));
+            const bool prev = m_kernelCombo->blockSignals(true);
+            m_kernelCombo->clear();
+            for (const QJsonValue &kv : result.value(QStringLiteral("kernels")).toArray()) {
+                const QJsonObject ko = kv.toObject();
+                const QString kid = ko.value(QStringLiteral("id")).toString();
+                const QString dname = ko.value(QStringLiteral("display_name")).toString(kid);
+                if (!kid.isEmpty()) {
+                    m_kernelCombo->addItem(dname, kid);
+                }
+            }
+            if (m_kernelCombo->count() == 0) {
+                m_kernelCombo->addItem(tr("qucsse_py (Built-in)"), QStringLiteral("builtin"));
+            }
+            const int idx = m_kernelCombo->findData(active);
+            m_kernelCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+            m_activeKernelId = m_kernelCombo->currentData().toString();
+            m_kernelCombo->blockSignals(prev);
+            updateKernelBadge();
+        }
+        return;
+    }
+
+    if (requestId == m_pendingSetKernelReqId && requestId != 0) {
+        m_pendingSetKernelReqId = 0;
+        if (!error.isEmpty()) {
+            QMessageBox::warning(this, tr("Kernel Switch Failed"), error);
+            if (m_kernelCombo) {
+                const bool prev = m_kernelCombo->blockSignals(true);
+                const int idx = m_kernelCombo->findData(m_activeKernelId);
+                m_kernelCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+                m_kernelCombo->blockSignals(prev);
+            }
+        } else {
+            m_activeKernelId =
+                result.value(QStringLiteral("active")).toString(QStringLiteral("builtin"));
+            emit statusMessageRequested(tr("Active notebook kernel: %1").arg(m_activeKernelId));
+        }
+        updateKernelBadge();
         return;
     }
 
@@ -1289,12 +1458,15 @@ void NotebookWidget::markModified(bool modified) {
 
 void NotebookWidget::updateKernelBadge() {
     if (!m_kernelStatusLabel) return;
+    const QString shortName = m_activeKernelId.startsWith(QStringLiteral("jupyter:"))
+                                  ? m_activeKernelId
+                                  : QStringLiteral("qucsse_py");
     if (m_activeExecReqId != 0) {
-        m_kernelStatusLabel->setText(tr("Kernel: Busy..."));
+        m_kernelStatusLabel->setText(tr("Busy (%1)...").arg(shortName));
     } else if (m_pythonBridge && m_pythonBridge->isRunning()) {
-        m_kernelStatusLabel->setText(tr("Kernel: qucsse_py • Idle"));
+        m_kernelStatusLabel->setText(tr("Idle (%1)").arg(shortName));
     } else {
-        m_kernelStatusLabel->setText(tr("Kernel: qucsse_py • Ready"));
+        m_kernelStatusLabel->setText(tr("Ready (%1)").arg(shortName));
     }
 }
 
