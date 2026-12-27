@@ -212,10 +212,10 @@ def generate_spice_netlist(
 
     for comp in sch.components:
         sym = comp.symbol
-        if not sym or comp.is_ground:
+        if not sym or comp.is_ground or comp.is_power_rail:
             continue
         spice_meta = sym.get("spice") or {}
-        tpl = str(spice_meta.get("lineTemplate", "")).strip()
+        tpl = str(spice_meta.get("template") or spice_meta.get("lineTemplate") or "").strip()
         if not tpl:
             continue
 
@@ -225,26 +225,31 @@ def generate_spice_netlist(
             token = m.group(1).strip()
             if token == "designator":
                 return comp.designator
-            if token.startswith("pin."):
-                pname = token[4:]
+            if token.startswith("pin:") or token.startswith("pin."):
+                pname = token[4:].strip()
                 return comp.pin_nets.get(pname, "NC")
-            if token.startswith("param."):
-                key = token[6:]
-                return str(comp.parameters.get(key, default_params.get(key, "")))
-            if token in comp.parameters:
-                return str(comp.parameters[token])
+            if token.startswith("param:") or token.startswith("param."):
+                key = token[6:].strip()
+                val = comp.parameters.get(key)
+                if val is None or val == "":
+                    val = default_params.get(key, "")
+                return str(val)
+            val = comp.parameters.get(token)
+            if val is not None and val != "":
+                return str(val)
             if token in default_params:
                 return str(default_params[token])
             if token in comp.pin_nets:
                 return comp.pin_nets[token]
             return m.group(0)
 
-        line = _PLACEHOLDER_RE.sub(_subst, tpl)
-        lines.append(line)
+        line = _PLACEHOLDER_RE.sub(_subst, tpl).strip()
+        if line:
+            lines.append(line)
 
         for model_block in spice_meta.get("defaultModels") or []:
             mb_str = str(model_block).strip()
-            if not mb_str:
+            if not mb_str or mb_str in seen_auto_models:
                 continue
             mm = _MODEL_DECL_RE.search(mb_str)
             if mm:
@@ -252,6 +257,7 @@ def generate_spice_netlist(
                 if mkey in user_defined_models or mkey in seen_auto_models:
                     continue
                 seen_auto_models.add(mkey)
+            seen_auto_models.add(mb_str)
             auto_models.append(mb_str)
 
     if auto_models:
@@ -446,13 +452,38 @@ class NotebookKernel:
                     clean_math = clean_math[2:-2].strip()
                 elif clean_math.startswith("$") and clean_math.endswith("$"):
                     clean_math = clean_math[1:-1].strip()
-                svg_res = render_tex_to_svg(
-                    clean_math, is_math=True, fg_hex=self._fg_hex
-                )
-                if svg_res.get("ok") and svg_res.get("svg"):
-                    data["image/svg+xml"] = svg_res["svg"]
+                svg = self._render_math_svg(clean_math)
+                if svg:
+                    data["image/svg+xml"] = svg
 
         return data
+
+    def _render_math_svg(self, latex_expr: str) -> str:
+        """Render math LaTeX to SVG via TeX if available, else Matplotlib mathtext."""
+        clean = (latex_expr or "").strip()
+        if not clean:
+            return ""
+        svg_res = render_tex_to_svg(clean, is_math=True, fg_hex=self._fg_hex)
+        if svg_res.get("ok") and svg_res.get("svg"):
+            return str(svg_res["svg"])
+
+        # Lightweight Matplotlib mathtext fallback (requires no TeX installation)
+        try:
+            os.environ.setdefault("MPLBACKEND", "Agg")
+            from matplotlib.figure import Figure
+
+            expr_mt = clean.replace(r"\displaystyle", "").strip()
+            expr_mt = expr_mt.replace(r"\text{", r"\mathrm{")
+            fg = self._fg_hex if self._fg_hex and self._fg_hex.startswith("#") else "#e8eef7"
+            fig = Figure(figsize=(0.1, 0.1), dpi=130)
+            fig.patch.set_alpha(0.0)
+            fig.text(0.0, 0.0, f"${expr_mt}$", fontsize=13, color=fg)
+            buf = io.StringIO()
+            fig.savefig(buf, format="svg", transparent=True, bbox_inches="tight", pad_inches=0.06)
+            svg = buf.getvalue()
+            return svg if "<svg" in svg else ""
+        except Exception:
+            return ""
 
     def _builtin_display(self, *objs: Any) -> None:
         for obj in objs:
@@ -481,9 +512,9 @@ class NotebookKernel:
                 clean = clean[1:-1].strip()
             combined = f"{label} = {clean}"
             mime["text/latex"] = f"$${combined}$$"
-            svg_res = render_tex_to_svg(combined, is_math=True, fg_hex=self._fg_hex)
-            if svg_res.get("ok") and svg_res.get("svg"):
-                mime["image/svg+xml"] = svg_res["svg"]
+            svg = self._render_math_svg(combined)
+            if svg:
+                mime["image/svg+xml"] = svg
         mime["text/plain"] = f"{label} = {mime.get('text/plain', str(expr))}"
         self._cell_outputs.append(
             {
@@ -517,12 +548,17 @@ class NotebookKernel:
             cir_path = Path(tmp) / "qucsse_nb.cir"
             raw_path = Path(tmp) / "qucsse_nb.raw"
             cir_path.write_text(netlist, encoding="utf-8")
+            run_kwargs: Dict[str, Any] = {
+                "cwd": tmp,
+                "capture_output": True,
+                "text": True,
+                "timeout": timeout,
+            }
+            if os.name == "nt":
+                run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             proc = subprocess.run(
                 [exe, "-b", "-r", str(raw_path), str(cir_path)],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
+                **run_kwargs,
             )
             log_text = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
             if proc.returncode != 0:
@@ -576,9 +612,7 @@ class NotebookKernel:
                 clean = clean[2:-2].strip()
             elif clean.startswith("$") and clean.endswith("$"):
                 clean = clean[1:-1].strip()
-            svg_res = render_tex_to_svg(clean, is_math=True, fg_hex=self._fg_hex)
-            if svg_res.get("ok"):
-                svg_str = svg_res.get("svg", "")
+            svg_str = self._render_math_svg(clean)
         self._cell_canvas_actions.append(
             {
                 "action": "push_display",

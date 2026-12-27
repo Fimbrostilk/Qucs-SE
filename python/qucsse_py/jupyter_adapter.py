@@ -5,11 +5,20 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 StreamCallback = Callable[[str, str], None]
+
+_ANSI_ESCAPE_RE = re.compile(
+    r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))"
+)
+
+
+def _strip_ansi(text: str) -> str:
+    return _ANSI_ESCAPE_RE.sub("", text) if "\x1b" in text else text
 
 
 def is_jupyter_client_available() -> bool:
@@ -177,23 +186,54 @@ def push_plot(*args, **kwargs):
 
 def show(label, expr=None):
     try:
-        from IPython.display import display as _ip_disp, Math as _ip_Math
+        from IPython.display import display as _ip_disp
         if expr is None:
             _ip_disp(label)
             return
         mime = _qucsse_bridge_kernel._format_object_to_mime(expr, render_svg=False)
         lx = mime.get('text/latex', '')
+        bundle = dict()
+        bundle['text/plain'] = f"{{label}} = {{mime.get('text/plain', str(expr))}}"
         if lx:
-            lx = lx.strip().strip('$').strip()
-            _ip_disp(_ip_Math(f"{{label}} = {{lx}}"))
-        else:
-            print(f"{{label}} = {{expr}}")
+            clean = lx.strip()
+            if clean.startswith('$$') and clean.endswith('$$'):
+                clean = clean[2:-2].strip()
+            elif clean.startswith('$') and clean.endswith('$'):
+                clean = clean[1:-1].strip()
+            combined = f"{{label}} = {{clean}}"
+            bundle['text/latex'] = f"$${{combined}}$$"
+            svg = _qucsse_bridge_kernel._render_math_svg(combined)
+            if svg:
+                bundle['image/svg+xml'] = svg
+        _ip_disp(bundle, raw=True)
     except Exception:
         print(f"{{label}} = {{expr}}")
+
+try:
+    import os as _q_os
+    if _q_os.environ.get('MPLBACKEND', '').lower() == 'agg':
+        _q_os.environ.pop('MPLBACKEND', None)
+    _q_ip = get_ipython()
+    if _q_ip is not None:
+        _q_ip.run_line_magic('matplotlib', 'inline')
+except Exception:
+    pass
 """
-        self._kc.execute(bootstrap, silent=True, store_history=False)
-        self._drain_until_idle(timeout=15.0)
+        boot_id = self._kc.execute(bootstrap, silent=True, store_history=False)
+        self._drain_until_idle(parent_msg_id=boot_id, timeout=15.0)
+        self._wait_shell_reply(boot_id, timeout=10.0)
         self._bootstrapped = True
+
+    def _wait_shell_reply(
+        self, parent_msg_id: str, timeout: float = 10.0
+    ) -> Dict[str, Any]:
+        while True:
+            try:
+                reply = self._kc.get_shell_msg(timeout=timeout)
+            except queue.Empty:
+                return {}
+            if reply.get("parent_header", {}).get("msg_id") == parent_msg_id:
+                return reply.get("content") or {}
 
     def _drain_until_idle(
         self,
@@ -215,7 +255,7 @@ def show(label, expr=None):
                 break
             if mtype == "stream":
                 name = str(content.get("name", "stdout"))
-                text = str(content.get("text", ""))
+                text = _strip_ansi(str(content.get("text", "")))
                 if stream_callback is not None:
                     stream_callback(name, text)
                 if outputs and outputs[-1].get("output_type") == "stream" and outputs[-1].get("name") == name:
@@ -235,9 +275,9 @@ def show(label, expr=None):
                 outputs.append(
                     {
                         "output_type": "error",
-                        "ename": str(content.get("ename", "Error")),
-                        "evalue": str(content.get("evalue", "")),
-                        "traceback": [str(t) for t in (content.get("traceback") or [])],
+                        "ename": _strip_ansi(str(content.get("ename", "Error"))),
+                        "evalue": _strip_ansi(str(content.get("evalue", ""))),
+                        "traceback": [_strip_ansi(str(t)) for t in (content.get("traceback") or [])],
                     }
                 )
         return outputs
@@ -259,18 +299,14 @@ def show(label, expr=None):
         msg_id = self._kc.execute(code, silent=False, store_history=True)
         outputs = self._drain_until_idle(parent_msg_id=msg_id, stream_callback=stream_callback)
 
-        ok = True
-        try:
-            reply = self._kc.get_shell_msg(timeout=10.0)
-            rcontent = reply.get("content") or {}
-            if "execution_count" in rcontent and isinstance(rcontent["execution_count"], int):
-                self.execution_count = rcontent["execution_count"]
-            else:
-                self.execution_count += 1
-            if rcontent.get("status") != "ok":
-                ok = False
-        except Exception:
+        ok = not any(o.get("output_type") == "error" for o in outputs)
+        rcontent = self._wait_shell_reply(msg_id, timeout=10.0)
+        if "execution_count" in rcontent and isinstance(rcontent["execution_count"], int):
+            self.execution_count = rcontent["execution_count"]
+        else:
             self.execution_count += 1
+        if rcontent and rcontent.get("status") != "ok":
+            ok = False
 
         canvas_actions: List[Dict[str, Any]] = []
         if act_path.is_file():

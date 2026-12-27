@@ -37,10 +37,35 @@ class RawPlot:
     def __getitem__(self, key: str) -> Any:
         if key in self.data:
             return self.data[key]
-        low = key.lower()
+        low = key.strip().lower()
         for name, vec in self.data.items():
             if name.lower() == low:
                 return vec
+
+        # SPICE raw vector alias resolution:
+        # NGSpice may store node voltages as 'v(out)' or bare 'out',
+        # and branch currents as 'i(v1)' or 'v1#branch'.
+        aliases: List[str] = []
+        if low.startswith("v(") and low.endswith(")"):
+            inner = low[2:-1].strip()
+            if inner:
+                aliases.append(inner)
+        elif low.startswith("i(") and low.endswith(")"):
+            inner = low[2:-1].strip()
+            if inner:
+                aliases.append(f"{inner}#branch")
+        elif low.endswith("#branch"):
+            inner = low[: -len("#branch")].strip()
+            if inner:
+                aliases.append(f"i({inner})")
+        else:
+            aliases.append(f"v({low})")
+
+        for alias in aliases:
+            for name, vec in self.data.items():
+                if name.lower() == alias:
+                    return vec
+
         raise KeyError(key)
 
     def keys(self) -> List[str]:

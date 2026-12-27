@@ -42,6 +42,17 @@ namespace qucsse::app {
 
 namespace {
 
+QString stripAnsiEscapes(const QString &text) {
+    if (!text.contains(QChar(0x1b))) {
+        return text;
+    }
+    static const QRegularExpression ansiRe(
+        QStringLiteral("\\x1b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\))"));
+    QString cleaned = text;
+    cleaned.remove(ansiRe);
+    return cleaned;
+}
+
 QString extractFirstDisplayLatex(const QString &markdown) {
     static const QRegularExpression blockMathRe(
         QStringLiteral("\\$\\$([\\s\\S]+?)\\$\\$"));
@@ -306,7 +317,7 @@ public:
         }
         Q_UNUSED(streamName);
         m_liveStreamLabel->moveCursor(QTextCursor::End);
-        m_liveStreamLabel->insertPlainText(text);
+        m_liveStreamLabel->insertPlainText(stripAnsiEscapes(text));
         const int lines = std::clamp(m_liveStreamLabel->blockCount(), 1, 14);
         m_liveStreamLabel->setFixedHeight(lines * std::max(14, fontMetrics().lineSpacing()) + 12);
     }
@@ -424,8 +435,9 @@ private:
                 auto *box = new QPlainTextEdit(m_outputContainer);
                 box->setReadOnly(true);
                 box->setFrameShape(QFrame::NoFrame);
-                box->setPlainText(out.text.endsWith(QLatin1Char('\n')) ? out.text.chopped(1)
-                                                                       : out.text);
+                const QString cleanStream = stripAnsiEscapes(
+                    out.text.endsWith(QLatin1Char('\n')) ? out.text.chopped(1) : out.text);
+                box->setPlainText(cleanStream);
                 const int lines = std::clamp(box->blockCount(), 1, 16);
                 box->setFixedHeight(lines * std::max(14, fontMetrics().lineSpacing()) + 10);
                 if (out.streamName == QStringLiteral("stderr")) {
@@ -441,9 +453,10 @@ private:
             if (out.outputType == QStringLiteral("error")) {
                 auto *errBox = new QPlainTextEdit(m_outputContainer);
                 errBox->setReadOnly(true);
-                errBox->setPlainText(out.traceback.isEmpty()
-                                         ? QStringLiteral("%1: %2").arg(out.errorName, out.errorValue)
-                                         : out.traceback.join(QLatin1Char('\n')));
+                const QString rawErr = out.traceback.isEmpty()
+                                           ? QStringLiteral("%1: %2").arg(out.errorName, out.errorValue)
+                                           : out.traceback.join(QLatin1Char('\n'));
+                errBox->setPlainText(stripAnsiEscapes(rawErr));
                 const int lines = std::clamp(errBox->blockCount(), 2, 18);
                 errBox->setFixedHeight(lines * std::max(14, fontMetrics().lineSpacing()) + 12);
                 const QColor errBg = isDark ? QColor(QStringLiteral("#3b1f24"))
@@ -659,7 +672,8 @@ NotebookWidget::NotebookWidget(integrations::PythonBridge *pythonBridge, QWidget
     m_kernelCombo->setToolTip(
         tr("Select execution kernel (built-in qucsse_py or installed Jupyter ipykernel)"));
     m_kernelCombo->addItem(tr("qucsse_py (Built-in)"), QStringLiteral("builtin"));
-    m_kernelCombo->setMaximumWidth(210);
+    m_kernelCombo->setMinimumWidth(175);
+    m_kernelCombo->setMaximumWidth(270);
     connect(m_kernelCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
             &NotebookWidget::onKernelSelectionChanged);
     m_toolbar->addWidget(m_kernelCombo);
