@@ -9,7 +9,7 @@ import json
 import shutil
 import sys
 import traceback
-from typing import Any, Dict
+from typing import Any, Callable, Dict, Optional
 
 from .lcapy_bridge import (
     build_lcapy_script,
@@ -19,6 +19,7 @@ from .lcapy_bridge import (
     to_circuitikz,
     to_lcapy_netlist,
 )
+from .notebook_kernel import NotebookKernel
 from .schematic import Schematic
 
 
@@ -41,6 +42,8 @@ def _handle_ping(_params: Dict[str, Any]) -> Dict[str, Any]:
         "scipy": _pkg_version("scipy"),
         "matplotlib": _pkg_version("matplotlib"),
         "nbformat": _pkg_version("nbformat"),
+        "ipykernel": _pkg_version("ipykernel"),
+        "jupyter_client": _pkg_version("jupyter_client"),
     }
     return {
         "python_version": sys.version.split()[0],
@@ -146,10 +149,15 @@ def _handle_symbolic_analysis(params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 class WorkerServer:
-    """Stateful JSON-RPC server (also hosts the persistent namespace for Phase 4B Notebook)."""
+    """Stateful JSON-RPC server hosting the persistent Phase 4B Notebook kernel."""
 
-    def __init__(self) -> None:
-        self.namespace: Dict[str, Any] = {"__name__": "__qucsse_notebook__"}
+    def __init__(
+        self,
+        event_emitter: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ) -> None:
+        self.kernel = NotebookKernel()
+        self.namespace = self.kernel.namespace
+        self._event_emitter = event_emitter
 
     def _handle_exec_code(self, params: Dict[str, Any]) -> Dict[str, Any]:
         code = str(params.get("code", ""))
@@ -159,7 +167,7 @@ class WorkerServer:
         error = ""
         with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
             try:
-                exec(compile(code, "<qucsse-cell>", "exec"), self.namespace)
+                exec(compile(code, "<qucsse-cell>", "exec"), self.kernel.namespace)
             except Exception:
                 ok = False
                 error = traceback.format_exc()
@@ -170,7 +178,44 @@ class WorkerServer:
             "error": error,
         }
 
-    def dispatch(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    def _handle_sync_context(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        self.kernel.sync_context(
+            schematic=params.get("schematic") if isinstance(params.get("schematic"), dict) else None,
+            symbol_paths=params.get("symbol_paths"),
+            raw_path=params.get("raw_path"),
+            ngspice_path=params.get("ngspice_path"),
+            fg_hex=params.get("fg_hex"),
+        )
+        return {"ok": True}
+
+    def _handle_reset_kernel(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        self.kernel.reset()
+        self.namespace = self.kernel.namespace
+        if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
+            self._handle_sync_context(params)
+        return {"ok": True, "execution_count": self.kernel.execution_count}
+
+    def _handle_exec_cell(self, params: Dict[str, Any], req_id: int = 0) -> Dict[str, Any]:
+        if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
+            self._handle_sync_context(params)
+        code = str(params.get("code", ""))
+
+        def on_stream(stream_name: str, text: str) -> None:
+            if self._event_emitter is not None:
+                self._event_emitter(
+                    {
+                        "id": req_id,
+                        "event": "stream",
+                        "payload": {"name": stream_name, "text": text},
+                    }
+                )
+
+        return self.kernel.exec_cell(code, stream_callback=on_stream)
+
+    def dispatch(self, method: str, params: Dict[str, Any], req_id: int = 0) -> Dict[str, Any]:
+        if method == "exec_cell":
+            return self._handle_exec_cell(params, req_id=req_id)
+
         handlers = {
             "ping": _handle_ping,
             "inspect_schematic": _handle_inspect_schematic,
@@ -181,6 +226,8 @@ class WorkerServer:
             "render_svg": _handle_render_svg,
             "symbolic_analysis": _handle_symbolic_analysis,
             "exec_code": self._handle_exec_code,
+            "sync_context": self._handle_sync_context,
+            "reset_kernel": self._handle_reset_kernel,
         }
         fn = handlers.get(method)
         if fn is None:
@@ -196,8 +243,13 @@ def main() -> int:
         sys.stdin.reconfigure(encoding="utf-8")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    server = WorkerServer()
     real_stdout = sys.stdout
+
+    def emit_event(ev: Dict[str, Any]) -> None:
+        real_stdout.write(json.dumps(ev) + "\n")
+        real_stdout.flush()
+
+    server = WorkerServer(event_emitter=emit_event)
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -213,7 +265,7 @@ def main() -> int:
                 real_stdout.write(json.dumps(resp) + "\n")
                 real_stdout.flush()
                 return 0
-            result = server.dispatch(method, params)
+            result = server.dispatch(method, params, req_id=req_id)
             resp = {"id": req_id, "ok": True, "result": result}
         except Exception as exc:
             resp = {"id": req_id, "ok": False, "error": str(exc)}

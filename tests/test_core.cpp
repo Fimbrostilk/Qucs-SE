@@ -1,4 +1,6 @@
 #include "qucsse/core/netlist_generator.h"
+#include "qucsse/core/notebook_document.h"
+#include "qucsse/core/notebook_serializer.h"
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/schematic_serializer.h"
 #include "qucsse/core/subckt_parser.h"
@@ -555,6 +557,52 @@ private slots:
         QVERIFY(!xyceNet.netlist.contains(QStringLiteral("cct_z")));
         QVERIFY(xyceNet.netlist.contains(QStringLiteral(".PRINT TRAN FORMAT=RAW")));
         QVERIFY(xyceNet.netlist.contains(QStringLiteral(".PRINT AC FORMAT=RAW")));
+    }
+
+    void notebookIpynbRoundTripStripOutputsAndSchematicLink() {
+        // 1. Companion notebookPath persists in .qse.json
+        auto sch = qucsse::core::SchematicDocument::createStarterRcFilter();
+        sch.setNotebookPath(QStringLiteral("analysis/rc_sweep.ipynb"));
+        QString err;
+        const auto schRestored = qucsse::core::SchematicSerializer::fromJsonBytes(
+            qucsse::core::SchematicSerializer::toJsonBytes(sch), &err);
+        QVERIFY2(schRestored.has_value(), qPrintable(err));
+        QCOMPARE(schRestored->notebookPath(), QStringLiteral("analysis/rc_sweep.ipynb"));
+
+        // 2. nbformat v4 round-trip with rich outputs + stripOutputs mode
+        auto nb = qucsse::core::NotebookDocument::createDefault(QStringLiteral("RC Filter"));
+        QCOMPARE(nb.cells.size(), 2);
+        qucsse::core::NotebookOutput streamOut;
+        streamOut.outputType = QStringLiteral("stream");
+        streamOut.streamName = QStringLiteral("stdout");
+        streamOut.text = QStringLiteral("fc = 1591.5 Hz\n");
+        nb.cells[1].executionCount = 3;
+        nb.cells[1].outputs.push_back(streamOut);
+
+        qucsse::core::NotebookOutput richOut;
+        richOut.outputType = QStringLiteral("display_data");
+        richOut.mimeData.insert(QStringLiteral("text/plain"), QStringLiteral("1/(1 + s*R*C)"));
+        richOut.mimeData.insert(QStringLiteral("text/latex"), QStringLiteral("$$\\frac{1}{1+sRC}$$"));
+        richOut.mimeData.insert(QStringLiteral("image/png"), QStringLiteral("iVBORw0KGgo="));
+        nb.cells[1].outputs.push_back(richOut);
+
+        const QByteArray fullBytes = qucsse::core::NotebookSerializer::toJsonBytes(nb, false);
+        const auto fullLoaded = qucsse::core::NotebookSerializer::fromJsonBytes(fullBytes, &err);
+        QVERIFY2(fullLoaded.has_value(), qPrintable(err));
+        QCOMPARE(fullLoaded->cells.size(), 2);
+        QCOMPARE(fullLoaded->cells.at(1).executionCount, 3);
+        QCOMPARE(fullLoaded->cells.at(1).outputs.size(), 2);
+        QCOMPARE(fullLoaded->cells.at(1).outputs.at(0).text, QStringLiteral("fc = 1591.5 Hz\n"));
+        QCOMPARE(fullLoaded->cells.at(1).outputs.at(1).mimeData.value(QStringLiteral("image/png")),
+                 QStringLiteral("iVBORw0KGgo="));
+
+        // Git-clean mode strips outputs and resets execution_count
+        const QByteArray strippedBytes = qucsse::core::NotebookSerializer::toJsonBytes(nb, true);
+        const auto strippedLoaded =
+            qucsse::core::NotebookSerializer::fromJsonBytes(strippedBytes, &err);
+        QVERIFY2(strippedLoaded.has_value(), qPrintable(err));
+        QCOMPARE(strippedLoaded->cells.at(1).executionCount, -1);
+        QVERIFY(strippedLoaded->cells.at(1).outputs.isEmpty());
     }
 };
 

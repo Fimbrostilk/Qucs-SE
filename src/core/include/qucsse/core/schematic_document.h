@@ -159,6 +159,9 @@ public:
     const QString &simulationEngine() const;
     void setSimulationEngine(const QString &engineId);
 
+    const QString &notebookPath() const;
+    void setNotebookPath(const QString &path);
+
     const QList<ComponentInstance> &components() const;
     ComponentInstance *findComponent(const QString &id);
     const ComponentInstance *findComponent(const QString &id) const;
@@ -226,6 +229,7 @@ private:
     QString m_filePath;
     int m_gridStep = 20;
     QString m_simulationEngine = QStringLiteral("ngspice");
+    QString m_notebookPath;
     QList<ComponentInstance> m_components;
     QList<WireSegment> m_wires;
     QList<NetLabel> m_labels;

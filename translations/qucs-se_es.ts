@@ -5007,4 +5007,115 @@ E1 out 0 inp inm {gain}
             <translation>Comando desconocido: :%1</translation>
         </message>
     </context>
+    <context>
+        <name>qucsse::app::NotebookWidget</name>
+        <message>
+            <source>New</source>
+            <translation>Nuevo</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>Abrir</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Guardar</translation>
+        </message>
+        <message>
+            <source>+ Code</source>
+            <translation>+ Código</translation>
+        </message>
+        <message>
+            <source>+ Markdown</source>
+            <translation>+ Markdown</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>Ejecutar</translation>
+        </message>
+        <message>
+            <source>Run All</source>
+            <translation>Ejecutar todo</translation>
+        </message>
+        <message>
+            <source>Interrupt</source>
+            <translation>Interrumpir</translation>
+        </message>
+        <message>
+            <source>Restart</source>
+            <translation>Reiniciar</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Limpiar</translation>
+        </message>
+        <message>
+            <source>Git-clean</source>
+            <translation>Limpio para Git</translation>
+        </message>
+        <message>
+            <source>Strip cell outputs when saving .ipynb for clean Git diffs</source>
+            <translation>Omitir salidas de celdas al guardar .ipynb para diffs limpios en Git</translation>
+        </message>
+        <message>
+            <source>Open Jupyter Notebook</source>
+            <translation>Abrir Jupyter Notebook</translation>
+        </message>
+        <message>
+            <source>Jupyter Notebooks (*.ipynb);;All Files (*)</source>
+            <translation>Jupyter Notebooks (*.ipynb);;Todos los archivos (*)</translation>
+        </message>
+        <message>
+            <source>Open Notebook Failed</source>
+            <translation>Error al abrir Notebook</translation>
+        </message>
+        <message>
+            <source>Save Notebook Failed</source>
+            <translation>Error al guardar Notebook</translation>
+        </message>
+        <message>
+            <source>Save Jupyter Notebook As</source>
+            <translation>Guardar Jupyter Notebook como</translation>
+        </message>
+        <message>
+            <source>Untitled.ipynb</source>
+            <translation>SinTitulo.ipynb</translation>
+        </message>
+        <message>
+            <source>Edit Notebook Cell (Full Editor)</source>
+            <translation>Editar celda del Notebook (editor completo)</translation>
+        </message>
+        <message>
+            <source>Notebook execution interrupted.</source>
+            <translation>Ejecución del Notebook interrumpida.</translation>
+        </message>
+        <message>
+            <source>Python notebook kernel restarted.</source>
+            <translation>Kernel Python del Notebook reiniciado.</translation>
+        </message>
+        <message>
+            <source>Cleared all notebook outputs.</source>
+            <translation>Se limpiaron todas las salidas del Notebook.</translation>
+        </message>
+        <message>
+            <source>Kernel: Busy...</source>
+            <translation>Kernel: Ocupado...</translation>
+        </message>
+        <message>
+            <source>Kernel: qucsse_py • Idle</source>
+            <translation>Kernel: qucsse_py • Inactivo</translation>
+        </message>
+        <message>
+            <source>Kernel: qucsse_py • Ready</source>
+            <translation>Kernel: qucsse_py • Listo</translation>
+        </message>
+        <message>
+            <source>Circuit: (none)</source>
+            <translation>Circuito: (ninguno)</translation>
+        </message>
+        <message>
+            <source>Circuit: %1</source>
+            <translation>Circuito: %1</translation>
+        </message>
+    </context>
 </TS>

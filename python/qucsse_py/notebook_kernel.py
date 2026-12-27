@@ -1,0 +1,767 @@
+"""Stateful Jupyter-compatible execution kernel for Qucs-SE's native Qt Notebook."""
+
+from __future__ import annotations
+
+import ast
+import base64
+import contextlib
+import copy
+import io
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import traceback
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+from .lcapy_bridge import render_tex_to_svg, to_lcapy_netlist
+from .raw_parser import RawDataset, RawPlot, load_raw
+from .schematic import Schematic
+
+StreamCallback = Callable[[str, str], None]
+
+_PLACEHOLDER_RE = re.compile(r"\{([^}]+)\}")
+_MODEL_DECL_RE = re.compile(r"^\s*\.(model|subckt)\s+(\S+)", re.IGNORECASE | re.MULTILINE)
+
+
+class SimDatasetProxy:
+    """Ergonomic wrapper around a parsed NGSpice RawDataset for Notebook cells."""
+
+    def __init__(self, dataset: RawDataset, log_output: str = "") -> None:
+        self._dataset = dataset
+        self.log = log_output
+        self.measurements: Dict[str, Any] = {}
+
+    @property
+    def plots(self) -> List[RawPlot]:
+        return self._dataset.plots
+
+    @property
+    def ac(self) -> Optional[RawPlot]:
+        return self._dataset.ac
+
+    @property
+    def tran(self) -> Optional[RawPlot]:
+        return self._dataset.tran
+
+    @property
+    def dc(self) -> Optional[RawPlot]:
+        return self._dataset.dc
+
+    @property
+    def op(self) -> Optional[RawPlot]:
+        return self._dataset.op
+
+    @property
+    def freq(self) -> Any:
+        p = self.ac
+        return p.x if p is not None else None
+
+    @property
+    def time(self) -> Any:
+        p = self.tran
+        return p.x if p is not None else None
+
+    def __len__(self) -> int:
+        return len(self._dataset)
+
+    def __getitem__(self, key: int | str) -> RawPlot:
+        return self._dataset[key]
+
+    def __repr__(self) -> str:
+        if not self.plots:
+            return "SimDatasetProxy(empty)"
+        summary = ", ".join(
+            f"{p.plot_name} ({len(p.variable_names)} vars)" for p in self.plots
+        )
+        return f"SimDatasetProxy([{summary}])"
+
+
+class _LazyLcapyProxy:
+    """Defers importing Lcapy/SymPy until a notebook cell actually accesses cct / cct_sym."""
+
+    def __init__(self, builder: Callable[[], Any]) -> None:
+        object.__setattr__(self, "_builder", builder)
+        object.__setattr__(self, "_target", None)
+
+    def _resolve(self) -> Any:
+        target = object.__getattribute__(self, "_target")
+        if target is None:
+            target = object.__getattribute__(self, "_builder")()
+            object.__setattr__(self, "_target", target)
+        return target
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._resolve(), name)
+
+    def __getitem__(self, key: Any) -> Any:
+        return self._resolve()[key]
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        return self._resolve()(*args, **kwargs)
+
+    def __repr__(self) -> str:
+        return repr(self._resolve())
+
+    def __str__(self) -> str:
+        return str(self._resolve())
+
+
+def _find_ngspice_executable(override_path: str = "") -> Optional[str]:
+    if override_path:
+        p = Path(override_path)
+        if p.is_file():
+            return str(p)
+        if p.is_dir():
+            for name in ("ngspice_con.exe", "ngspice_con", "ngspice.exe", "ngspice"):
+                cand = p / name
+                if cand.is_file():
+                    return str(cand)
+    candidates = ["ngspice_con", "ngspice"] if os.name == "nt" else ["ngspice", "ngspice_con"]
+    for name in candidates:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def _apply_overrides_to_schematic_dict(
+    schematic_dict: Dict[str, Any],
+    overrides: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    cloned = copy.deepcopy(schematic_dict)
+    if not overrides:
+        return cloned
+    comps = cloned.get("components") or []
+    for raw_key, raw_val in overrides.items():
+        key = str(raw_key).strip()
+        if not key:
+            continue
+        if "." in key:
+            desig, param_name = key.split(".", 1)
+        else:
+            desig, param_name = key, "value"
+        val_str = str(raw_val)
+        for comp in comps:
+            if str(comp.get("designator", "")).strip().lower() == desig.lower():
+                params = comp.setdefault("parameters", {})
+                params[param_name] = val_str
+    return cloned
+
+
+def generate_spice_netlist(
+    schematic_dict: Dict[str, Any],
+    symbol_paths: Optional[Sequence[str | Path]] = None,
+    overrides: Optional[Dict[str, Any]] = None,
+    directives: Optional[Sequence[str] | str] = None,
+) -> str:
+    """Generate an NGSpice netlist directly from a Qucs-SE schematic dict + optional overrides."""
+    modified = _apply_overrides_to_schematic_dict(schematic_dict, overrides)
+    sch = Schematic.from_dict(modified, symbol_paths=symbol_paths)
+
+    lines: List[str] = [f"* {sch.title} (generated by Qucs-SE Notebook)", ""]
+
+    header_blocks: List[Dict[str, Any]] = []
+    footer_blocks: List[Dict[str, Any]] = []
+    for cb in sch.code_blocks:
+        if not cb.get("enabled", True):
+            continue
+        kind = str(cb.get("kind", "spice_code")).strip().lower()
+        if kind in ("equations", "lcapy_code"):
+            continue
+        placement = str(cb.get("placement", "footer")).strip().lower()
+        if placement == "header":
+            header_blocks.append(cb)
+        else:
+            footer_blocks.append(cb)
+    header_blocks.sort(key=lambda b: int(b.get("order", 0)))
+    footer_blocks.sort(key=lambda b: int(b.get("order", 0)))
+
+    user_spice_parts: List[str] = list(sch.directives)
+    for b in header_blocks + footer_blocks:
+        user_spice_parts.append(str(b.get("code", "")))
+    if isinstance(directives, str):
+        user_spice_parts.append(directives)
+    elif directives:
+        user_spice_parts.extend(str(d) for d in directives)
+    all_user_spice = "\n".join(user_spice_parts)
+
+    user_defined_models = {
+        f"{m.group(1).lower()}:{m.group(2).lower()}"
+        for m in _MODEL_DECL_RE.finditer(all_user_spice)
+    }
+
+    def emit_blocks(blocks: List[Dict[str, Any]]) -> None:
+        for b in blocks:
+            code = str(b.get("code", "")).strip()
+            if not code:
+                continue
+            title = str(b.get("title", "")).strip()
+            if title:
+                lines.append(f"* [{title}]")
+            lines.extend(code.splitlines())
+            lines.append("")
+
+    if header_blocks:
+        emit_blocks(header_blocks)
+
+    auto_models: List[str] = []
+    seen_auto_models: set[str] = set()
+
+    for comp in sch.components:
+        sym = comp.symbol
+        if not sym or comp.is_ground:
+            continue
+        spice_meta = sym.get("spice") or {}
+        tpl = str(spice_meta.get("lineTemplate", "")).strip()
+        if not tpl:
+            continue
+
+        default_params = spice_meta.get("defaultParams") or {}
+
+        def _subst(m: re.Match[str]) -> str:
+            token = m.group(1).strip()
+            if token == "designator":
+                return comp.designator
+            if token.startswith("pin."):
+                pname = token[4:]
+                return comp.pin_nets.get(pname, "NC")
+            if token.startswith("param."):
+                key = token[6:]
+                return str(comp.parameters.get(key, default_params.get(key, "")))
+            if token in comp.parameters:
+                return str(comp.parameters[token])
+            if token in default_params:
+                return str(default_params[token])
+            if token in comp.pin_nets:
+                return comp.pin_nets[token]
+            return m.group(0)
+
+        line = _PLACEHOLDER_RE.sub(_subst, tpl)
+        lines.append(line)
+
+        for model_block in spice_meta.get("defaultModels") or []:
+            mb_str = str(model_block).strip()
+            if not mb_str:
+                continue
+            mm = _MODEL_DECL_RE.search(mb_str)
+            if mm:
+                mkey = f"{mm.group(1).lower()}:{mm.group(2).lower()}"
+                if mkey in user_defined_models or mkey in seen_auto_models:
+                    continue
+                seen_auto_models.add(mkey)
+            auto_models.append(mb_str)
+
+    if auto_models:
+        lines.append("")
+        lines.append("* Built-in default models/subcircuits")
+        lines.extend(auto_models)
+
+    lines.append("")
+    if directives is not None:
+        if isinstance(directives, str):
+            lines.extend(directives.splitlines())
+        else:
+            lines.extend(str(d) for d in directives)
+    else:
+        if footer_blocks:
+            emit_blocks(footer_blocks)
+        for d in sch.directives:
+            if str(d).strip():
+                lines.append(str(d).strip())
+
+    if not any(l.strip().lower() == ".end" for l in lines):
+        lines.append(".end")
+    return "\n".join(lines) + "\n"
+
+
+class _StreamingWriter(io.TextIOBase):
+    """Captures stdout/stderr into a buffer while emitting real-time stream callbacks."""
+
+    def __init__(self, name: str, callback: Optional[StreamCallback]) -> None:
+        self._name = name
+        self._callback = callback
+        self._chunks: List[str] = []
+
+    def write(self, s: str) -> int:
+        if not s:
+            return 0
+        self._chunks.append(s)
+        if self._callback is not None:
+            self._callback(self._name, s)
+        return len(s)
+
+    def flush(self) -> None:
+        return None
+
+    def getvalue(self) -> str:
+        return "".join(self._chunks)
+
+
+class NotebookKernel:
+    """Persistent notebook execution kernel with rich MIME outputs and live Qucs-SE bindings."""
+
+    def __init__(self) -> None:
+        self.execution_count: int = 0
+        self.namespace: Dict[str, Any] = {}
+        self._schematic_dict: Optional[Dict[str, Any]] = None
+        self._symbol_paths: List[str] = []
+        self._raw_path: str = ""
+        self._ngspice_path: str = ""
+        self._fg_hex: Optional[str] = None
+        self._cell_outputs: List[Dict[str, Any]] = []
+        self._cell_canvas_actions: List[Dict[str, Any]] = []
+        self.reset()
+
+    def reset(self) -> None:
+        self.execution_count = 0
+        self.namespace = {
+            "__name__": "__qucsse_notebook__",
+            "display": self._builtin_display,
+            "show": self._builtin_show,
+            "run_sim": self._builtin_run_sim,
+            "set_param": self._builtin_set_param,
+            "push_display": self._builtin_push_display,
+            "push_table": self._builtin_push_table,
+            "push_plot": self._builtin_push_plot,
+        }
+        self._inject_context()
+
+    def sync_context(
+        self,
+        schematic: Optional[Dict[str, Any]] = None,
+        symbol_paths: Optional[Sequence[str]] = None,
+        raw_path: str = "",
+        ngspice_path: str = "",
+        fg_hex: Optional[str] = None,
+    ) -> None:
+        if schematic is not None:
+            self._schematic_dict = schematic
+        if symbol_paths is not None:
+            self._symbol_paths = [str(p) for p in symbol_paths if p]
+        if raw_path is not None:
+            self._raw_path = str(raw_path or "")
+        if ngspice_path is not None:
+            self._ngspice_path = str(ngspice_path or "")
+        if fg_hex is not None:
+            self._fg_hex = fg_hex or None
+        self._inject_context()
+
+    def _inject_context(self) -> None:
+        sch_obj: Optional[Schematic] = None
+        if self._schematic_dict:
+            try:
+                sch_obj = Schematic.from_dict(
+                    self._schematic_dict, symbol_paths=self._symbol_paths
+                )
+            except Exception:
+                sch_obj = None
+        self.namespace["sch"] = sch_obj
+
+        sim_obj: Optional[SimDatasetProxy] = None
+        if self._raw_path and Path(self._raw_path).is_file():
+            try:
+                sim_obj = SimDatasetProxy(load_raw(self._raw_path))
+            except Exception:
+                sim_obj = None
+        self.namespace["sim"] = sim_obj
+
+        def _make_lcapy(symbolic: bool) -> Any:
+            if sch_obj is None:
+                raise RuntimeError("No active schematic is linked to this notebook.")
+            import lcapy  # type: ignore
+
+            exp = to_lcapy_netlist(sch_obj, symbolic=symbolic, include_hints=False)
+            return lcapy.Circuit(exp["netlist"])
+
+        self.namespace["cct"] = _LazyLcapyProxy(lambda: _make_lcapy(False))
+        self.namespace["cct_sym"] = _LazyLcapyProxy(lambda: _make_lcapy(True))
+
+    # -------------------------------------------------------------------------
+    # Injected notebook helpers
+    # -------------------------------------------------------------------------
+    def _format_object_to_mime(self, obj: Any, render_svg: bool = True) -> Dict[str, str]:
+        data: Dict[str, str] = {}
+        try:
+            data["text/plain"] = repr(obj)
+        except Exception:
+            data["text/plain"] = str(obj)
+
+        # Matplotlib Figure object directly passed to display()
+        if hasattr(obj, "savefig") and hasattr(obj, "get_axes"):
+            buf = io.BytesIO()
+            obj.savefig(buf, format="png", dpi=130, bbox_inches="tight")
+            data["image/png"] = base64.b64encode(buf.getvalue()).decode("ascii")
+            return data
+
+        if hasattr(obj, "_repr_svg_") and callable(obj._repr_svg_):
+            try:
+                svg = obj._repr_svg_()
+                if isinstance(svg, str) and svg.strip():
+                    data["image/svg+xml"] = svg
+            except Exception:
+                pass
+
+        if hasattr(obj, "_repr_png_") and callable(obj._repr_png_):
+            try:
+                png = obj._repr_png_()
+                if isinstance(png, (bytes, bytearray)) and png:
+                    data["image/png"] = base64.b64encode(bytes(png)).decode("ascii")
+                elif isinstance(png, str) and png.strip():
+                    data["image/png"] = png.strip()
+            except Exception:
+                pass
+
+        if hasattr(obj, "_repr_html_") and callable(obj._repr_html_):
+            try:
+                html = obj._repr_html_()
+                if isinstance(html, str) and html.strip():
+                    data["text/html"] = html
+            except Exception:
+                pass
+
+        latex_str = ""
+        if hasattr(obj, "_repr_latex_") and callable(obj._repr_latex_):
+            try:
+                raw = obj._repr_latex_()
+                if isinstance(raw, str) and raw.strip():
+                    latex_str = raw.strip()
+            except Exception:
+                pass
+        elif hasattr(obj, "latex") and callable(obj.latex):
+            try:
+                raw = obj.latex()
+                if isinstance(raw, str) and raw.strip():
+                    latex_str = raw.strip()
+            except Exception:
+                pass
+
+        if latex_str:
+            data["text/latex"] = latex_str
+            if render_svg and "image/svg+xml" not in data:
+                clean_math = latex_str.strip()
+                if clean_math.startswith("$$") and clean_math.endswith("$$"):
+                    clean_math = clean_math[2:-2].strip()
+                elif clean_math.startswith("$") and clean_math.endswith("$"):
+                    clean_math = clean_math[1:-1].strip()
+                svg_res = render_tex_to_svg(
+                    clean_math, is_math=True, fg_hex=self._fg_hex
+                )
+                if svg_res.get("ok") and svg_res.get("svg"):
+                    data["image/svg+xml"] = svg_res["svg"]
+
+        return data
+
+    def _builtin_display(self, *objs: Any) -> None:
+        for obj in objs:
+            if obj is None:
+                continue
+            mime = self._format_object_to_mime(obj)
+            self._cell_outputs.append(
+                {
+                    "output_type": "display_data",
+                    "data": mime,
+                    "metadata": {},
+                }
+            )
+
+    def _builtin_show(self, label: str, expr: Any = None) -> None:
+        if expr is None:
+            self._builtin_display(label)
+            return
+        mime = self._format_object_to_mime(expr, render_svg=False)
+        latex_expr = mime.get("text/latex", "")
+        if latex_expr:
+            clean = latex_expr.strip()
+            if clean.startswith("$$") and clean.endswith("$$"):
+                clean = clean[2:-2].strip()
+            elif clean.startswith("$") and clean.endswith("$"):
+                clean = clean[1:-1].strip()
+            combined = f"{label} = {clean}"
+            mime["text/latex"] = f"$${combined}$$"
+            svg_res = render_tex_to_svg(combined, is_math=True, fg_hex=self._fg_hex)
+            if svg_res.get("ok") and svg_res.get("svg"):
+                mime["image/svg+xml"] = svg_res["svg"]
+        mime["text/plain"] = f"{label} = {mime.get('text/plain', str(expr))}"
+        self._cell_outputs.append(
+            {
+                "output_type": "display_data",
+                "data": mime,
+                "metadata": {},
+            }
+        )
+
+    def _builtin_run_sim(
+        self,
+        overrides: Optional[Dict[str, Any]] = None,
+        directives: Optional[Sequence[str] | str] = None,
+        ngspice_path: Optional[str] = None,
+        timeout: float = 30.0,
+    ) -> SimDatasetProxy:
+        if not self._schematic_dict:
+            raise RuntimeError("No active schematic is available for run_sim().")
+        exe = _find_ngspice_executable(ngspice_path or self._ngspice_path)
+        if not exe:
+            raise FileNotFoundError(
+                "NGSpice executable (ngspice_con / ngspice) was not found in PATH or Preferences."
+            )
+        netlist = generate_spice_netlist(
+            self._schematic_dict,
+            symbol_paths=self._symbol_paths,
+            overrides=overrides,
+            directives=directives,
+        )
+        with tempfile.TemporaryDirectory(prefix="qucsse_nb_sim_") as tmp:
+            cir_path = Path(tmp) / "qucsse_nb.cir"
+            raw_path = Path(tmp) / "qucsse_nb.raw"
+            cir_path.write_text(netlist, encoding="utf-8")
+            proc = subprocess.run(
+                [exe, "-b", "-r", str(raw_path), str(cir_path)],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            log_text = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+            if proc.returncode != 0:
+                raise RuntimeError(
+                    f"NGSpice exited with code {proc.returncode}:\n{log_text.strip()}"
+                )
+            if not raw_path.is_file() or raw_path.stat().st_size == 0:
+                raise RuntimeError(
+                    "NGSpice finished without producing a .raw file (check .tran / .ac / .dc directives)."
+                )
+            ds = load_raw(raw_path)
+            return SimDatasetProxy(ds, log_output=log_text)
+
+    def _builtin_set_param(
+        self, designator: str, value: Any, param: str = "value"
+    ) -> None:
+        desig = str(designator).strip()
+        if not desig:
+            raise ValueError("designator must be non-empty.")
+        val_str = str(value)
+        param_name = str(param or "value").strip()
+        self._cell_canvas_actions.append(
+            {
+                "action": "set_param",
+                "designator": desig,
+                "param": param_name,
+                "value": val_str,
+            }
+        )
+        # Keep local kernel schematic in sync for subsequent statements in the same cell
+        if self._schematic_dict:
+            self._schematic_dict = _apply_overrides_to_schematic_dict(
+                self._schematic_dict, {f"{desig}.{param_name}": val_str}
+            )
+            self._inject_context()
+
+    def _builtin_push_display(
+        self, title: str, value: Any, latex: Optional[str] = None
+    ) -> None:
+        summary = str(value)
+        latex_str = latex or ""
+        svg_str = ""
+        if not latex_str:
+            mime = self._format_object_to_mime(value, render_svg=True)
+            latex_str = mime.get("text/latex", "")
+            svg_str = mime.get("image/svg+xml", "")
+            summary = mime.get("text/plain", summary)
+        else:
+            clean = latex_str.strip()
+            if clean.startswith("$$") and clean.endswith("$$"):
+                clean = clean[2:-2].strip()
+            elif clean.startswith("$") and clean.endswith("$"):
+                clean = clean[1:-1].strip()
+            svg_res = render_tex_to_svg(clean, is_math=True, fg_hex=self._fg_hex)
+            if svg_res.get("ok"):
+                svg_str = svg_res.get("svg", "")
+        self._cell_canvas_actions.append(
+            {
+                "action": "push_display",
+                "title": str(title or "Notebook Result"),
+                "summary": summary,
+                "latex": latex_str,
+                "svg": svg_str,
+            }
+        )
+
+    def _builtin_push_table(self, title: str, rows: Sequence[Any]) -> None:
+        norm_rows: List[Dict[str, str]] = []
+        for r in rows:
+            if isinstance(r, dict):
+                norm_rows.append(
+                    {
+                        "label": str(r.get("label", "")),
+                        "expression": str(r.get("expression", r.get("value", ""))),
+                        "unit": str(r.get("unit", "")),
+                    }
+                )
+            elif isinstance(r, (list, tuple)) and len(r) >= 2:
+                norm_rows.append(
+                    {
+                        "label": str(r[0]),
+                        "expression": str(r[1]),
+                        "unit": str(r[2]) if len(r) >= 3 else "",
+                    }
+                )
+        self._cell_canvas_actions.append(
+            {
+                "action": "push_table",
+                "title": str(title or "Notebook Table"),
+                "rows": norm_rows,
+            }
+        )
+
+    def _builtin_push_plot(
+        self,
+        title: str,
+        x_values: Sequence[float],
+        series: Dict[str, Sequence[float]],
+        x_label: str = "",
+        y_label: str = "",
+        log_x: bool = False,
+    ) -> None:
+        self._cell_canvas_actions.append(
+            {
+                "action": "push_plot",
+                "title": str(title or "Notebook Plot"),
+                "x_label": str(x_label),
+                "y_label": str(y_label),
+                "log_x": bool(log_x),
+                "x": [float(v) for v in x_values],
+                "series": {str(k): [float(v) for v in vals] for k, vals in series.items()},
+            }
+        )
+
+    # -------------------------------------------------------------------------
+    # Cell execution with Matplotlib capture & last-expression evaluation
+    # -------------------------------------------------------------------------
+    def _capture_matplotlib_figures(self) -> None:
+        import sys
+
+        if "matplotlib.pyplot" not in sys.modules:
+            return
+        plt = sys.modules["matplotlib.pyplot"]
+        fignums = list(plt.get_fignums())
+        for num in fignums:
+            fig = plt.figure(num)
+            buf = io.BytesIO()
+            fig.savefig(buf, format="png", dpi=130, bbox_inches="tight")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            self._cell_outputs.append(
+                {
+                    "output_type": "display_data",
+                    "data": {
+                        "image/png": b64,
+                        "text/plain": f"<Figure size {fig.get_size_inches()[0]:.1f}x{fig.get_size_inches()[1]:.1f}>",
+                    },
+                    "metadata": {},
+                }
+            )
+            plt.close(fig)
+
+    def exec_cell(
+        self,
+        code: str,
+        stream_callback: Optional[StreamCallback] = None,
+    ) -> Dict[str, Any]:
+        self.execution_count += 1
+        exec_num = self.execution_count
+        self._cell_outputs = []
+        self._cell_canvas_actions = []
+
+        # Ensure matplotlib uses headless Agg backend & hooks plt.show()
+        os.environ.setdefault("MPLBACKEND", "Agg")
+        import sys
+
+        prev_show = None
+        if "matplotlib.pyplot" in sys.modules:
+            plt = sys.modules["matplotlib.pyplot"]
+            prev_show = plt.show
+            plt.show = lambda *a, **kw: self._capture_matplotlib_figures()
+
+        stdout_w = _StreamingWriter("stdout", stream_callback)
+        stderr_w = _StreamingWriter("stderr", stream_callback)
+        ok = True
+        last_val: Any = None
+        has_last_expr = False
+        err_output: Optional[Dict[str, Any]] = None
+
+        with contextlib.redirect_stdout(stdout_w), contextlib.redirect_stderr(stderr_w):
+            try:
+                tree = ast.parse(code, filename=f"<cell-{exec_num}>", mode="exec")
+                last_expr_node = None
+                if tree.body and isinstance(tree.body[-1], ast.Expr):
+                    last_expr_node = tree.body.pop()
+                    has_last_expr = True
+
+                if tree.body:
+                    exec(compile(tree, f"<cell-{exec_num}>", "exec"), self.namespace)
+
+                # Re-hook plt.show if matplotlib was imported during this cell
+                if "matplotlib.pyplot" in sys.modules and prev_show is None:
+                    plt = sys.modules["matplotlib.pyplot"]
+                    prev_show = plt.show
+                    plt.show = lambda *a, **kw: self._capture_matplotlib_figures()
+
+                if last_expr_node is not None:
+                    expr_mod = ast.Expression(body=last_expr_node.value)
+                    ast.fix_missing_locations(expr_mod)
+                    last_val = eval(
+                        compile(expr_mod, f"<cell-{exec_num}>", "eval"), self.namespace
+                    )
+            except BaseException as exc:
+                ok = False
+                tb_lines = traceback.format_exception(type(exc), exc, exc.__traceback__)
+                err_output = {
+                    "output_type": "error",
+                    "ename": type(exc).__name__,
+                    "evalue": str(exc),
+                    "traceback": [line.rstrip("\n") for line in tb_lines],
+                }
+            finally:
+                try:
+                    self._capture_matplotlib_figures()
+                except Exception:
+                    pass
+                if prev_show is not None and "matplotlib.pyplot" in sys.modules:
+                    sys.modules["matplotlib.pyplot"].show = prev_show
+
+        final_outputs: List[Dict[str, Any]] = []
+        out_text = stdout_w.getvalue()
+        if out_text:
+            final_outputs.append(
+                {"output_type": "stream", "name": "stdout", "text": out_text}
+            )
+        err_text = stderr_w.getvalue()
+        if err_text:
+            final_outputs.append(
+                {"output_type": "stream", "name": "stderr", "text": err_text}
+            )
+
+        final_outputs.extend(self._cell_outputs)
+
+        if ok and has_last_expr and last_val is not None:
+            mime = self._format_object_to_mime(last_val)
+            final_outputs.append(
+                {
+                    "output_type": "execute_result",
+                    "execution_count": exec_num,
+                    "data": mime,
+                    "metadata": {},
+                }
+            )
+
+        if err_output is not None:
+            final_outputs.append(err_output)
+
+        return {
+            "ok": ok,
+            "execution_count": exec_num,
+            "outputs": final_outputs,
+            "canvas_actions": list(self._cell_canvas_actions),
+        }

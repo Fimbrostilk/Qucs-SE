@@ -5,6 +5,7 @@ add_library(qucsse_core STATIC
     src/symbol_library.cpp
     src/schematic_document.cpp
     src/schematic_serializer.cpp
+    src/notebook_serializer.cpp
     src/netlist_generator.cpp
 )
 

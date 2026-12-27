@@ -27,6 +27,8 @@ add_executable(qucs-se
     src/svg_preview_canvas.h
     src/output_panel_widget.h
     src/output_panel_widget.cpp
+    src/notebook_widget.h
+    src/notebook_widget.cpp
     src/circuitikz_export_dialog.h
     src/circuitikz_export_dialog.cpp
     src/subckt_wizard_dialog.h

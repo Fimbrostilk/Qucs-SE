@@ -86,6 +86,14 @@ void SchematicDocument::setSimulationEngine(const QString &engineId) {
     }
 }
 
+const QString &SchematicDocument::notebookPath() const {
+    return m_notebookPath;
+}
+
+void SchematicDocument::setNotebookPath(const QString &path) {
+    m_notebookPath = path.trimmed();
+}
+
 const QList<ComponentInstance> &SchematicDocument::components() const {
     return m_components;
 }

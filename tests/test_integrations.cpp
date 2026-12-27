@@ -1,5 +1,6 @@
 #include "qucsse/core/schematic_document.h"
 #include "qucsse/core/schematic_serializer.h"
+#include "qucsse/integrations/code_cell_editor.h"
 #include "qucsse/integrations/python_bridge.h"
 #include "qucsse/integrations/syntax_highlight_service.h"
 #include "qucsse/integrations/text_editor_host.h"
@@ -20,6 +21,7 @@ private slots:
     void testPythonPackageLocated();
     void testMultiLanguageSyntaxHighlighting();
     void testPortableKateStyleEditorViAndComments();
+    void testCodeCellEditorShortcutsAndViMode();
     void testProbeAndAsyncExport();
 };
 
@@ -114,6 +116,36 @@ void TestIntegrations::testPortableKateStyleEditorViAndComments() {
     setPreferredTextEditorBackend(QStringLiteral("auto"));
 }
 
+void TestIntegrations::testCodeCellEditorShortcutsAndViMode() {
+    CodeCellEditor cell;
+    cell.setLanguage(QStringLiteral("Python"));
+    cell.setPlainText(QStringLiteral("x = 1\ny = 2"));
+
+    QSignalSpy runSpy(&cell, &CodeCellEditor::runCellRequested);
+    QSignalSpy escSpy(&cell, &CodeCellEditor::escapeToCommandModeRequested);
+
+    QTest::keyClick(&cell, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(runSpy.count(), 1);
+    QCOMPARE(runSpy.at(0).at(0).toBool(), true);
+    QCOMPARE(runSpy.at(0).at(1).toBool(), false);
+
+    // Comment toggle in Python cell
+    QTest::keyClick(&cell, Qt::Key_Slash, Qt::ControlModifier);
+    QVERIFY(cell.toPlainText().startsWith(QStringLiteral("# x = 1")));
+    QTest::keyClick(&cell, Qt::Key_Slash, Qt::ControlModifier);
+    QVERIFY(cell.toPlainText().startsWith(QStringLiteral("x = 1")));
+
+    // VI mode Escape harmonization: Insert -> Normal (no command-mode escape), then Normal -> Command
+    cell.setViModeEnabled(true);
+    QTest::keyClicks(&cell, QStringLiteral("i"));
+    QCOMPARE(cell.viModeStatusText(), QStringLiteral("INSERT"));
+    QTest::keyClick(&cell, Qt::Key_Escape);
+    QCOMPARE(cell.viModeStatusText(), QStringLiteral("NORMAL"));
+    QCOMPARE(escSpy.count(), 0);
+    QTest::keyClick(&cell, Qt::Key_Escape);
+    QCOMPARE(escSpy.count(), 1);
+}
+
 void TestIntegrations::testPythonPackageLocated() {
     const QString pkgDir = PythonBridge::pythonPackageDir();
     QVERIFY2(!pkgDir.isEmpty(), "python/qucsse_py package directory should be located");
@@ -165,6 +197,39 @@ void TestIntegrations::testProbeAndAsyncExport() {
     }
     QVERIFY(gotMatch);
     QVERIFY(latexOut.contains(QStringLiteral("\\begin{circuitikz}")));
+
+    // Also test Phase 4B Notebook kernel exec_cell: streaming stdout, last-expr, set_param & push_display
+    QSignalSpy streamSpy(&bridge, &PythonBridge::streamEventReceived);
+    QJsonObject cellParams;
+    cellParams.insert(QStringLiteral("schematic"), SchematicSerializer::toJsonObject(doc));
+    cellParams.insert(QStringLiteral("code"),
+                      QStringLiteral("print('hello-stream')\n"
+                                     "set_param('R1', '2.2k')\n"
+                                     "push_display('Test Card', 'ok')\n"
+                                     "sch.title\n"));
+    const quint64 cellReqId = bridge.sendRequest(QStringLiteral("exec_cell"), cellParams);
+    bool gotCell = false;
+    QJsonObject cellRes;
+    for (int attempt = 0; attempt < 5 && !gotCell; ++attempt) {
+        if (respSpy.isEmpty()) {
+            QVERIFY(respSpy.wait(5000));
+        }
+        while (!respSpy.isEmpty()) {
+            const QList<QVariant> args = respSpy.takeFirst();
+            if (args.at(0).toULongLong() == cellReqId) {
+                QVERIFY2(args.at(2).toString().isEmpty(), qPrintable(args.at(2).toString()));
+                cellRes = args.at(1).toJsonObject();
+                gotCell = true;
+                break;
+            }
+        }
+    }
+    QVERIFY(gotCell);
+    QVERIFY(cellRes.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(cellRes.value(QStringLiteral("execution_count")).toInt(), 1);
+    QVERIFY(streamSpy.count() >= 1);
+    QCOMPARE(cellRes.value(QStringLiteral("canvas_actions")).toArray().size(), 2);
+
     bridge.stop();
 }
 

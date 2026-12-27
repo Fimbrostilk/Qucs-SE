@@ -467,6 +467,22 @@ quint64 PythonBridge::sendRequest(const QString &method, const QJsonObject &para
     return reqId;
 }
 
+void PythonBridge::interrupt() {
+    if (m_process) {
+        m_process->disconnect(this);
+        if (m_process->state() == QProcess::Running) {
+            m_process->kill();
+            m_process->waitForFinished(500);
+        }
+        m_process->deleteLater();
+        m_process = nullptr;
+    }
+    m_stdoutBuffer.clear();
+    failAllPending(QStringLiteral("Execution interrupted by user."));
+    emit workerStateChanged(false);
+    ping();
+}
+
 void PythonBridge::restart() {
     stop();
     ping();
@@ -516,6 +532,15 @@ void PythonBridge::onReadyReadStdout() {
         }
         const QJsonObject obj = doc.object();
         const quint64 reqId = static_cast<quint64>(obj.value(QStringLiteral("id")).toInteger(0));
+
+        // Streaming notification (e.g. live stdout/stderr from exec_cell)
+        if (obj.contains(QStringLiteral("event"))) {
+            const QString evType = obj.value(QStringLiteral("event")).toString();
+            const QJsonObject payload = obj.value(QStringLiteral("payload")).toObject();
+            emit streamEventReceived(reqId, evType, payload);
+            continue;
+        }
+
         m_pendingIds.remove(reqId);
 
         const bool ok = obj.value(QStringLiteral("ok")).toBool(false);

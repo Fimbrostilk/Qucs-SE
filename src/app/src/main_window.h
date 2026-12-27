@@ -42,6 +42,7 @@ namespace qucsse::app {
 
 struct AppPreferences;
 class ComponentPaletteWidget;
+class NotebookWidget;
 class OutputPanelWidget;
 class PropertyInspectorWidget;
 class ToolDockWidget;
@@ -60,6 +61,10 @@ private slots:
     void openSchematicFile();
     void openSchematicPath(const QString &filePath);
     void openExampleSchematic(const QString &filePath);
+    void newNotebookTab();
+    void openNotebookFile();
+    void openNotebookPath(const QString &filePath, bool inDock = false);
+    void openOrCreateCircuitNotebook();
     void saveSchematicFile();
     void saveSchematicFileAs();
     void closeCurrentSchematicTab();
@@ -119,7 +124,12 @@ private:
 
     schematic::SchematicCanvas *createSchematicTab(core::SchematicDocument doc,
                                                    bool makeCurrent = true);
+    NotebookWidget *createNotebookTab(const QString &filePath = QString(), bool makeCurrent = true);
+    void wireNotebookWidget(NotebookWidget *nb);
+    void applyNotebookCanvasActions(const QJsonArray &actions);
+    void updateNotebookTabTitle(NotebookWidget *nb);
     QList<schematic::SchematicCanvas *> allCanvases() const;
+    QList<NotebookWidget *> allNotebooks() const;
     bool saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool forceSaveAs);
 
     core::SymbolLibrary m_symbolLibrary;
@@ -138,6 +148,7 @@ private:
     ComponentPaletteWidget *m_paletteWidget = nullptr;
     PropertyInspectorWidget *m_inspectorWidget = nullptr;
     OutputPanelWidget *m_outputPanel = nullptr;
+    NotebookWidget *m_dockNotebook = nullptr;
     QCheckBox *m_liveSyncCheck = nullptr;
     QComboBox *m_engineCombo = nullptr;
 
@@ -147,6 +158,7 @@ private:
     ToolDockWidget *m_inspectorDock = nullptr;
     ToolDockWidget *m_outputDock = nullptr;
     ToolDockWidget *m_plotDock = nullptr;
+    ToolDockWidget *m_notebookDock = nullptr;
 
     QAction *m_runSimAction = nullptr;
     QAction *m_stopSimAction = nullptr;
@@ -209,6 +221,7 @@ private:
     QString m_spiceOpusExecutable;
     QString m_pythonExecutable;
     QString m_latexBinDir;
+    QString m_lastRawFilePath;
 };
 
 } // namespace qucsse::app

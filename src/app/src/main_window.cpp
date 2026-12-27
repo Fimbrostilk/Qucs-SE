@@ -6,6 +6,7 @@
 #include "component_palette_widget.h"
 #include "component_properties_dialog.h"
 #include "display_card_properties_dialog.h"
+#include "notebook_widget.h"
 #include "output_panel_widget.h"
 #include "preferences_dialog.h"
 #include "property_inspector_widget.h"
@@ -256,11 +257,15 @@ MainWindow::MainWindow(QWidget *parent)
         }
     });
 
-    // File browser signals (open .qse.json on canvas, other files in Kate)
+    // File browser signals (open .qse.json on canvas, .ipynb in Notebook, other files in editor)
     connect(m_fileBrowser, &integrations::IFileBrowserHost::fileActivated, this,
             [this](const QString &filePath) {
                 if (filePath.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
                     openSchematicPath(filePath);
+                    return;
+                }
+                if (filePath.endsWith(QStringLiteral(".ipynb"), Qt::CaseInsensitive)) {
+                    openNotebookPath(filePath, false);
                     return;
                 }
                 if (m_textEditor->openFile(filePath)) {
@@ -294,6 +299,7 @@ MainWindow::MainWindow(QWidget *parent)
                 m_stopSimAction->setEnabled(false);
                 m_outputPanel->showSpiceResult(result);
                 if (result.success && !result.dataset.isEmpty()) {
+                    m_lastRawFilePath = result.rawFilePath;
                     m_plotWorkspace->setDataset(result.dataset);
                     if (m_canvas) {
                         m_canvas->setSimulationDataset(result.dataset);
@@ -362,7 +368,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         m_pythonBridge->stop();
     }
     for (ToolDockWidget *dock : {m_filesDock, m_paletteDock, m_editorDock, m_inspectorDock,
-                                 m_outputDock, m_plotDock}) {
+                                 m_outputDock, m_plotDock, m_notebookDock}) {
         if (dock) {
             dock->closePoppedOutWindow();
         }
@@ -450,7 +456,16 @@ void MainWindow::setupDocks() {
     m_plotDock->setPanelWidget(m_plotWorkspace);
     addDockWidget(Qt::BottomDockWidgetArea, m_plotDock);
     tabifyDockWidget(m_outputDock, m_plotDock);
+
+    m_notebookDock = new ToolDockWidget(tr("Notebook (.ipynb)"), this);
+    m_notebookDock->setObjectName(QStringLiteral("NotebookDock"));
+    m_dockNotebook = new NotebookWidget(m_pythonBridge, m_notebookDock);
+    wireNotebookWidget(m_dockNotebook);
+    m_notebookDock->setPanelWidget(m_dockNotebook);
+    addDockWidget(Qt::BottomDockWidgetArea, m_notebookDock);
+    tabifyDockWidget(m_plotDock, m_notebookDock);
     m_outputDock->raise();
+    m_notebookDock->hide();
 
     connect(m_outputPanel, &OutputPanelWidget::embedSymbolicCardRequested, this,
             [this](const core::SymbolicCardInstance &card) {
@@ -464,7 +479,7 @@ void MainWindow::setupDocks() {
             [this](const QString &msg) { statusBar()->showMessage(msg, 3500); });
 
     // Ensure status bar stays visible and properly laid out whenever bottom docks toggle/close
-    for (ToolDockWidget *dock : {m_outputDock, m_plotDock}) {
+    for (ToolDockWidget *dock : {m_outputDock, m_plotDock, m_notebookDock}) {
         connect(dock, &QDockWidget::visibilityChanged, this, [this](bool) {
             QTimer::singleShot(0, this, [this]() {
                 if (auto *sb = statusBar()) {
@@ -507,9 +522,15 @@ void MainWindow::setupMenusAndToolbars() {
     saveSchAsAct->setShortcut(QKeySequence::SaveAs);
 
     auto *closeSchAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("document-close")),
-                                            tr("&Close Schematic"), this,
+                                            tr("&Close Tab"), this,
                                             &MainWindow::closeCurrentSchematicTab);
     closeSchAct->setShortcut(QKeySequence::Close);
+
+    fileMenu->addSeparator();
+    fileMenu->addAction(AppTheme::icon(QStringLiteral("code-context")),
+                        tr("New &Notebook (.ipynb)"), this, &MainWindow::newNotebookTab);
+    fileMenu->addAction(AppTheme::icon(QStringLiteral("document-open")),
+                        tr("Open Notebook (.ipynb)..."), this, &MainWindow::openNotebookFile);
 
     fileMenu->addSeparator();
     auto *openFolderAct = fileMenu->addAction(
@@ -649,6 +670,7 @@ void MainWindow::setupMenusAndToolbars() {
     viewMenu->addAction(m_inspectorDock->toggleViewAction());
     viewMenu->addAction(m_outputDock->toggleViewAction());
     viewMenu->addAction(m_plotDock->toggleViewAction());
+    viewMenu->addAction(m_notebookDock->toggleViewAction());
     viewMenu->addSeparator();
     auto *toolbarMenu = viewMenu->addMenu(tr("&Main Toolbar"));
 
@@ -700,6 +722,9 @@ void MainWindow::setupMenusAndToolbars() {
     m_exportLatexAction = toolsMenu->addAction(
         AppTheme::icon(QStringLiteral("document-export")),
         tr("Export LaTeX / &CircuiTikZ..."), this, &MainWindow::openCircuitikzExportDialog);
+    toolsMenu->addAction(AppTheme::icon(QStringLiteral("code-context")),
+                         tr("Open / Create Circuit &Notebook (.ipynb)..."), this,
+                         &MainWindow::openOrCreateCircuitNotebook);
     toolsMenu->addSeparator();
     toolsMenu->addAction(AppTheme::icon(QStringLiteral("view-refresh")),
                          tr("&Reload Symbol Libraries"), this,
@@ -900,24 +925,289 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
 }
 
 void MainWindow::onActiveTabChanged(int index) {
-    m_canvas = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(index));
-    if (!m_canvas) {
+    QWidget *w = m_canvasTabs->widget(index);
+    if (auto *canvas = qobject_cast<schematic::SchematicCanvas *>(w)) {
+        m_canvas = canvas;
+        m_undoGroup->setActiveStack(m_canvas->undoStack());
+        m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
+        if (!m_canvas->simulationDataset().isEmpty()) {
+            m_plotWorkspace->setDataset(m_canvas->simulationDataset());
+        }
+        if (m_zoomLabel) {
+            m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomFactor() * 100.0)));
+        }
+        if (m_modeLabel) {
+            m_modeLabel->setText(tr("Mode: Select"));
+        }
+        for (auto *nb : allNotebooks()) {
+            nb->setLinkedCircuitTitle(m_canvas->document().title());
+        }
+        refreshInspector();
+        applyActiveEngineUi(m_canvas->document().simulationEngine());
+        updateWindowTitle();
         return;
     }
-    m_undoGroup->setActiveStack(m_canvas->undoStack());
-    m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
-    if (!m_canvas->simulationDataset().isEmpty()) {
-        m_plotWorkspace->setDataset(m_canvas->simulationDataset());
+    if (auto *nb = qobject_cast<NotebookWidget *>(w)) {
+        if (m_canvas) {
+            nb->setLinkedCircuitTitle(m_canvas->document().title());
+        }
+        setWindowTitle(QStringLiteral("%1 — %2").arg(core::applicationName(), nb->displayTitle()));
     }
-    if (m_zoomLabel) {
-        m_zoomLabel->setText(tr("%1%").arg(qRound(m_canvas->zoomFactor() * 100.0)));
+}
+
+QList<NotebookWidget *> MainWindow::allNotebooks() const {
+    QList<NotebookWidget *> out;
+    if (m_dockNotebook) {
+        out.push_back(m_dockNotebook);
     }
-    if (m_modeLabel) {
-        m_modeLabel->setText(tr("Mode: Select"));
+    if (m_canvasTabs) {
+        for (int i = 0; i < m_canvasTabs->count(); ++i) {
+            if (auto *nb = qobject_cast<NotebookWidget *>(m_canvasTabs->widget(i))) {
+                out.push_back(nb);
+            }
+        }
     }
-    refreshInspector();
-    applyActiveEngineUi(m_canvas->document().simulationEngine());
-    updateWindowTitle();
+    return out;
+}
+
+void MainWindow::wireNotebookWidget(NotebookWidget *nb) {
+    if (!nb) return;
+    nb->setViModeEnabled(m_textEditor ? m_textEditor->viModeEnabled() : false);
+    nb->setScrollBarsVisible(m_showScrollBars);
+    if (m_canvas) {
+        nb->setLinkedCircuitTitle(m_canvas->document().title());
+    }
+    nb->setContextProvider([this]() -> NotebookCircuitContext {
+        NotebookCircuitContext ctx;
+        ctx.symbolPaths = activeSymbolSearchPaths();
+        ctx.lastRawPath = m_lastRawFilePath;
+        ctx.ngspiceExecutable = m_ngspiceExecutable;
+        if (m_canvas) {
+            ctx.circuitTitle = m_canvas->document().title();
+            ctx.schematicJson = core::SchematicSerializer::toJsonObject(m_canvas->document());
+        }
+        return ctx;
+    });
+    connect(nb, &NotebookWidget::statusMessageRequested, this,
+            [this](const QString &msg) { statusBar()->showMessage(msg, 3500); });
+    connect(nb, &NotebookWidget::canvasActionsRequested, this,
+            &MainWindow::applyNotebookCanvasActions);
+}
+
+NotebookWidget *MainWindow::createNotebookTab(const QString &filePath, bool makeCurrent) {
+    auto *nb = new NotebookWidget(m_pythonBridge, m_canvasTabs);
+    wireNotebookWidget(nb);
+    if (!filePath.isEmpty()) {
+        QString err;
+        if (!nb->loadFromFile(filePath, &err)) {
+            QMessageBox::warning(this, tr("Open Notebook Failed"), err);
+            nb->deleteLater();
+            return nullptr;
+        }
+    } else if (m_canvas) {
+        nb->newNotebook(m_canvas->document().title());
+    }
+
+    connect(nb, &NotebookWidget::titleChanged, this,
+            [this, nb](const QString &) { updateNotebookTabTitle(nb); });
+    connect(nb, &NotebookWidget::modifiedChanged, this,
+            [this, nb](bool) { updateNotebookTabTitle(nb); });
+
+    const int idx = m_canvasTabs->addTab(nb, nb->displayTitle());
+    updateNotebookTabTitle(nb);
+    if (makeCurrent) {
+        m_canvasTabs->setCurrentIndex(idx);
+    }
+    return nb;
+}
+
+void MainWindow::updateNotebookTabTitle(NotebookWidget *nb) {
+    if (!nb || !m_canvasTabs) return;
+    const int idx = m_canvasTabs->indexOf(nb);
+    if (idx < 0) return;
+    QString label = nb->displayTitle();
+    if (nb->isModified()) {
+        label += QStringLiteral(" *");
+    }
+    m_canvasTabs->setTabText(idx, label);
+    m_canvasTabs->setTabToolTip(idx, nb->filePath().isEmpty() ? nb->displayTitle() : nb->filePath());
+}
+
+void MainWindow::newNotebookTab() {
+    createNotebookTab(QString(), true);
+    statusBar()->showMessage(tr("Opened new Jupyter Notebook tab."), 3000);
+}
+
+void MainWindow::openNotebookFile() {
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Open Jupyter Notebook"), m_fileBrowser->rootDirectory(),
+        tr("Jupyter Notebooks (*.ipynb);;All Files (*)"));
+    if (!path.isEmpty()) {
+        openNotebookPath(path, false);
+    }
+}
+
+void MainWindow::openNotebookPath(const QString &filePath, bool inDock) {
+    const QString absPath = QFileInfo(filePath).absoluteFilePath();
+    if (inDock && m_dockNotebook) {
+        QString err;
+        if (m_dockNotebook->loadFromFile(absPath, &err)) {
+            m_notebookDock->showPanel();
+        } else {
+            QMessageBox::warning(this, tr("Open Notebook Failed"), err);
+        }
+        return;
+    }
+
+    for (int i = 0; i < m_canvasTabs->count(); ++i) {
+        auto *nb = qobject_cast<NotebookWidget *>(m_canvasTabs->widget(i));
+        if (nb && !nb->filePath().isEmpty() &&
+            QFileInfo(nb->filePath()).absoluteFilePath() == absPath) {
+            m_canvasTabs->setCurrentIndex(i);
+            return;
+        }
+    }
+    createNotebookTab(absPath, true);
+}
+
+void MainWindow::openOrCreateCircuitNotebook() {
+    if (!m_canvas) {
+        m_notebookDock->showPanel();
+        return;
+    }
+    const QString schPath = m_canvas->document().filePath();
+    QString linkedPath = m_canvas->document().notebookPath().trimmed();
+
+    QString resolved;
+    if (!linkedPath.isEmpty()) {
+        QFileInfo fi(linkedPath);
+        if (fi.isRelative() && !schPath.isEmpty()) {
+            resolved = QFileInfo(schPath).dir().filePath(linkedPath);
+        } else {
+            resolved = fi.absoluteFilePath();
+        }
+    }
+    if ((resolved.isEmpty() || !QFileInfo::exists(resolved)) && !schPath.isEmpty()) {
+        QString stem = schPath;
+        if (stem.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
+            stem.chop(9);
+        } else {
+            stem = QFileInfo(schPath).dir().filePath(QFileInfo(schPath).completeBaseName());
+        }
+        const QString autoPath = stem + QStringLiteral(".ipynb");
+        if (QFileInfo::exists(autoPath)) {
+            resolved = autoPath;
+        }
+    }
+
+    if (!resolved.isEmpty() && QFileInfo::exists(resolved)) {
+        openNotebookPath(resolved, true);
+        statusBar()->showMessage(tr("Opened companion notebook: %1").arg(resolved), 3500);
+        return;
+    }
+
+    // Create a fresh companion notebook side-by-side in the dock
+    m_dockNotebook->newNotebook(m_canvas->document().title());
+    if (!schPath.isEmpty()) {
+        QString stem = schPath;
+        if (stem.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
+            stem.chop(9);
+        }
+        const QString suggested = stem + QStringLiteral(".ipynb");
+        QString err;
+        if (m_dockNotebook->saveToFile(suggested, &err)) {
+            const QString rel = QFileInfo(schPath).dir().relativeFilePath(suggested);
+            m_canvas->mutableDocument().setNotebookPath(rel);
+        }
+    }
+    m_notebookDock->showPanel();
+    statusBar()->showMessage(tr("Opened companion notebook side-by-side with circuit."), 3500);
+}
+
+void MainWindow::applyNotebookCanvasActions(const QJsonArray &actions) {
+    if (!m_canvas || actions.isEmpty()) {
+        return;
+    }
+
+    // Collect all set_param edits into ONE atomic QUndoStack macro (single Ctrl+Z reverts entire cell)
+    QList<QJsonObject> paramEdits;
+    QList<QJsonObject> pushOps;
+    for (const QJsonValue &v : actions) {
+        if (!v.isObject()) continue;
+        const QJsonObject obj = v.toObject();
+        if (obj.value(QStringLiteral("action")).toString() == QStringLiteral("set_param")) {
+            paramEdits.push_back(obj);
+        } else {
+            pushOps.push_back(obj);
+        }
+    }
+
+    if (!paramEdits.isEmpty()) {
+        m_canvas->undoStack()->beginMacro(tr("Notebook cell edits"));
+        for (const QJsonObject &edit : paramEdits) {
+            const QString desig = edit.value(QStringLiteral("designator")).toString().trimmed();
+            const QString param = edit.value(QStringLiteral("param")).toString(QStringLiteral("value")).trimmed();
+            const QString value = edit.value(QStringLiteral("value")).toString();
+            for (const auto &comp : m_canvas->document().components()) {
+                if (comp.designator.compare(desig, Qt::CaseInsensitive) == 0) {
+                    core::ComponentInstance updated = comp;
+                    updated.parameters.insert(param.isEmpty() ? QStringLiteral("value") : param, value);
+                    m_canvas->updateComponentInstance(updated, false);
+                    break;
+                }
+            }
+        }
+        m_canvas->undoStack()->endMacro();
+    }
+
+    for (const QJsonObject &op : pushOps) {
+        const QString act = op.value(QStringLiteral("action")).toString();
+        if (act == QStringLiteral("push_display")) {
+            const QString title = op.value(QStringLiteral("title")).toString(QStringLiteral("Notebook Result"));
+            const QString summary = op.value(QStringLiteral("summary")).toString();
+            const QString latex = op.value(QStringLiteral("latex")).toString();
+            const QString svg = op.value(QStringLiteral("svg")).toString();
+
+            bool updatedExisting = false;
+            for (const auto &sc : m_canvas->document().symbolicCards()) {
+                if (sc.title == title) {
+                    m_canvas->setSymbolicCardLiveOutput(sc.id, summary, latex, svg);
+                    updatedExisting = true;
+                    break;
+                }
+            }
+            if (!updatedExisting) {
+                core::SymbolicCardInstance card;
+                card.id = core::SchematicDocument::generateId(QStringLiteral("nbdisp"));
+                card.title = title;
+                card.analysisType = QStringLiteral("script");
+                card.summaryText = summary;
+                card.latex = latex;
+                card.cachedSvg = svg;
+                card.cachedSvgHash = card.computeSourceHash();
+                m_canvas->addSymbolicCardAtSuggestedPos(std::move(card));
+            }
+        } else if (act == QStringLiteral("push_table")) {
+            core::ResultTableInstance tbl;
+            tbl.id = core::SchematicDocument::generateId(QStringLiteral("nbtbl"));
+            tbl.title = op.value(QStringLiteral("title")).toString(QStringLiteral("Notebook Table"));
+            for (const QJsonValue &rv : op.value(QStringLiteral("rows")).toArray()) {
+                const QJsonObject ro = rv.toObject();
+                core::ResultTableRow row;
+                row.label = ro.value(QStringLiteral("label")).toString();
+                row.expression = ro.value(QStringLiteral("expression")).toString();
+                row.unit = ro.value(QStringLiteral("unit")).toString();
+                if (!row.expression.trimmed().isEmpty()) {
+                    tbl.rows.push_back(std::move(row));
+                }
+            }
+            if (!tbl.rows.isEmpty()) {
+                m_canvas->addResultTableAtSuggestedPos(std::move(tbl));
+            }
+        }
+    }
+
+    statusBar()->showMessage(tr("Applied %1 notebook action(s) to schematic.").arg(actions.size()), 3000);
 }
 
 void MainWindow::updateTabTitle(schematic::SchematicCanvas *canvas) {
@@ -1085,6 +1375,23 @@ void MainWindow::populateExamplesMenu(QMenu *menu) {
         totalAdded += addFolderEntries(enMenu, enDir);
     }
 
+    const QString nbDir = QDir(rootPath).filePath(QStringLiteral("notebooks"));
+    if (QFileInfo(nbDir).isDir()) {
+        const QFileInfoList nbs =
+            QDir(nbDir).entryInfoList({QStringLiteral("*.ipynb")}, QDir::Files, QDir::Name);
+        if (!nbs.isEmpty()) {
+            auto *nbMenu = menu->addMenu(AppTheme::icon(QStringLiteral("code-context")),
+                                         tr("Jupyter Notebooks (.ipynb)"));
+            for (const QFileInfo &fi : nbs) {
+                const QString path = fi.absoluteFilePath();
+                nbMenu->addAction(AppTheme::icon(QStringLiteral("code-context")),
+                                  fi.completeBaseName(), this,
+                                  [this, path]() { openNotebookPath(path, false); });
+                ++totalAdded;
+            }
+        }
+    }
+
     const QDir rootDir(rootPath);
     const QFileInfoList rootFiles =
         rootDir.entryInfoList({QStringLiteral("*.qse.json")}, QDir::Files, QDir::Name);
@@ -1180,10 +1487,21 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
 }
 
 void MainWindow::saveSchematicFile() {
+    if (auto *nb = qobject_cast<NotebookWidget *>(m_canvasTabs->currentWidget())) {
+        QString err;
+        if (!nb->saveToFile(nb->filePath(), &err) && !err.isEmpty()) {
+            QMessageBox::warning(this, tr("Save Notebook Failed"), err);
+        }
+        return;
+    }
     saveSchematicCanvas(m_canvas, false);
 }
 
 void MainWindow::saveSchematicFileAs() {
+    if (auto *nb = qobject_cast<NotebookWidget *>(m_canvasTabs->currentWidget())) {
+        nb->saveAsInteractive();
+        return;
+    }
     saveSchematicCanvas(m_canvas, true);
 }
 
@@ -1195,6 +1513,34 @@ void MainWindow::closeCurrentSchematicTab() {
 
 void MainWindow::closeSchematicTab(int index) {
     if (!m_canvasTabs || index < 0 || index >= m_canvasTabs->count()) {
+        return;
+    }
+    if (auto *nb = qobject_cast<NotebookWidget *>(m_canvasTabs->widget(index))) {
+        if (nb->isModified()) {
+            m_canvasTabs->setCurrentIndex(index);
+            const auto btn = QMessageBox::warning(
+                this, tr("Unsaved Changes"),
+                tr("Notebook '%1' has unsaved changes.\nDo you want to save them before closing?")
+                    .arg(nb->displayTitle()),
+                QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+            if (btn == QMessageBox::Cancel) {
+                return;
+            }
+            if (btn == QMessageBox::Save) {
+                QString err;
+                if (!nb->saveToFile(nb->filePath(), &err)) {
+                    if (!err.isEmpty()) {
+                        QMessageBox::warning(this, tr("Save Notebook Failed"), err);
+                    }
+                    return;
+                }
+            }
+        }
+        m_canvasTabs->removeTab(index);
+        nb->deleteLater();
+        if (m_canvasTabs->count() == 0) {
+            createSchematicTab(core::SchematicDocument(tr("Untitled Circuit")), true);
+        }
         return;
     }
     auto *canvas = qobject_cast<schematic::SchematicCanvas *>(m_canvasTabs->widget(index));
@@ -1812,6 +2158,10 @@ void MainWindow::applyPreferences(const AppPreferences &updated, bool applyDockV
     if (m_outputPanel) {
         m_outputPanel->setScrollBarsVisible(m_showScrollBars);
     }
+    for (auto *nb : allNotebooks()) {
+        nb->setScrollBarsVisible(m_showScrollBars);
+        nb->setViModeEnabled(updated.kateViMode);
+    }
     m_textEditor->setViModeEnabled(updated.kateViMode);
     m_inspectorWidget->setKateViMode(updated.kateViMode);
 
@@ -2144,6 +2494,10 @@ void MainWindow::loadPreferences() {
     const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
     m_textEditor->setViModeEnabled(viMode);
     m_inspectorWidget->setKateViMode(viMode);
+    for (auto *nb : allNotebooks()) {
+        nb->setScrollBarsVisible(m_showScrollBars);
+        nb->setViModeEnabled(viMode);
+    }
 
     m_showPaletteOnStart = settings.value(QStringLiteral("startup/showPalette"), true).toBool();
     m_showFilesOnStart = settings.value(QStringLiteral("startup/showFiles"), true).toBool();

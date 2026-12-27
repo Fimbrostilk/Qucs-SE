@@ -39,6 +39,7 @@ public:
 
     quint64 ping();
     quint64 sendRequest(const QString &method, const QJsonObject &params);
+    void interrupt();
     void restart();
     void stop();
 
@@ -51,6 +52,7 @@ public:
 
 signals:
     void environmentReady(const qucsse::integrations::PythonEnvironmentInfo &info);
+    void streamEventReceived(quint64 requestId, const QString &eventType, const QJsonObject &payload);
     void responseReceived(quint64 requestId, const QJsonObject &result, const QString &error);
     void workerStateChanged(bool running);
 
