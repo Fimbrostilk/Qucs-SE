@@ -2,6 +2,7 @@
 #include "main_window.h"
 
 #include "qucsse/core/version.h"
+#include "qucsse/integrations/text_editor_host.h"
 
 #include <QApplication>
 #include <QIcon>
@@ -107,6 +108,10 @@ int main(int argc, char *argv[]) {
             themeSettings.value(QStringLiteral("appearance/fontSize"),
                                 qucsse::app::AppTheme::defaultFontSize())
                 .toInt();
+        const QString editorBackend =
+            themeSettings.value(QStringLiteral("editor/backend"), QStringLiteral("auto"))
+                .toString();
+        qucsse::integrations::setPreferredTextEditorBackend(editorBackend);
         qucsse::app::AppTheme::applyTheme(uiTheme);
         qucsse::app::AppTheme::applyFont(fontFamily, fontSize);
     }

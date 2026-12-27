@@ -33,6 +33,7 @@ struct AppPreferences {
     bool showScrollBars = true;
     int gridStep = 20;
     bool kateViMode = false;
+    QString editorBackend = QStringLiteral("auto"); // "auto", "builtin", "kate"
     QString uiLanguage = QStringLiteral("system"); // "system", "en", "es"
     QString uiTheme = AppTheme::defaultThemeId();
     QString fontFamily = AppTheme::defaultFontFamily();
@@ -134,6 +135,7 @@ private:
     ColorSwatchButton *m_cardTextBtn = nullptr;
 
     // Editor & Libraries page
+    QComboBox *m_editorBackendCombo = nullptr;
     QCheckBox *m_viModeCheck = nullptr;
     QListWidget *m_symbolPathsList = nullptr;
 

@@ -756,26 +756,40 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
             page);
         auto *editorLay = new QVBoxLayout(editorGroup);
 
+        auto *backendForm = new QFormLayout();
+        m_editorBackendCombo = new QComboBox(editorGroup);
+        m_editorBackendCombo->addItem(
+            tr("Auto (KDE Kate if available, else Built-in Qt 6)"), QStringLiteral("auto"));
+        m_editorBackendCombo->addItem(
+            tr("Built-in Qucs-SE Code Editor (Qt 6 Kate-Style)"), QStringLiteral("builtin"));
+        if (integrations::isKateEditorBackendAvailable()) {
+            m_editorBackendCombo->addItem(
+                tr("KDE Kate (KF6::TextEditor)"), QStringLiteral("kate"));
+        }
+        backendForm->addRow(tr("Editor Engine:"), m_editorBackendCombo);
+        editorLay->addLayout(backendForm);
+
+        auto *backendNote = new QLabel(
+            integrations::isKateEditorBackendAvailable()
+                ? tr("Engine changes take effect after restarting Qucs-SE.")
+                : tr("Built-in Kate-style Qt 6 editor active (syntax highlighting, line numbers, "
+                     "VI mode, Find/Replace, and autocompletion)."),
+            editorGroup);
+        backendNote->setWordWrap(true);
+        backendNote->setEnabled(false);
+        editorLay->addWidget(backendNote);
+
         m_viModeCheck =
-            new QCheckBox(tr("Enable VI Input Mode (Vim keybindings in Kate)"), editorGroup);
+            new QCheckBox(tr("Enable VI Input Mode (Vim keybindings)"), editorGroup);
         m_viModeCheck->setEnabled(m_supportsVi);
         editorLay->addWidget(m_viModeCheck);
 
-        if (!m_supportsVi) {
-            auto *note = new QLabel(
-                tr("VI Input Mode requires the KDE Frameworks 6 Kate backend (linux-kf6 build)."),
-                editorGroup);
-            note->setWordWrap(true);
-            note->setEnabled(false);
-            editorLay->addWidget(note);
-        }
-
         if (textEditor && textEditor->supportsNativeSettingsDialog()) {
-            auto *kateConfigBtn =
-                new QPushButton(tr("Open Full Kate Engine Settings..."), editorGroup);
-            connect(kateConfigBtn, &QPushButton::clicked, this,
+            auto *editorConfigBtn =
+                new QPushButton(tr("Open Editor Engine Settings..."), editorGroup);
+            connect(editorConfigBtn, &QPushButton::clicked, this,
                     [this, textEditor]() { textEditor->openNativeSettingsDialog(this); });
-            editorLay->addWidget(kateConfigBtn);
+            editorLay->addWidget(editorConfigBtn);
         }
         lay->addWidget(editorGroup);
 
@@ -814,7 +828,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
         lay->addWidget(symGroup, 1);
 
         addCategory(tr("Editor"), tr("Editor & Symbol Libraries"),
-                    tr("Configure embedded Kate behavior and custom symbol library folders."),
+                    tr("Configure code editor behavior (VI mode, indentation, highlighting) and custom symbol libraries."),
                     QStringLiteral("kate"), QStringLiteral("accessories-text-editor"), page);
     }
 
@@ -1054,6 +1068,10 @@ void PreferencesDialog::loadFromPreferences(const AppPreferences &prefs) {
 
     applyAppearanceToWidgets(prefs.appearance);
 
+    if (m_editorBackendCombo) {
+        const int ebIdx = m_editorBackendCombo->findData(prefs.editorBackend);
+        m_editorBackendCombo->setCurrentIndex(ebIdx >= 0 ? ebIdx : 0);
+    }
     m_viModeCheck->setChecked(m_supportsVi && prefs.kateViMode);
     m_symbolPathsList->clear();
     m_symbolPathsList->addItems(prefs.userSymbolPaths);
@@ -1228,6 +1246,8 @@ AppPreferences PreferencesDialog::preferences() const {
                                    : AppTheme::defaultFontFamily();
     prefs.fontSize = m_fontSizeSpin ? m_fontSizeSpin->value() : AppTheme::defaultFontSize();
     prefs.gridStep = m_gridStepSpin->value();
+    prefs.editorBackend = m_editorBackendCombo ? m_editorBackendCombo->currentData().toString()
+                                               : QStringLiteral("auto");
     prefs.kateViMode = m_viModeCheck->isChecked();
     prefs.appearance = collectAppearance();
 

@@ -1740,6 +1740,7 @@ void MainWindow::openPreferences() {
     current.fontFamily = m_fontFamily.isEmpty() ? AppTheme::defaultFontFamily() : m_fontFamily;
     current.fontSize = m_fontSize;
     current.gridStep = m_gridStep;
+    current.editorBackend = m_editorBackend;
     current.kateViMode = m_textEditor->viModeEnabled();
     current.appearance = m_appearance;
     current.showPaletteOnStart = m_showPaletteOnStart;
@@ -1845,6 +1846,10 @@ void MainWindow::applyPreferences(const AppPreferences &updated, bool applyDockV
     const bool langChanged = (m_uiLanguage != updated.uiLanguage);
     m_uiLanguage = updated.uiLanguage;
 
+    const bool editorBackendChanged = (m_editorBackend != updated.editorBackend);
+    m_editorBackend = updated.editorBackend;
+    integrations::setPreferredTextEditorBackend(m_editorBackend);
+
     savePreferences();
     if (pathsChanged) {
         reloadSymbolLibraries();
@@ -1867,6 +1872,10 @@ void MainWindow::applyPreferences(const AppPreferences &updated, bool applyDockV
         QMessageBox::information(
             this, tr("Language Changed"),
             tr("Please restart Qucs-SE for the new interface language to take full effect."));
+    } else if (editorBackendChanged) {
+        QMessageBox::information(
+            this, tr("Editor Engine Changed"),
+            tr("Please restart Qucs-SE for the new text editor engine to take full effect."));
     }
 
     statusBar()->showMessage(tr("Preferences updated."), 3000);
@@ -2128,6 +2137,10 @@ void MainWindow::loadPreferences() {
         m_outputPanel->setScrollBarsVisible(m_showScrollBars);
     }
 
+    m_editorBackend =
+        settings.value(QStringLiteral("editor/backend"), QStringLiteral("auto")).toString();
+    integrations::setPreferredTextEditorBackend(m_editorBackend);
+
     const bool viMode = settings.value(QStringLiteral("editor/kateViMode"), false).toBool();
     m_textEditor->setViModeEnabled(viMode);
     m_inspectorWidget->setKateViMode(viMode);
@@ -2189,6 +2202,7 @@ void MainWindow::savePreferences() {
     settings.setValue(QStringLiteral("appearance/fontFamily"), m_fontFamily);
     settings.setValue(QStringLiteral("appearance/fontSize"), m_fontSize);
     settings.setValue(QStringLiteral("schematic/gridStep"), m_gridStep);
+    settings.setValue(QStringLiteral("editor/backend"), m_editorBackend);
     settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
 
     auto writeColor = [&settings](const QString &key, const QColor &col) {

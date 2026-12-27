@@ -838,8 +838,11 @@ void PropertyInspectorWidget::showCodeBlock(const core::CodeBlockInstance &block
     m_cbOrderSpin->setValue(block.order);
     if (m_cbCodeEditor) {
         m_cbCodeEditor->setText(block.code);
-        m_cbCodeEditor->setHighlightingMode(block.isLcapyBlock() ? QStringLiteral("Python")
-                                                                 : QStringLiteral("SPICE"));
+        const QString hlMode = block.isLcapyBlock()
+                                   ? QStringLiteral("Python")
+                                   : (block.isEquationsBlock() ? QStringLiteral("Equations")
+                                                               : QStringLiteral("SPICE"));
+        m_cbCodeEditor->setHighlightingMode(hlMode);
     }
 
     m_stack->setCurrentIndex(PageCodeBlock);

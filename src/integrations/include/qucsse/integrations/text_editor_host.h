@@ -41,6 +41,12 @@ signals:
     void editorConfigChanged();
 };
 
+// Backend selection: "auto" (Kate if compiled & available, else built-in),
+// "builtin" (always built-in Kate-style Qt 6 editor), or "kate" (prefer KF6::TextEditor).
+bool isKateEditorBackendAvailable();
+QString preferredTextEditorBackend();
+void setPreferredTextEditorBackend(const QString &backendId);
+
 ITextEditorHost *createTextEditorHost(QWidget *parentWidget, QObject *parent = nullptr);
 
 } // namespace qucsse::integrations

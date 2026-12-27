@@ -14,6 +14,12 @@ public:
     QList<HighlightedCodeLine> highlight(const QString &code,
                                          const QString &language,
                                          const QPalette &fallbackPalette) const override;
+
+    static QString normalizeLanguage(const QString &language);
+    static QString lineCommentPrefix(const QString &language);
+    static QList<SyntaxSpan> highlightSingleLine(const QString &line,
+                                                 const QString &language,
+                                                 const QPalette &fallbackPalette);
 };
 
 } // namespace qucsse::integrations

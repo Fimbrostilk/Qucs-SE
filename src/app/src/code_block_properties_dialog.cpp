@@ -141,17 +141,19 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
 
     m_codeEditor = integrations::createTextEditorHost(codeGroup, this);
     m_codeEditor->setText(instance.code);
-    m_codeEditor->setHighlightingMode(instance.isLcapyBlock() ? QStringLiteral("Python")
-                                                              : QStringLiteral("SPICE"));
+    auto modeForKind = [](const QString &kind) {
+        if (kind == QStringLiteral("lcapy_code")) return QStringLiteral("Python");
+        if (kind == QStringLiteral("equations")) return QStringLiteral("Equations");
+        return QStringLiteral("SPICE");
+    };
+    m_codeEditor->setHighlightingMode(modeForKind(instance.kind));
     m_codeEditor->setViModeEnabled(kateViMode);
     m_codeEditor->widget()->setMinimumHeight(220);
     codeLayout->addWidget(m_codeEditor->widget(), 1);
 
-    connect(m_kindCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+    connect(m_kindCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, modeForKind]() {
         if (!m_codeEditor) return;
-        const bool isLcapy = (m_kindCombo->currentData().toString() == QStringLiteral("lcapy_code"));
-        m_codeEditor->setHighlightingMode(isLcapy ? QStringLiteral("Python")
-                                                  : QStringLiteral("SPICE"));
+        m_codeEditor->setHighlightingMode(modeForKind(m_kindCombo->currentData().toString()));
     });
 
     root->addWidget(codeGroup, 1);

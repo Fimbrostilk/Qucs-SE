@@ -13,14 +13,19 @@ set(INTEGRATIONS_SOURCES
     src/integrations_factory.cpp
 )
 
-if(QUCSSE_HAVE_KF6)
+if(QUCSSE_HAVE_KF6_TEXTEDITOR)
     list(APPEND INTEGRATIONS_SOURCES
         src/ktexteditor_host.h
         src/ktexteditor_host.cpp
-        src/kio_file_browser_host.h
-        src/kio_file_browser_host.cpp
         src/kate_syntax_highlight_service.h
         src/kate_syntax_highlight_service.cpp
+    )
+endif()
+
+if(QUCSSE_HAVE_KF6_KIO)
+    list(APPEND INTEGRATIONS_SOURCES
+        src/kio_file_browser_host.h
+        src/kio_file_browser_host.cpp
     )
 endif()
 
@@ -49,10 +54,21 @@ target_compile_definitions(qucsse_integrations
 
 if(QUCSSE_HAVE_KF6)
     target_compile_definitions(qucsse_integrations PUBLIC QUCSSE_HAVE_KF6=1)
+endif()
+
+if(QUCSSE_HAVE_KF6_TEXTEDITOR)
+    target_compile_definitions(qucsse_integrations PUBLIC QUCSSE_HAVE_KF6_TEXTEDITOR=1)
     target_link_libraries(qucsse_integrations
         PRIVATE
             KF6::TextEditor
             KF6::SyntaxHighlighting
+    )
+endif()
+
+if(QUCSSE_HAVE_KF6_KIO)
+    target_compile_definitions(qucsse_integrations PUBLIC QUCSSE_HAVE_KF6_KIO=1)
+    target_link_libraries(qucsse_integrations
+        PRIVATE
             KF6::KIOFileWidgets
             KF6::KIOGui
     )

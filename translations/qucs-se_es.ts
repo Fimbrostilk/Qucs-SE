@@ -1930,6 +1930,16 @@ Do you want to save them before closing?</source>
             <translation>Reinicia Qucs-SE para que el nuevo idioma de interfaz surta efecto por completo.</translation>
         </message>
         <message>
+            <location filename="../src/app/src/main_window.cpp" line="1894" />
+            <source>Editor Engine Changed</source>
+            <translation>Motor de editor cambiado</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/main_window.cpp" line="1895" />
+            <source>Please restart Qucs-SE for the new text editor engine to take full effect.</source>
+            <translation>Reinicia Qucs-SE para que el nuevo motor de editor de texto surta efecto por completo.</translation>
+        </message>
+        <message>
             <location filename="../src/app/src/main_window.cpp" line="1842" />
             <source>Preferences updated.</source>
             <translation>Preferencias actualizadas.</translation>
@@ -2706,19 +2716,44 @@ Usa show('Z(s)', expr), eval_at('Z', expr, omega=4) o print(...) en un bloque Lc
             <translation>No disponible</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="697" />
-            <source>Enable VI Input Mode (Vim keybindings in Kate)</source>
-            <translation>Habilitar modo de entrada VI (atajos de Vim en Kate)</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="756" />
+            <source>Auto (KDE Kate if available, else Built-in Qt 6)</source>
+            <translation>Automático (KDE Kate si está disponible, si no integrado Qt 6)</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="703" />
-            <source>VI Input Mode requires the KDE Frameworks 6 Kate backend (linux-kf6 build).</source>
-            <translation>El modo VI requiere el motor Kate de KDE Frameworks 6 (compilación linux-kf6).</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="758" />
+            <source>Built-in Qucs-SE Code Editor (Qt 6 Kate-Style)</source>
+            <translation>Editor integrado de Qucs-SE (Qt 6 estilo Kate)</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="712" />
-            <source>Open Full Kate Engine Settings...</source>
-            <translation>Abrir configuración completa de Kate...</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="761" />
+            <source>KDE Kate (KF6::TextEditor)</source>
+            <translation>KDE Kate (KF6::TextEditor)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="763" />
+            <source>Editor Engine:</source>
+            <translation>Motor del editor:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="768" />
+            <source>Engine changes take effect after restarting Qucs-SE.</source>
+            <translation>Los cambios de motor surten efecto al reiniciar Qucs-SE.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="769" />
+            <source>Built-in Kate-style Qt 6 editor active (syntax highlighting, line numbers, VI mode, Find/Replace, and autocompletion).</source>
+            <translation>Editor integrado estilo Kate en Qt 6 activo (resaltado de sintaxis, números de línea, modo VI, buscar/reemplazar y autocompletado).</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="776" />
+            <source>Enable VI Input Mode (Vim keybindings)</source>
+            <translation>Habilitar modo de entrada VI (atajos de Vim)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="782" />
+            <source>Open Editor Engine Settings...</source>
+            <translation>Abrir ajustes del motor de editor...</translation>
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="719" />
@@ -2756,9 +2791,9 @@ Usa show('Z(s)', expr), eval_at('Z', expr, omega=4) o print(...) en un bloque Lc
             <translation>Editor y bibliotecas de símbolos</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="754" />
-            <source>Configure embedded Kate behavior and custom symbol library folders.</source>
-            <translation>Configura el editor Kate embebido y carpetas de bibliotecas de símbolos personalizadas.</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="836" />
+            <source>Configure code editor behavior (VI mode, indentation, highlighting) and custom symbol libraries.</source>
+            <translation>Configura el editor de código (modo VI, indentación, resaltado) y carpetas de bibliotecas de símbolos personalizadas.</translation>
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="768" />
@@ -4827,6 +4862,149 @@ E1 out 0 inp inm {gain}
             <location filename="../src/schematic/src/schematic_canvas.cpp" line="1573" />
             <source>Net name (e.g. in, out, vcc, 0):</source>
             <translation>Nombre del nodo (p. ej. in, out, vcc, 0):</translation>
+        </message>
+    </context>
+    <context>
+        <name>qucsse::integrations::FallbackTextEditorHost</name>
+        <message>
+            <source>Find...</source>
+            <translation>Buscar...</translation>
+        </message>
+        <message>
+            <source>Previous match</source>
+            <translation>Coincidencia anterior</translation>
+        </message>
+        <message>
+            <source>Next match</source>
+            <translation>Siguiente coincidencia</translation>
+        </message>
+        <message>
+            <source>Match case</source>
+            <translation>Coincidir mayúsculas/minúsculas</translation>
+        </message>
+        <message>
+            <source>Regular expression</source>
+            <translation>Expresión regular</translation>
+        </message>
+        <message>
+            <source>Close (Esc)</source>
+            <translation>Cerrar (Esc)</translation>
+        </message>
+        <message>
+            <source>Replace with...</source>
+            <translation>Reemplazar con...</translation>
+        </message>
+        <message>
+            <source>Replace</source>
+            <translation>Reemplazar</translation>
+        </message>
+        <message>
+            <source>All</source>
+            <translation>Todo</translation>
+        </message>
+        <message>
+            <source>Go to Line (Ctrl+G)</source>
+            <translation>Ir a la línea (Ctrl+G)</translation>
+        </message>
+        <message>
+            <source>Saved.</source>
+            <translation>Guardado.</translation>
+        </message>
+        <message>
+            <source>Qucs-SE Code Editor Settings</source>
+            <translation>Ajustes del editor de código de Qucs-SE</translation>
+        </message>
+        <message>
+            <source>Display</source>
+            <translation>Visualización</translation>
+        </message>
+        <message>
+            <source>Show line numbers</source>
+            <translation>Mostrar números de línea</translation>
+        </message>
+        <message>
+            <source>Highlight current line</source>
+            <translation>Resaltar línea actual</translation>
+        </message>
+        <message>
+            <source>Highlight matching brackets</source>
+            <translation>Resaltar paréntesis coincidentes</translation>
+        </message>
+        <message>
+            <source>Word wrap long lines</source>
+            <translation>Ajustar líneas largas</translation>
+        </message>
+        <message>
+            <source>Show whitespace (spaces &amp;&amp; tabs)</source>
+            <translation>Mostrar espacios en blanco (espacios y tabuladores)</translation>
+        </message>
+        <message>
+            <source>Editing &amp;&amp; Indentation</source>
+            <translation>Edición e indentación</translation>
+        </message>
+        <message>
+            <source> spaces</source>
+            <translation> espacios</translation>
+        </message>
+        <message>
+            <source>Indent Width:</source>
+            <translation>Ancho de indentación:</translation>
+        </message>
+        <message>
+            <source>Insert spaces instead of tabs</source>
+            <translation>Insertar espacios en lugar de tabuladores</translation>
+        </message>
+        <message>
+            <source>Auto-indent new lines</source>
+            <translation>Auto-indentar nuevas líneas</translation>
+        </message>
+        <message>
+            <source>Enable contextual autocompletion (Ctrl+Space)</source>
+            <translation>Habilitar autocompletado contextual (Ctrl+Espacio)</translation>
+        </message>
+        <message>
+            <source>Go to Line</source>
+            <translation>Ir a la línea</translation>
+        </message>
+        <message>
+            <source>Line number (1–%1):</source>
+            <translation>Número de línea (1–%1):</translation>
+        </message>
+        <message>
+            <source>Ln %1, Col %2</source>
+            <translation>Lín %1, Col %2</translation>
+        </message>
+        <message>
+            <source>Spaces: %1</source>
+            <translation>Espacios: %1</translation>
+        </message>
+        <message>
+            <source>Tabs: %1</source>
+            <translation>Tabs: %1</translation>
+        </message>
+        <message>
+            <source>err</source>
+            <translation>err</translation>
+        </message>
+        <message>
+            <source>Replaced %1 occurrence(s).</source>
+            <translation>Se reemplazaron %1 coincidencia(s).</translation>
+        </message>
+        <message>
+            <source>Pattern not found: %1</source>
+            <translation>Patrón no encontrado: %1</translation>
+        </message>
+        <message>
+            <source>Written: %1</source>
+            <translation>Escrito: %1</translation>
+        </message>
+        <message>
+            <source>Buffer has no file path (use File → Save).</source>
+            <translation>El búfer no tiene ruta de archivo (usa Archivo → Guardar).</translation>
+        </message>
+        <message>
+            <source>Unknown command: :%1</source>
+            <translation>Comando desconocido: :%1</translation>
         </message>
     </context>
 </TS>
