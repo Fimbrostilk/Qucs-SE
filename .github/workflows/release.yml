@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.2.0)"
+        description: "Release tag (e.g. v0.3.0)"
         required: false
-        default: "v0.2.0"
+        default: "v0.3.0"
 
 permissions:
   contents: write
@@ -236,18 +236,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Qucs-SE ${{ github.ref_name }}
+          prerelease: true
           generate_release_notes: true
           body: |
-            ## Qucs-SE ${{ github.ref_name }}
+            ## Qucs-SE ${{ github.ref_name }} (Pre-Release)
 
             **Qucs-SE** (*Qucs-S Evolution*) is a clean-room, MIT-licensed C++20 / Qt 6 electronic circuit schematic capture, SPICE simulation, waveform analysis, and symbolic analysis studio.
 
-            ### What's New in v0.2.0
-            - **Live Dynamic Display Blocks**: On-canvas blocks (`Live Output — show()`, `Live Diagram — draw()`, and `Live Variables`) that automatically refresh on every simulation (`F5`) in both Lcapy (LaTeX / CircuiTikZ) and SPICE engines.
-            - **KISS TeX Blocks with Embedded Kate & Offline SVG Cache**: Write LaTeX equations or CircuiTikZ notes directly on the schematic (with an optional *Advanced Mode* custom preamble). Rendered SVGs are zlib-compressed (`cachedSvgZ`) inside `.qse.json` with SHA-256 freshness hashes and theme-adaptive recoloring — opening schematics without TeX Live / MiKTeX displays crisp equations immediately.
-            - **KDE Plasma-Style Preferences & Schematic Appearance**: Tabbed configuration dialog (*General*, *Schematic*, *Appearance*, *Editor*, *Simulators*) with live color preview, presets (*System Theme*, *Dark CAD*, *Light Paper*), custom grid/stroke controls, and manual executable path overrides for NGSpice, Xyce, SpiceOpus, Python/Lcapy, and LaTeX/MiKTeX.
-            - **Bilingual Interactive Tutorials (`ES` / `EN`)**: 5 progressive ready-to-run tutorials bundled under `File → Examples & Tutorials` and `Help → Tutorials & Examples` (covering setup, NGSpice transient/AC/impedance tables, and Lcapy symbolic impedance/transfer/Thévenin analysis).
-            - **Full Spanish & English Localization**: Complete UI translation (925 strings, including symbol catalog & templates) selectable from *Preferences → General → Interface*.
+            ### What's New in v0.3.0
+            - **Built-in Kate-Style Qt 6 Code Editor**: Pure Qt 6 portable code editor featuring multi-language syntax highlighting (**SPICE**, **Python/Lcapy**, **LaTeX/CircuiTikZ**, **Equations**) shared with on-canvas code cards, line-number gutter, current-line & matching-bracket highlights, smart auto-indentation, `Ctrl+/` comment toggling, contextual autocompletion (`Ctrl+Space`), inline **Find & Replace** (`Ctrl+F`/`Ctrl+H` with case/regex), **Go to Line** (`Ctrl+G`), full **VI Input Mode** (`Normal`/`Insert`/`Visual`/`V-Line`, Vim motions/operators, `/` search, `:` Ex commands), and a dedicated Editor Settings dialog.
+            - **Modular KDE Kate (`KF6::TextEditor`) Support on Windows MSYS2 & Linux**: CMake now decouples `KF6::TextEditor` from `KF6::KIO`, enabling native KDE Kate on Windows MSYS2 UCRT64 alongside a runtime **Editor Engine** selector in *Preferences → Editor* (*Auto*, *Built-in Qt 6 Kate-Style*, *KDE Kate*).
+            - **12 Built-in UI Themes (KDE Plasma Breeze Dark Default)**: Ships with **KDE Plasma Breeze Dark** enabled by default, plus *KDE Plasma Breeze Light*, *System (Native OS)*, *Catppuccin Mocha*, *Catppuccin Latte*, *Nord*, *Dracula*, *Gruvbox Dark*, *Tokyo Night*, *One Dark*, *Solarized Dark*, and *Solarized Light*, with live preview in *Preferences → Appearance* and native dark titlebars on Windows 11 (Qt 6.8+).
+            - **Unified Global Typography & Font-Glyph Icons (`0xProto` Default)**: Configure global font family and size in *Preferences → Appearance* — defaults to **0xProto** (`0xProto Nerd Font` when installed) across the entire interface, editors, schematic labels, symbol icons, plots, tables, and dynamically rendered Nerd Font / Unicode UI icons.
+            - **Windows Runtime & Toolchain Hardening**: Automatically prefers `ngspice_con.exe` on Windows so NGSpice detection and batch runs never block on the GUI binary, and skips broken Microsoft Store `WindowsApps\python*.exe` alias stubs while supporting Windows `Scripts\python.exe` virtualenvs.
 
             ### Downloads
             - **Linux (`x86_64`)**: `Qucs-SE-${{ github.ref_name }}-x86_64.AppImage` (`chmod +x` and run; optional `ngspice`, Python `lcapy`, and TeX Live/MiKTeX for live TeX compilation).

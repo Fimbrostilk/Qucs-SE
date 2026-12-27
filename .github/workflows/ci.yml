@@ -13,19 +13,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Qt 6 dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake build-essential qt6-base-dev libqt6svg6-dev
+          sudo apt-get install -y cmake ninja-build build-essential libgl1-mesa-dev libxkbcommon-dev
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.1"
+          host: "linux"
+          target: "desktop"
+          arch: "linux_gcc_64"
 
       - name: Configure
-        run: cmake --preset portable-qt6
+        run: cmake --preset portable-qt6 -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
 
       - name: Build
         run: cmake --build --preset portable-qt6 -j
 
       - name: Test
-        run: QT_QPA_PLATFORM=offscreen ctest --preset portable-qt6 --output-on-failure
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LD_LIBRARY_PATH: ${{ env.QT_ROOT_DIR }}/lib
+        run: ctest --preset portable-qt6 --output-on-failure
 
   build-linux-kf6:
     name: Linux (Arch + KF6)

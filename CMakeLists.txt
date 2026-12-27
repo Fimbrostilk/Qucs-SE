@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(QucsSE
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Modern C++20/Qt6 circuit schematic, SPICE simulation, and symbolic analysis studio"
     LANGUAGES CXX
 )

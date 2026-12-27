@@ -22,11 +22,12 @@ I love Qucs-S; this project is just a hobby to experiment with what Qucs-S would
 - **Live on-canvas display & TeX blocks**:
   - Dynamic **Live Display** blocks (`show()`, `draw()`/`s_model()`, and cross-simulator `Live Variables`) refresh automatically on every `F5`.
   - Built-in **TeX** blocks (with embedded **Kate** in `LaTeX` mode + optional custom preamble in *Advanced Mode*) embed compressed, theme-adaptive SVGs inside `.qse.json` so tutorials and notes remain readable offline without TeX Live or MiKTeX.
-- **Native OS & KDE desktop integration**:
-  - Respects OS palettes and icon themes (light/dark out of the box), plus a KDE Plasma-style **Configure** dialog with live schematic appearance presets (*System Theme*, *Dark CAD*, *Light Paper*) and per-element color customization.
-  - Embedded **Kate** (`KF6::TextEditor`, including VI input mode) for netlists, Lcapy scripts, SPICE blocks, and LaTeX.
-  - Native **Dolphin / KIO** (`KF6::KIO`) file browser and system file-manager integration.
-- **Cross-platform & bilingual**: Modular build with `-DQUCSSE_ENABLE_KF6=OFF` falls back cleanly to pure Qt 6 on Windows, macOS, and minimal Linux environments. Full **English** and **Español** interface translations built in.
+- **Themes, unified typography & KDE desktop integration**:
+  - Built-in **12-theme engine** defaulting to **KDE Plasma Breeze Dark**, plus *Breeze Light*, *System (Native OS)*, *Catppuccin Mocha/Latte*, *Nord*, *Dracula*, *Gruvbox Dark*, *Tokyo Night*, *One Dark*, and *Solarized Dark/Light* — with live preview in *Preferences → Appearance* and per-element schematic color customization.
+  - **Unified global font** configurable from *Preferences → Appearance* (defaulting to **0xProto** / **0xProto Nerd Font** across the entire UI, editors, schematic labels, symbol icons, plots, and dynamic font-glyph UI icons).
+  - **Built-in Kate-style Qt 6 Code Editor** on Windows, macOS, and portable Linux: multi-language syntax highlighting (**SPICE**, **Python/Lcapy**, **LaTeX/CircuiTikZ**, **Equations**), line numbers, matching brackets, auto-indent, `Ctrl+/` comments, contextual autocompletion (`Ctrl+Space`), inline **Find & Replace** (`Ctrl+F`/`Ctrl+H`), **Go to Line** (`Ctrl+G`), full **VI Input Mode**, and editor settings.
+  - Optional native **KDE Kate** (`KF6::TextEditor`, available on Linux and Windows MSYS2 UCRT64 with a runtime engine selector in *Preferences → Editor*) and **Dolphin / KIO** (`KF6::KIO`) on Linux.
+- **Cross-platform & bilingual**: Modular build with `-DQUCSSE_ENABLE_KF6=OFF` runs purely on Qt 6 on Windows, macOS, and Linux, while `-DQUCSSE_ENABLE_KF6=ON` enables `KF6::TextEditor` independently of `KF6::KIO` on Windows MSYS2. Full **English** and **Español** interface translations built in.
 - **1:1 CircuiTikZ & custom symbols**: Theme-aware vector symbols aligned 1:1 with CircuiTikZ, plus a built-in **Symbol Editor** and SPICE `.subckt` import wizard.
 - **Modern customizable plotting**: Multi-pane engineering plots (Transient, AC Bode, Polar, Smith Chart, FFT, cursors, math equations, and on-canvas complex Results Tables).
 - **Permissive MIT license**: Free to use, study, modify, and integrate anywhere.
@@ -79,7 +80,7 @@ Files live in [`examples/tutorials/en/`](examples/tutorials/en/) and [`examples/
 
 ## Project Status
 
-**Qucs-SE v0.2.0 (Pre-Release)** — Multi-engine schematic capture & simulation studio featuring 1:1 CircuiTikZ vector symbols, NGSpice simulation with interactive multi-pane plotting & complex calculation tables, native Lcapy symbolic analysis with live auto-updating `show()` / `draw()` / `Variables` cards, offline-cached `TeX` blocks with embedded Kate (plus *Advanced Mode* preamble editing), KDE-style Preferences with custom schematic appearance & tool path overrides, full **English & Spanish** localization, bundled bilingual tutorials, custom Symbol Editor, and multi-tab schematics.
+**Qucs-SE v0.3.0 (Pre-Release)** — Multi-engine schematic capture & simulation studio featuring a built-in **Kate-style Qt 6 code editor** (multi-language syntax highlighting, VI mode, Find/Replace, autocompletion, and optional native `KF6::TextEditor` on Linux & Windows MSYS2), **12 UI themes** defaulting to **KDE Plasma Breeze Dark**, unified global **0xProto** typography & dynamic font-glyph icons, 1:1 CircuiTikZ vector symbols, NGSpice simulation with interactive multi-pane plotting & complex calculation tables, native Lcapy symbolic analysis with live auto-updating `show()` / `draw()` / `Variables` cards, offline-cached `TeX` blocks, KDE-style Preferences, full **English & Spanish** localization, bundled bilingual tutorials, custom Symbol Editor, and multi-tab schematics.
 
 See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/architecture.md`](docs/architecture.md) for details.
 
@@ -102,13 +103,21 @@ ctest --preset linux-kf6 --output-on-failure
 ./build/linux-kf6/src/app/qucs-se
 ```
 
-### Build Portable (Qt 6 only, no KF6)
+### Build Portable (Qt 6 only, no KF6 — Windows / macOS / Linux)
 
 ```bash
 cmake --preset portable-qt6
 cmake --build --preset portable-qt6 -j
 ctest --preset portable-qt6 --output-on-failure
 ./build/portable-qt6/src/app/qucs-se
+```
+
+### Build on Windows (MSYS2 UCRT64 with optional KDE Kate `KF6::TextEditor`)
+
+```powershell
+cmake -S . -B build/win-ucrt64-kf6 -G Ninja -DCMAKE_BUILD_TYPE=Release -DQUCSSE_ENABLE_KF6=ON
+cmake --build build/win-ucrt64-kf6 -j
+ctest --test-dir build/win-ucrt64-kf6 --output-on-failure
 ```
 
 ## AI-Assisted Development
