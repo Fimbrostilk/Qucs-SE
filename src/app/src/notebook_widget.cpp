@@ -441,10 +441,15 @@ private:
                 const int lines = std::clamp(box->blockCount(), 1, 16);
                 box->setFixedHeight(lines * std::max(14, fontMetrics().lineSpacing()) + 10);
                 if (out.streamName == QStringLiteral("stderr")) {
-                    const QColor errBg = isDark ? QColor(QStringLiteral("#3a2224"))
-                                                : QColor(QStringLiteral("#fdecea"));
+                    const bool isWarning =
+                        cleanStream.contains(QStringLiteral("Warning:"), Qt::CaseInsensitive);
+                    const QColor bg = isWarning
+                                          ? (isDark ? QColor(QStringLiteral("#38311f"))
+                                                    : QColor(QStringLiteral("#fff8e1")))
+                                          : (isDark ? QColor(QStringLiteral("#3a2224"))
+                                                    : QColor(QStringLiteral("#fdecea")));
                     box->setStyleSheet(QStringLiteral("QPlainTextEdit { background: %1; }")
-                                           .arg(errBg.name()));
+                                           .arg(bg.name()));
                 }
                 m_outputLayout->addWidget(box);
                 continue;

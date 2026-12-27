@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import traceback
+import warnings
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -314,6 +315,11 @@ class NotebookKernel:
         self.namespace: Dict[str, Any] = {}
         self._schematic_dict: Optional[Dict[str, Any]] = None
         self._symbol_paths: List[str] = []
+        warnings.filterwarnings(
+            "ignore",
+            message=r"Removing voltage source .* across input nodes",
+            category=UserWarning,
+        )
         self._raw_path: str = ""
         self._ngspice_path: str = ""
         self._fg_hex: Optional[str] = None
@@ -598,14 +604,15 @@ class NotebookKernel:
     def _builtin_push_display(
         self, title: str, value: Any, latex: Optional[str] = None
     ) -> None:
-        summary = str(value)
+        summary = value if isinstance(value, str) else str(value)
         latex_str = latex or ""
         svg_str = ""
         if not latex_str:
-            mime = self._format_object_to_mime(value, render_svg=True)
-            latex_str = mime.get("text/latex", "")
-            svg_str = mime.get("image/svg+xml", "")
-            summary = mime.get("text/plain", summary)
+            if not isinstance(value, str):
+                mime = self._format_object_to_mime(value, render_svg=True)
+                latex_str = mime.get("text/latex", "")
+                svg_str = mime.get("image/svg+xml", "")
+                summary = mime.get("text/plain", summary)
         else:
             clean = latex_str.strip()
             if clean.startswith("$$") and clean.endswith("$$"):
@@ -687,8 +694,8 @@ class NotebookKernel:
         y_min -= pad_y
         y_max += pad_y
 
-        w, h = 440.0, 260.0
-        ml, mr, mt, mb = 54.0, 16.0, 28.0, 36.0
+        w, h = 460.0, 260.0
+        ml, mr, mt, mb = 74.0, 16.0, 28.0, 36.0
         pw, ph = w - ml - mr, h - mt - mb
         fg = self._fg_hex or "#eff0f1"
         palette = ["#3daee9", "#2ecc71", "#f39c12", "#e74c3c", "#9b59b6", "#1abc9c"]

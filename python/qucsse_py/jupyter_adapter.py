@@ -164,9 +164,16 @@ cct_sym = _qucsse_bridge_kernel.namespace.get('cct_sym')
 run_sim = _qucsse_bridge_kernel.namespace['run_sim']
 
 def _q_flush_actions():
-    _q_Path({str(act_path)!r}).write_text(
-        _q_json.dumps(_qucsse_bridge_kernel._cell_canvas_actions), encoding='utf-8'
-    )
+    _p = _q_Path({str(act_path)!r})
+    _existing = []
+    if _p.is_file():
+        try:
+            _existing = _q_json.loads(_p.read_text(encoding='utf-8'))
+        except Exception:
+            _existing = []
+    _existing.extend(_qucsse_bridge_kernel._cell_canvas_actions)
+    _qucsse_bridge_kernel._cell_canvas_actions.clear()
+    _p.write_text(_q_json.dumps(_existing), encoding='utf-8')
 
 def set_param(designator, value, param='value'):
     _qucsse_bridge_kernel._builtin_set_param(designator, value, param)
@@ -211,6 +218,12 @@ def show(label, expr=None):
 
 try:
     import os as _q_os
+    import warnings as _q_warnings
+    _q_warnings.filterwarnings(
+        'ignore',
+        message=r'Removing voltage source .* across input nodes',
+        category=UserWarning,
+    )
     if _q_os.environ.get('MPLBACKEND', '').lower() == 'agg':
         _q_os.environ.pop('MPLBACKEND', None)
     _q_ip = get_ipython()
