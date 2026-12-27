@@ -2,6 +2,7 @@
 
 #include "scroll_fade_overlay.h"
 
+#include "qucsse/integrations/python_bridge.h"
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QCheckBox>
@@ -1051,7 +1052,7 @@ void SymbolEditorDialog::importFromCircuitikz() {
             tr("Could not locate tools/circuitikz_extract.py."));
         return;
     }
-    const QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    const QString python = qucsse::integrations::PythonBridge::detectBestPythonExecutable();
     if (python.isEmpty()) {
         QMessageBox::warning(this, tr("Python 3 Not Found"),
                              tr("python3 is required to run the CircuiTikZ extractor."));

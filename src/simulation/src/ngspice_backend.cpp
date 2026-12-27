@@ -15,6 +15,7 @@ QString queryNgspiceVersion(const QString &executablePath) {
     proc.start(executablePath, {QStringLiteral("--version")});
     if (!proc.waitForFinished(1500)) {
         proc.kill();
+        proc.waitForFinished(500);
         return {};
     }
     const QString out = QString::fromUtf8(proc.readAllStandardOutput());
@@ -46,7 +47,7 @@ SimulatorInfo NgspiceBackend::detect() const {
 
     if (!m_executableOverride.isEmpty()) {
         QFileInfo fi(m_executableOverride);
-        if (fi.exists() && fi.isExecutable()) {
+        if (fi.isFile() && fi.isExecutable()) {
             info.executablePath = fi.absoluteFilePath();
             info.available = true;
             info.version = queryNgspiceVersion(info.executablePath);
@@ -55,7 +56,15 @@ SimulatorInfo NgspiceBackend::detect() const {
         return info;
     }
 
-    const QString found = QStandardPaths::findExecutable(QStringLiteral("ngspice"));
+    QString found;
+#ifdef Q_OS_WIN
+    // On Windows, ngspice.exe is the GUI binary and blocks on --version;
+    // prefer the console executable ngspice_con.exe when present.
+    found = QStandardPaths::findExecutable(QStringLiteral("ngspice_con"));
+#endif
+    if (found.isEmpty()) {
+        found = QStandardPaths::findExecutable(QStringLiteral("ngspice"));
+    }
     info.executablePath = found;
     info.available = !found.isEmpty();
     if (info.available) {

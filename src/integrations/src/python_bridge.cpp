@@ -14,6 +14,95 @@ namespace qucsse::integrations {
 
 namespace {
 
+QString envPythonInDir(const QString &dirPath) {
+    if (dirPath.isEmpty()) {
+        return {};
+    }
+    const QDir dir(dirPath);
+    const QStringList candidates = {
+        dir.filePath(QStringLiteral("bin/python")),
+        dir.filePath(QStringLiteral("Scripts/python.exe")),
+        dir.filePath(QStringLiteral("python.exe")),
+    };
+    for (const QString &c : candidates) {
+        if (QFileInfo::exists(c) && QFileInfo(c).isExecutable()) {
+            return QFileInfo(c).absoluteFilePath();
+        }
+    }
+    return {};
+}
+
+#ifdef Q_OS_WIN
+bool isUsablePythonExecutable(const QString &path) {
+    if (path.isEmpty()) {
+        return false;
+    }
+    // Windows 10/11 ships 0-byte App Execution Alias stubs under
+    // %LOCALAPPDATA%\Microsoft\WindowsApps\python*.exe that exit with code 9009
+    // when Microsoft Store Python is not installed. Probe WindowsApps paths so we
+    // skip broken stubs while keeping genuine Store Python installs working.
+    const QString normalized = QDir::fromNativeSeparators(path);
+    if (normalized.contains(QStringLiteral("/Microsoft/WindowsApps/"), Qt::CaseInsensitive)) {
+        QProcess proc;
+        proc.start(path, {QStringLiteral("--version")});
+        if (!proc.waitForFinished(1500)) {
+            proc.kill();
+            proc.waitForFinished(500);
+            return false;
+        }
+        return proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+    }
+    return true;
+}
+#endif
+
+QString findSystemPythonInPath() {
+#ifdef Q_OS_WIN
+    const QStringList pathDirs =
+        QProcessEnvironment::systemEnvironment()
+            .value(QStringLiteral("PATH"))
+            .split(QDir::listSeparator(), Qt::SkipEmptyParts);
+    for (const QString &name : {QStringLiteral("python3"), QStringLiteral("python")}) {
+        for (const QString &dir : pathDirs) {
+            const QString found = QStandardPaths::findExecutable(name, {dir});
+            if (!found.isEmpty() && isUsablePythonExecutable(found)) {
+                return found;
+            }
+        }
+    }
+
+    // Fallback to standard Windows Python installation directories
+    const QString localApp = qEnvironmentVariable("LOCALAPPDATA");
+    const QStringList searchRoots = {
+        localApp + QStringLiteral("/Programs/Python"),
+        QStringLiteral("C:/Program Files"),
+        QStringLiteral("C:/"),
+    };
+    for (const QString &rootPath : searchRoots) {
+        QDir root(rootPath);
+        if (!root.exists()) {
+            continue;
+        }
+        const QStringList subdirs = root.entryList(
+            {QStringLiteral("Python*")}, QDir::Dirs | QDir::NoDotAndDotDot,
+            QDir::Name | QDir::Reversed);
+        for (const QString &sub : subdirs) {
+            const QString cand = root.filePath(sub + QStringLiteral("/python.exe"));
+            if (QFileInfo::exists(cand) && QFileInfo(cand).isExecutable()) {
+                return QFileInfo(cand).absoluteFilePath();
+            }
+        }
+    }
+    return {};
+#else
+    QString sysPy = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    if (sysPy.isEmpty()) {
+        sysPy = QStandardPaths::findExecutable(QStringLiteral("python"));
+    }
+    return sysPy;
+#endif
+}
+
 QString venvPythonInDir(const QString &dirPath) {
     if (dirPath.isEmpty()) {
         return {};
@@ -213,16 +302,16 @@ QString PythonBridge::detectBestPythonExecutable(const QString &projectDir) {
     // 2. Active VIRTUAL_ENV or CONDA_PREFIX
     const QString venvEnv = qEnvironmentVariable("VIRTUAL_ENV");
     if (!venvEnv.isEmpty()) {
-        const QString p = QDir(venvEnv).filePath(QStringLiteral("bin/python"));
-        if (QFileInfo::exists(p) && QFileInfo(p).isExecutable()) {
-            return QFileInfo(p).absoluteFilePath();
+        const QString p = envPythonInDir(venvEnv);
+        if (!p.isEmpty()) {
+            return p;
         }
     }
     const QString condaEnv = qEnvironmentVariable("CONDA_PREFIX");
     if (!condaEnv.isEmpty()) {
-        const QString p = QDir(condaEnv).filePath(QStringLiteral("bin/python"));
-        if (QFileInfo::exists(p) && QFileInfo(p).isExecutable()) {
-            return QFileInfo(p).absoluteFilePath();
+        const QString p = envPythonInDir(condaEnv);
+        if (!p.isEmpty()) {
+            return p;
         }
     }
 
@@ -232,12 +321,8 @@ QString PythonBridge::detectBestPythonExecutable(const QString &projectDir) {
         return homeVenv;
     }
 
-    // 4. System python3 / python in PATH
-    QString sysPy = QStandardPaths::findExecutable(QStringLiteral("python3"));
-    if (sysPy.isEmpty()) {
-        sysPy = QStandardPaths::findExecutable(QStringLiteral("python"));
-    }
-    return sysPy;
+    // 4. System python3 / python in PATH (skipping broken Windows Store stubs)
+    return findSystemPythonInPath();
 }
 
 PythonEnvironmentInfo PythonBridge::probeExecutableSync(const QString &executablePath,

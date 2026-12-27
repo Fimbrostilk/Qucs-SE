@@ -71,6 +71,9 @@ SimulatorInfo detectGenericCli(const QString &id,
         if (!firstLine.isEmpty()) {
             info.version = firstLine.left(48);
         }
+    } else {
+        proc.kill();
+        proc.waitForFinished(500);
     }
     return info;
 }
