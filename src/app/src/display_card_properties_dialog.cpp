@@ -81,7 +81,6 @@ DisplayCardPropertiesDialog::DisplayCardPropertiesDialog(const core::SymbolicCar
     vLay->addWidget(vHint);
 
     m_varsEdit = new QPlainTextEdit(instance.variablesText, m_varsGroup);
-    m_varsEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_varsEdit->setPlaceholderText(
         tr("Examples:\nZ\nH\nV_out = cct_sym['out'].V(s)\n# Or SPICE:\nZ = ac.v(ch1)/(ac.v(ch2)/100)"));
     m_varsEdit->setMinimumHeight(110);

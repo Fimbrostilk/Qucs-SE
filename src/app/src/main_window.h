@@ -197,6 +197,9 @@ private:
     schematic::SchematicAppearance m_appearance;
     bool m_showScrollBars = true;
     QString m_uiLanguage = QStringLiteral("system");
+    QString m_uiTheme = QStringLiteral("breeze-dark");
+    QString m_fontFamily;
+    int m_fontSize = 10;
     int m_gridStep = 20;
 
     QStringList m_userSymbolPaths;

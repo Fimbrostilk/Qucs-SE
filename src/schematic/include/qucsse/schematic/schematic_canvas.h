@@ -56,6 +56,7 @@ public:
 
     void setCodeSyntaxProvider(const ICodeSyntaxProvider *provider);
     void refreshCodeBlockThemes();
+    void refreshTypographyAndTheme();
 
     const core::SchematicDocument &document() const { return m_document; }
     core::SchematicDocument &mutableDocument() { return m_document; }

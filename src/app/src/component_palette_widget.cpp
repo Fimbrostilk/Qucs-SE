@@ -1,5 +1,6 @@
 #include "component_palette_widget.h"
 
+#include "app_theme.h"
 #include "scroll_fade_overlay.h"
 
 #include "qucsse/core/netlist_generator.h"
@@ -81,22 +82,22 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
     auto *toolsRow = new QHBoxLayout();
     toolsRow->setSpacing(4);
 
-    auto *selectBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-select")),
+    auto *selectBtn = new QPushButton(AppTheme::icon(QStringLiteral("edit-select")),
                                       tr("Select"), this);
     selectBtn->setToolTip(tr("Select / Move (Esc)"));
     connect(selectBtn, &QPushButton::clicked, this, &ComponentPaletteWidget::selectModeRequested);
 
-    auto *wireBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("draw-line")),
+    auto *wireBtn = new QPushButton(AppTheme::icon(QStringLiteral("draw-line")),
                                     tr("Wire"), this);
     wireBtn->setToolTip(tr("Draw Wire (W)"));
     connect(wireBtn, &QPushButton::clicked, this, &ComponentPaletteWidget::wireModeRequested);
 
-    auto *labelBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("tag")),
+    auto *labelBtn = new QPushButton(AppTheme::icon(QStringLiteral("tag")),
                                      tr("Label"), this);
     labelBtn->setToolTip(tr("Place Net Label (L)"));
     connect(labelBtn, &QPushButton::clicked, this, &ComponentPaletteWidget::labelModeRequested);
 
-    auto *codeBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("code-context")),
+    auto *codeBtn = new QPushButton(AppTheme::icon(QStringLiteral("code-context")),
                                     tr("Code"), this);
     codeBtn->setToolTip(tr("Place SPICE Code / Directives Block on Schematic"));
     connect(codeBtn, &QPushButton::clicked, this, &ComponentPaletteWidget::codeBlockModeRequested);
@@ -122,14 +123,14 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
     connect(m_showAllCheck, &QCheckBox::toggled, this, &ComponentPaletteWidget::populate);
 
     auto *newSymBtn = new QToolButton(this);
-    newSymBtn->setIcon(QIcon::fromTheme(QStringLiteral("document-new")));
+    newSymBtn->setIcon(AppTheme::icon(QStringLiteral("document-new")));
     newSymBtn->setText(tr("+"));
     newSymBtn->setToolTip(tr("Open Symbol Editor (create custom symbol)"));
     connect(newSymBtn, &QToolButton::clicked, this,
             [this]() { emit symbolEditorRequested(QString()); });
 
     auto *reloadBtn = new QToolButton(this);
-    reloadBtn->setIcon(QIcon::fromTheme(QStringLiteral("view-refresh")));
+    reloadBtn->setIcon(AppTheme::icon(QStringLiteral("view-refresh")));
     reloadBtn->setText(tr("↻"));
     reloadBtn->setToolTip(tr("Reload Standard, User & Project Symbol Libraries"));
     connect(reloadBtn, &QToolButton::clicked, this,
@@ -444,11 +445,7 @@ void ComponentPaletteWidget::populate() {
                 item->setData(0, Qt::UserRole + 3, s.boxKind);
             }
             item->setToolTip(0, s.tip);
-            QIcon ic = QIcon::fromTheme(s.icon);
-            if (ic.isNull()) {
-                ic = QIcon::fromTheme(QStringLiteral("text-x-script"));
-            }
-            item->setIcon(0, ic);
+            item->setIcon(0, AppTheme::icon(s.icon, QStringLiteral("text-x-script")));
         }
         simCat->setExpanded(true);
     }
@@ -456,7 +453,10 @@ void ComponentPaletteWidget::populate() {
 
 void ComponentPaletteWidget::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
-    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
+    if (event->type() == QEvent::PaletteChange ||
+        event->type() == QEvent::ApplicationPaletteChange ||
+        event->type() == QEvent::FontChange ||
+        event->type() == QEvent::ApplicationFontChange) {
         populate();
     }
 }

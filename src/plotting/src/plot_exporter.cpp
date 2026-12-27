@@ -2,6 +2,7 @@
 
 #include "qucsse/plotting/plot_renderer.h"
 
+#include <QApplication>
 #include <QFile>
 #include <QImage>
 #include <QPageLayout>
@@ -42,6 +43,9 @@ bool PlotExporter::exportPng(const QString &filePath,
     img.fill(Qt::transparent);
 
     QPainter painter(&img);
+    if (qApp) {
+        painter.setFont(QApplication::font());
+    }
     const PlotFigureConfig cfg = prepareExportConfig(config, forcePublicationLight);
     PlotRenderer::render(&painter, QRectF(QPointF(0.0, 0.0), QSizeF(effectiveSize)), cfg, evaluated,
                          palette);
@@ -75,6 +79,9 @@ bool PlotExporter::exportPdf(const QString &filePath,
             *errorMessage = QStringLiteral("Failed to initialize PDF writer for %1").arg(filePath);
         }
         return false;
+    }
+    if (qApp) {
+        painter.setFont(QApplication::font());
     }
 
     const PlotFigureConfig cfg = prepareExportConfig(config, forcePublicationLight);

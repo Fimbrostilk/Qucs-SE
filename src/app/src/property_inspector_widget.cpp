@@ -330,7 +330,6 @@ void PropertyInspectorWidget::setupComponentPage() {
     paramsLayout->addLayout(paramBtnRow);
 
     m_compSpiceTemplateLabel = new QLabel(paramsGroup);
-    m_compSpiceTemplateLabel->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_compSpiceTemplateLabel->setWordWrap(true);
     m_compSpiceTemplateLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     paramsLayout->addWidget(m_compSpiceTemplateLabel);
@@ -606,7 +605,6 @@ void PropertyInspectorWidget::setupDisplayCardPage() {
     layout->addWidget(m_dcVarsLabel);
 
     m_dcVarsEdit = new QPlainTextEdit(page);
-    m_dcVarsEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_dcVarsEdit->setMinimumHeight(110);
     m_dcVarsEdit->setPlaceholderText(tr("Z\nH\nV_out"));
     connect(m_dcVarsEdit, &QPlainTextEdit::textChanged, this,

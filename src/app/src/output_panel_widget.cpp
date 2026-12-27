@@ -33,8 +33,6 @@ OutputPanelWidget::OutputPanelWidget(QWidget *parent) : QWidget(parent) {
     layout->setContentsMargins(4, 4, 4, 4);
     layout->setSpacing(4);
 
-    const QFont monoFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-
     m_statusBanner = new QLabel(tr("NGSpice — Ready. Press F5 to run simulation."), this);
     m_statusBanner->setWordWrap(true);
     m_statusBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
@@ -52,7 +50,6 @@ OutputPanelWidget::OutputPanelWidget(QWidget *parent) : QWidget(parent) {
 
     m_spiceLogView = new QPlainTextEdit(m_spiceTabs);
     m_spiceLogView->setReadOnly(true);
-    m_spiceLogView->setFont(monoFont);
     ScrollFadeOverlay::attach(m_spiceLogView);
     m_spiceTabs->addTab(m_spiceLogView, tr("Simulation Log"));
 
@@ -87,7 +84,6 @@ OutputPanelWidget::OutputPanelWidget(QWidget *parent) : QWidget(parent) {
 
     m_lcapyOutputView = new QPlainTextEdit(splitter);
     m_lcapyOutputView->setReadOnly(true);
-    m_lcapyOutputView->setFont(monoFont);
     m_lcapyOutputView->setPlaceholderText(
         tr("Symbolic equations, LaTeX, stdout, and errors will appear here after pressing F5..."));
     ScrollFadeOverlay::attach(m_lcapyOutputView);

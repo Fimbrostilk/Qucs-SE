@@ -1,5 +1,7 @@
 add_executable(qucs-se
     src/main.cpp
+    src/app_theme.h
+    src/app_theme.cpp
     src/tool_dock_widget.h
     src/tool_dock_widget.cpp
     src/scroll_fade_overlay.h

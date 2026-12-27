@@ -1,5 +1,7 @@
 #include "tool_dock_widget.h"
 
+#include "app_theme.h"
+
 #include <QApplication>
 #include <QCloseEvent>
 #include <QHBoxLayout>
@@ -66,22 +68,14 @@ void ToolDockWidget::setupCustomTitleBar() {
 
     auto *popOutBtn = new QToolButton(m_titleBar);
     popOutBtn->setAutoRaise(true);
-    QIcon popIcon = QIcon::fromTheme(QStringLiteral("window-new"));
-    if (popIcon.isNull()) {
-        popIcon = style()->standardIcon(QStyle::SP_TitleBarNormalButton);
-    }
-    popOutBtn->setIcon(popIcon);
+    popOutBtn->setIcon(AppTheme::icon(QStringLiteral("window-new")));
     popOutBtn->setIconSize(QSize(14, 14));
     popOutBtn->setToolTip(tr("Pop out into a separate window"));
     connect(popOutBtn, &QToolButton::clicked, this, &ToolDockWidget::popOut);
 
     auto *closeBtn = new QToolButton(m_titleBar);
     closeBtn->setAutoRaise(true);
-    QIcon closeIcon = QIcon::fromTheme(QStringLiteral("window-close"));
-    if (closeIcon.isNull()) {
-        closeIcon = style()->standardIcon(QStyle::SP_TitleBarCloseButton);
-    }
-    closeBtn->setIcon(closeIcon);
+    closeBtn->setIcon(AppTheme::icon(QStringLiteral("window-close")));
     closeBtn->setIconSize(QSize(14, 14));
     closeBtn->setToolTip(tr("Hide panel"));
     connect(closeBtn, &QToolButton::clicked, this, &QDockWidget::close);
@@ -125,7 +119,7 @@ void ToolDockWidget::ensureFloatingWindow() {
     f.setBold(true);
     titleLbl->setFont(f);
 
-    auto *dockBackBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("window-restore")),
+    auto *dockBackBtn = new QPushButton(AppTheme::icon(QStringLiteral("window-restore")),
                                         tr("Dock Back"), headerBar);
     dockBackBtn->setToolTip(tr("Return this panel to the main window"));
     connect(dockBackBtn, &QPushButton::clicked, this, [this]() { dockBack(true); });

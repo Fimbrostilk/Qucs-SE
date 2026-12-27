@@ -10,7 +10,6 @@ namespace qucsse::integrations {
 
 FallbackTextEditorHost::FallbackTextEditorHost(QWidget *parentWidget, QObject *parent)
     : ITextEditorHost(parent), m_editor(new QPlainTextEdit(parentWidget)) {
-    m_editor->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_editor->setLineWrapMode(QPlainTextEdit::NoWrap);
 
     connect(m_editor->document(), &QTextDocument::modificationChanged, this,

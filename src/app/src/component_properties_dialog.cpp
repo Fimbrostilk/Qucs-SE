@@ -206,7 +206,6 @@ ComponentPropertiesDialog::ComponentPropertiesDialog(const core::ComponentInstan
     if (symbol && !symbol->spice.lineTemplate.isEmpty()) {
         m_spiceTemplateLabel =
             new QLabel(tr("SPICE Template: %1").arg(symbol->spice.lineTemplate), contentWidget);
-        m_spiceTemplateLabel->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         m_spiceTemplateLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
         rootLayout->addWidget(m_spiceTemplateLabel);
     }

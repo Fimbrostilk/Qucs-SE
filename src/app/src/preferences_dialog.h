@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app_theme.h"
+
 #include "qucsse/schematic/schematic_appearance.h"
 #include "qucsse/schematic/schematic_canvas.h"
 
@@ -9,6 +11,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QFontComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -31,6 +34,9 @@ struct AppPreferences {
     int gridStep = 20;
     bool kateViMode = false;
     QString uiLanguage = QStringLiteral("system"); // "system", "en", "es"
+    QString uiTheme = AppTheme::defaultThemeId();
+    QString fontFamily = AppTheme::defaultFontFamily();
+    int fontSize = AppTheme::defaultFontSize();
 
     schematic::SchematicAppearance appearance;
 
@@ -73,6 +79,7 @@ private:
     void applyAppearanceToWidgets(const schematic::SchematicAppearance &app);
     schematic::SchematicAppearance collectAppearance() const;
     void refreshAppearancePreview();
+    void updateSwatchFallbacks(const QPalette &pal);
     void restoreDefaults();
     void testPythonEnvironment();
     void testSpiceSimulators();
@@ -108,6 +115,9 @@ private:
 
     // Appearance page
     AppearancePreviewWidget *m_previewWidget = nullptr;
+    QComboBox *m_uiThemeCombo = nullptr;
+    QFontComboBox *m_fontCombo = nullptr;
+    QSpinBox *m_fontSizeSpin = nullptr;
     ColorSwatchButton *m_bgColorBtn = nullptr;
     ColorSwatchButton *m_gridColorBtn = nullptr;
     ColorSwatchButton *m_wireColorBtn = nullptr;

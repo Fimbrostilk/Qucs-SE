@@ -116,6 +116,12 @@ void SchematicCanvas::refreshCodeBlockThemes() {
     viewport()->update();
 }
 
+void SchematicCanvas::refreshTypographyAndTheme() {
+    rebuildScene();
+    refreshCodeBlockThemes();
+    viewport()->update();
+}
+
 bool SchematicCanvas::isModified() const {
     return m_undoStack && !m_undoStack->isClean();
 }

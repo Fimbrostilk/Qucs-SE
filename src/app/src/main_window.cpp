@@ -1,5 +1,6 @@
 #include "main_window.h"
 
+#include "app_theme.h"
 #include "circuitikz_export_dialog.h"
 #include "code_block_properties_dialog.h"
 #include "component_palette_widget.h"
@@ -56,6 +57,8 @@
 #include <QToolBar>
 #include <QUndoGroup>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace qucsse::app {
 
@@ -375,6 +378,7 @@ void MainWindow::setupDocks() {
     m_filesDock = new ToolDockWidget(tr("Project Files"), this);
     m_filesDock->setObjectName(QStringLiteral("ProjectFilesDock"));
     m_fileBrowser = integrations::createFileBrowserHost(m_filesDock, this);
+    AppTheme::applyIconsToSubtree(m_fileBrowser->widget());
     m_filesDock->setPanelWidget(m_fileBrowser->widget());
     addDockWidget(Qt::LeftDockWidgetArea, m_filesDock);
 
@@ -439,6 +443,7 @@ void MainWindow::setupDocks() {
     m_plotDock = new ToolDockWidget(tr("Plot Workspace"), this);
     m_plotDock->setObjectName(QStringLiteral("PlotWorkspaceDock"));
     m_plotWorkspace = new plotting::PlotWorkspace(m_plotDock);
+    AppTheme::applyIconsToSubtree(m_plotWorkspace);
     for (QScrollArea *sa : m_plotWorkspace->findChildren<QScrollArea *>()) {
         ScrollFadeOverlay::attach(sa);
     }
@@ -477,123 +482,122 @@ void MainWindow::setupDocks() {
 void MainWindow::setupMenusAndToolbars() {
     auto *fileMenu = menuBar()->addMenu(tr("&File"));
 
-    auto *newSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")),
+    auto *newSchAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("document-new")),
                                           tr("&New Schematic"), this, &MainWindow::newSchematic);
     newSchAct->setShortcut(QKeySequence::New);
 
-    auto *openSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-open")),
+    auto *openSchAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("document-open")),
                                            tr("&Open Schematic (.qse.json)..."), this,
                                            &MainWindow::openSchematicFile);
     openSchAct->setShortcut(QKeySequence::Open);
 
     auto *fileExamplesMenu = fileMenu->addMenu(
-        QIcon::fromTheme(QStringLiteral("help-contents"),
-                         QIcon::fromTheme(QStringLiteral("document-open-folder"))),
+        AppTheme::icon(QStringLiteral("help-contents"), QStringLiteral("document-open-folder")),
         tr("Examples && &Tutorials"));
     populateExamplesMenu(fileExamplesMenu);
 
-    auto *saveSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save")),
+    auto *saveSchAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("document-save")),
                                            tr("&Save Schematic"), this,
                                            &MainWindow::saveSchematicFile);
     saveSchAct->setShortcut(QKeySequence::Save);
 
-    auto *saveSchAsAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save-as")),
+    auto *saveSchAsAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("document-save-as")),
                                              tr("Save Schematic &As..."), this,
                                              &MainWindow::saveSchematicFileAs);
     saveSchAsAct->setShortcut(QKeySequence::SaveAs);
 
-    auto *closeSchAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-close")),
+    auto *closeSchAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("document-close")),
                                             tr("&Close Schematic"), this,
                                             &MainWindow::closeCurrentSchematicTab);
     closeSchAct->setShortcut(QKeySequence::Close);
 
     fileMenu->addSeparator();
     auto *openFolderAct = fileMenu->addAction(
-        QIcon::fromTheme(QStringLiteral("folder-open")), tr("Open Project &Folder..."), this,
+        AppTheme::icon(QStringLiteral("folder-open")), tr("Open Project &Folder..."), this,
         &MainWindow::openProjectFolder);
     openFolderAct->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O));
 
-    fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-edit")),
+    fileMenu->addAction(AppTheme::icon(QStringLiteral("document-edit")),
                         tr("Open Text File in &Editor..."), this, &MainWindow::openEditorFile);
-    fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save")),
+    fileMenu->addAction(AppTheme::icon(QStringLiteral("document-save")),
                         tr("Save Editor Netlist/File"), this, &MainWindow::saveEditorFile);
-    fileMenu->addAction(QIcon::fromTheme(QStringLiteral("document-save-as")),
+    fileMenu->addAction(AppTheme::icon(QStringLiteral("document-save-as")),
                         tr("Save Editor Netlist/File As..."), this, &MainWindow::saveEditorFileAs);
 
     fileMenu->addSeparator();
-    fileMenu->addAction(QIcon::fromTheme(QStringLiteral("system-file-manager")),
+    fileMenu->addAction(AppTheme::icon(QStringLiteral("system-file-manager")),
                         tr("Reveal Project in File Manager"), this,
                         &MainWindow::revealProjectInFileManager);
 
     fileMenu->addSeparator();
-    auto *quitAct = fileMenu->addAction(QIcon::fromTheme(QStringLiteral("application-exit")),
+    auto *quitAct = fileMenu->addAction(AppTheme::icon(QStringLiteral("application-exit")),
                                         tr("&Quit"), this, &QWidget::close);
     quitAct->setShortcut(QKeySequence::Quit);
 
     // Edit menu
     auto *editMenu = menuBar()->addMenu(tr("&Edit"));
     QAction *undoAct = m_undoGroup->createUndoAction(this, tr("&Undo"));
-    undoAct->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+    undoAct->setIcon(AppTheme::icon(QStringLiteral("edit-undo")));
     undoAct->setShortcut(QKeySequence::Undo);
     editMenu->addAction(undoAct);
 
     QAction *redoAct = m_undoGroup->createRedoAction(this, tr("&Redo"));
-    redoAct->setIcon(QIcon::fromTheme(QStringLiteral("edit-redo")));
+    redoAct->setIcon(AppTheme::icon(QStringLiteral("edit-redo")));
     redoAct->setShortcut(QKeySequence::Redo);
     editMenu->addAction(redoAct);
 
     editMenu->addSeparator();
-    auto *moveTextAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("transform-move")),
+    auto *moveTextAct = editMenu->addAction(AppTheme::icon(QStringLiteral("transform-move")),
                                             tr("Move Component &Label (K)"), this, [this]() {
                                                 if (m_canvas) m_canvas->startMoveTextMode();
                                             });
 
-    auto *rotateAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-rotate-right")),
+    auto *rotateAct = editMenu->addAction(AppTheme::icon(QStringLiteral("object-rotate-right")),
                                           tr("&Rotate (R)"), this, [this]() {
                                               if (m_canvas) m_canvas->rotateSelected();
                                           });
-    auto *mirrorAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("object-flip-horizontal")),
+    auto *mirrorAct = editMenu->addAction(AppTheme::icon(QStringLiteral("object-flip-horizontal")),
                                           tr("&Mirror X (M)"), this, [this]() {
                                               if (m_canvas) m_canvas->mirrorSelected();
                                           });
-    auto *deleteAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-delete")),
+    auto *deleteAct = editMenu->addAction(AppTheme::icon(QStringLiteral("edit-delete")),
                                           tr("&Delete (Del)"), this, [this]() {
                                               if (m_canvas) m_canvas->deleteSelected();
                                           });
 
     editMenu->addSeparator();
-    auto *prefsAct = editMenu->addAction(QIcon::fromTheme(QStringLiteral("configure")),
+    auto *prefsAct = editMenu->addAction(AppTheme::icon(QStringLiteral("configure")),
                                          tr("&Preferences..."), this,
                                          &MainWindow::openPreferences);
     prefsAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
 
     // Schematic menu
     auto *schMenu = menuBar()->addMenu(tr("S&chematic"));
-    auto *selectAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("edit-select")),
+    auto *selectAct = schMenu->addAction(AppTheme::icon(QStringLiteral("edit-select")),
                                          tr("&Select / Move (Esc)"), this, [this]() {
                                              if (m_canvas) m_canvas->setSelectMode();
                                          });
-    auto *wireAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("draw-line")),
+    auto *wireAct = schMenu->addAction(AppTheme::icon(QStringLiteral("draw-line")),
                                        tr("Draw &Wire (W)"), this, [this]() {
                                            if (m_canvas) m_canvas->startDrawWire();
                                        });
-    auto *labelAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("tag")),
+    auto *labelAct = schMenu->addAction(AppTheme::icon(QStringLiteral("tag")),
                                         tr("Place Net &Label (L)"), this, [this]() {
                                             if (m_canvas) m_canvas->startPlaceLabel();
                                         });
-    auto *codeBlockAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("code-context")),
+    auto *codeBlockAct = schMenu->addAction(AppTheme::icon(QStringLiteral("code-context")),
                                             tr("Place SPICE &Code Block"), this, [this]() {
                                                 if (m_canvas) m_canvas->startPlaceCodeBlock();
                                             });
-    schMenu->addAction(QIcon::fromTheme(QStringLiteral("accessories-calculator")),
+    schMenu->addAction(AppTheme::icon(QStringLiteral("accessories-calculator")),
                        tr("Place &Equations Block (fx)"), this, [this]() {
                            if (m_canvas) m_canvas->startPlaceEquationsBlock();
                        });
-    schMenu->addAction(QIcon::fromTheme(QStringLiteral("view-form-table")),
+    schMenu->addAction(AppTheme::icon(QStringLiteral("view-form-table")),
                        tr("Place Results &Table (Σ)"), this, [this]() {
                            if (m_canvas) m_canvas->startPlaceResultTable();
                        });
-    schMenu->addAction(QIcon::fromTheme(QStringLiteral("view-preview")),
+    schMenu->addAction(AppTheme::icon(QStringLiteral("view-preview")),
                        tr("Place Live &Display Block"), this, [this]() {
                            if (!m_canvas) return;
                            const bool isLcapy =
@@ -602,7 +606,7 @@ void MainWindow::setupMenusAndToolbars() {
                                isLcapy ? QStringLiteral("live_show") : QStringLiteral("live_vars"),
                                isLcapy ? tr("Lcapy Output") : tr("Variables"));
                        });
-    auto *probeAct = schMenu->addAction(QIcon::fromTheme(QStringLiteral("crosshairs")),
+    auto *probeAct = schMenu->addAction(AppTheme::icon(QStringLiteral("crosshairs")),
                                         tr("&Probe Net / Current (P)"), this, [this]() {
                                             if (m_canvas) m_canvas->startProbeMode();
                                         });
@@ -612,7 +616,7 @@ void MainWindow::setupMenusAndToolbars() {
 
     // View menu
     auto *viewMenu = menuBar()->addMenu(tr("&View"));
-    auto *zoomInAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-in")),
+    auto *zoomInAct = viewMenu->addAction(AppTheme::icon(QStringLiteral("zoom-in")),
                                           tr("Zoom &In"), this, [this]() {
                                               if (m_canvas) m_canvas->zoomIn();
                                           });
@@ -622,7 +626,7 @@ void MainWindow::setupMenusAndToolbars() {
         QKeySequence(Qt::CTRL | Qt::Key_Plus),
     });
 
-    auto *zoomOutAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-out")),
+    auto *zoomOutAct = viewMenu->addAction(AppTheme::icon(QStringLiteral("zoom-out")),
                                            tr("Zoom &Out"), this, [this]() {
                                                if (m_canvas) m_canvas->zoomOut();
                                            });
@@ -631,7 +635,7 @@ void MainWindow::setupMenusAndToolbars() {
         QKeySequence(Qt::CTRL | Qt::Key_Minus),
     });
 
-    auto *resetViewAct = viewMenu->addAction(QIcon::fromTheme(QStringLiteral("zoom-original")),
+    auto *resetViewAct = viewMenu->addAction(AppTheme::icon(QStringLiteral("zoom-original")),
                                              tr("&Reset View"), this, [this]() {
                                                  if (m_canvas) m_canvas->resetView();
                                              });
@@ -650,12 +654,12 @@ void MainWindow::setupMenusAndToolbars() {
 
     // Simulation menu
     auto *simMenu = menuBar()->addMenu(tr("&Simulation"));
-    m_runSimAction = simMenu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-start")),
+    m_runSimAction = simMenu->addAction(AppTheme::icon(QStringLiteral("media-playback-start")),
                                         tr("&Run Simulation"), this,
                                         &MainWindow::runActiveSimulation);
     m_runSimAction->setShortcut(QKeySequence(Qt::Key_F5));
 
-    m_stopSimAction = simMenu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")),
+    m_stopSimAction = simMenu->addAction(AppTheme::icon(QStringLiteral("media-playback-stop")),
                                          tr("&Stop Simulation"), this,
                                          &MainWindow::stopActiveSimulation);
     m_stopSimAction->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F5));
@@ -670,46 +674,45 @@ void MainWindow::setupMenusAndToolbars() {
     }
 
     simMenu->addSeparator();
-    simMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
+    simMenu->addAction(AppTheme::icon(QStringLiteral("view-refresh")),
                        tr("Re&generate Netlist / Script"), this,
                        [this]() { syncNetlistToEditor(true); });
-    simMenu->addAction(QIcon::fromTheme(QStringLiteral("system-run")),
+    simMenu->addAction(AppTheme::icon(QStringLiteral("system-run")),
                        tr("Check &Simulators"), this, &MainWindow::checkSimulators);
 
     // Tools menu (Symbol authoring, LaTeX export & libraries)
     auto *toolsMenu = menuBar()->addMenu(tr("&Tools"));
-    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("draw-freehand")),
+    toolsMenu->addAction(AppTheme::icon(QStringLiteral("draw-freehand")),
                          tr("&Symbol Editor..."), this,
                          [this]() { openSymbolEditor(QString()); });
-    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("document-import")),
+    toolsMenu->addAction(AppTheme::icon(QStringLiteral("document-import")),
                          tr("Import SPICE &.subckt Symbol Wizard..."), this,
                          &MainWindow::openSubcktWizard);
     toolsMenu->addSeparator();
     toolsMenu->addAction(
-        QIcon::fromTheme(QStringLiteral("insert-math-expression"),
-                         QIcon::fromTheme(QStringLiteral("accessories-character-map"))),
+        AppTheme::icon(QStringLiteral("insert-math-expression"),
+                       QStringLiteral("accessories-character-map")),
         tr("Add &TeX..."), this, [this]() {
             if (m_canvas) {
                 m_canvas->startPlaceTexBlock();
             }
         });
     m_exportLatexAction = toolsMenu->addAction(
-        QIcon::fromTheme(QStringLiteral("document-export")),
+        AppTheme::icon(QStringLiteral("document-export")),
         tr("Export LaTeX / &CircuiTikZ..."), this, &MainWindow::openCircuitikzExportDialog);
     toolsMenu->addSeparator();
-    toolsMenu->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")),
+    toolsMenu->addAction(AppTheme::icon(QStringLiteral("view-refresh")),
                          tr("&Reload Symbol Libraries"), this,
                          &MainWindow::reloadSymbolLibraries);
 
     // Help menu
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
     auto *helpTutorialsMenu = helpMenu->addMenu(
-        QIcon::fromTheme(QStringLiteral("help-contents"),
-                         QIcon::fromTheme(QStringLiteral("document-open-folder"))),
+        AppTheme::icon(QStringLiteral("help-contents"), QStringLiteral("document-open-folder")),
         tr("&Tutorials && Examples"));
     populateExamplesMenu(helpTutorialsMenu);
     helpMenu->addSeparator();
-    helpMenu->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
+    helpMenu->addAction(AppTheme::icon(QStringLiteral("help-about")), tr("&About Qucs-SE"), this,
                         &MainWindow::showAboutDialog);
 
     // Main Toolbar (modular sections toggleable from View -> Main Toolbar)
@@ -1061,8 +1064,8 @@ void MainWindow::populateExamplesMenu(QMenu *menu) {
             dir.entryInfoList({QStringLiteral("*.qse.json")}, QDir::Files, QDir::Name);
         for (const QFileInfo &fi : files) {
             const QString path = fi.absoluteFilePath();
-            targetMenu->addAction(QIcon::fromTheme(QStringLiteral("application-x-designer"),
-                                                   QIcon::fromTheme(QStringLiteral("document-open"))),
+            targetMenu->addAction(AppTheme::icon(QStringLiteral("application-x-designer"),
+                                                 QStringLiteral("document-open")),
                                   readTitle(path), this,
                                   [this, path]() { openExampleSchematic(path); });
         }
@@ -1733,6 +1736,9 @@ void MainWindow::openPreferences() {
     current.wheelBehavior = m_wheelBehavior;
     current.showScrollBars = m_showScrollBars;
     current.uiLanguage = m_uiLanguage;
+    current.uiTheme = m_uiTheme;
+    current.fontFamily = m_fontFamily.isEmpty() ? AppTheme::defaultFontFamily() : m_fontFamily;
+    current.fontSize = m_fontSize;
     current.gridStep = m_gridStep;
     current.kateViMode = m_textEditor->viModeEnabled();
     current.appearance = m_appearance;
@@ -1765,6 +1771,23 @@ void MainWindow::openPreferences() {
 }
 
 void MainWindow::applyPreferences(const AppPreferences &updated, bool applyDockVisibility) {
+    const QString normTheme = AppTheme::normalizeThemeId(updated.uiTheme);
+    const QString resolvedFont = AppTheme::resolveFontFamily(updated.fontFamily);
+    const int clampedFontSize = std::clamp(updated.fontSize, 7, 24);
+    const bool themeChanged = (m_uiTheme != normTheme);
+    const bool fontChanged = (m_fontFamily != resolvedFont || m_fontSize != clampedFontSize);
+
+    m_uiTheme = normTheme;
+    m_fontFamily = resolvedFont;
+    m_fontSize = clampedFontSize;
+
+    if (themeChanged) {
+        AppTheme::applyTheme(m_uiTheme);
+    }
+    if (fontChanged || themeChanged) {
+        AppTheme::applyFont(m_fontFamily, m_fontSize);
+    }
+
     m_wheelBehavior = updated.wheelBehavior;
     m_showScrollBars = updated.showScrollBars;
     m_gridStep = updated.gridStep;
@@ -1774,6 +1797,13 @@ void MainWindow::applyPreferences(const AppPreferences &updated, bool applyDockV
         c->setAppearance(m_appearance);
         c->setScrollBarsVisible(m_showScrollBars);
         c->setGridStep(m_gridStep);
+        if (themeChanged || fontChanged) {
+            c->refreshTypographyAndTheme();
+        }
+    }
+    if (themeChanged || fontChanged) {
+        m_paletteWidget->refresh();
+        m_plotWorkspace->update();
     }
     m_plotWorkspace->setScrollBarsVisible(m_showScrollBars);
     m_paletteWidget->setScrollBarsVisible(m_showScrollBars);
@@ -2048,6 +2078,14 @@ void MainWindow::loadPreferences() {
     m_showScrollBars = settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
     m_uiLanguage =
         settings.value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
+    m_uiTheme = AppTheme::normalizeThemeId(
+        settings.value(QStringLiteral("appearance/uiTheme"), AppTheme::defaultThemeId()).toString());
+    m_fontFamily = AppTheme::resolveFontFamily(
+        settings.value(QStringLiteral("appearance/fontFamily"), AppTheme::defaultFontFamily())
+            .toString());
+    m_fontSize = std::clamp(
+        settings.value(QStringLiteral("appearance/fontSize"), AppTheme::defaultFontSize()).toInt(),
+        7, 24);
     m_gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
 
     auto readColor = [&settings](const QString &key) -> QColor {
@@ -2147,6 +2185,9 @@ void MainWindow::savePreferences() {
                       static_cast<int>(m_wheelBehavior));
     settings.setValue(QStringLiteral("schematic/showScrollBars"), m_showScrollBars);
     settings.setValue(QStringLiteral("ui/language"), m_uiLanguage);
+    settings.setValue(QStringLiteral("appearance/uiTheme"), m_uiTheme);
+    settings.setValue(QStringLiteral("appearance/fontFamily"), m_fontFamily);
+    settings.setValue(QStringLiteral("appearance/fontSize"), m_fontSize);
     settings.setValue(QStringLiteral("schematic/gridStep"), m_gridStep);
     settings.setValue(QStringLiteral("editor/kateViMode"), m_textEditor->viModeEnabled());
 
@@ -2257,6 +2298,14 @@ void MainWindow::applyStartupDocks() {
     m_showScrollBars = settings.value(QStringLiteral("schematic/showScrollBars"), true).toBool();
     m_uiLanguage =
         settings.value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
+    m_uiTheme = AppTheme::normalizeThemeId(
+        settings.value(QStringLiteral("appearance/uiTheme"), AppTheme::defaultThemeId()).toString());
+    m_fontFamily = AppTheme::resolveFontFamily(
+        settings.value(QStringLiteral("appearance/fontFamily"), AppTheme::defaultFontFamily())
+            .toString());
+    m_fontSize = std::clamp(
+        settings.value(QStringLiteral("appearance/fontSize"), AppTheme::defaultFontSize()).toInt(),
+        7, 24);
     m_gridStep = settings.value(QStringLiteral("schematic/gridStep"), 20).toInt();
     for (auto *c : allCanvases()) {
         c->setScrollBarsVisible(m_showScrollBars);

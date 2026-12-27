@@ -1,5 +1,6 @@
 #include "qucsse/schematic/symbol_renderer.h"
 
+#include <QApplication>
 #include <QFont>
 #include <QImage>
 #include <QPainter>
@@ -96,7 +97,7 @@ void paintSymbolGeometry(QPainter *painter,
                 // Tiny auxiliary labels (e.g. V+/V-) blur inside small 38px thumbnails
                 break;
             }
-            QFont f = painter->font();
+            QFont f = qApp ? QApplication::font() : painter->font();
             f.setPointSizeF(prim.fontSize);
             painter->setFont(f);
             painter->drawText(prim.p1, prim.text);
@@ -150,6 +151,9 @@ QIcon SymbolRenderer::renderIcon(const core::SymbolDefinition &symbol,
         image.fill(Qt::transparent);
 
         QPainter painter(&image);
+        if (qApp) {
+            painter.setFont(QApplication::font());
+        }
         painter.setRenderHint(QPainter::Antialiasing, true);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
         painter.scale(static_cast<double>(dpr), static_cast<double>(dpr));

@@ -1,5 +1,6 @@
 #include "save_modified_dialog.h"
 
+#include "app_theme.h"
 #include "scroll_fade_overlay.h"
 
 #include <QFileInfo>
@@ -65,11 +66,11 @@ SaveModifiedDialog::SaveModifiedDialog(const QList<UnsavedSchematicItem> &items,
     root->addLayout(selectRow);
 
     auto *btnRow = new QHBoxLayout();
-    auto *discardBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-delete")),
+    auto *discardBtn = new QPushButton(AppTheme::icon(QStringLiteral("edit-delete")),
                                        tr("Discard All"), this);
-    auto *cancelBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("dialog-cancel")),
+    auto *cancelBtn = new QPushButton(AppTheme::icon(QStringLiteral("dialog-cancel")),
                                       tr("Cancel"), this);
-    auto *saveBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("document-save")),
+    auto *saveBtn = new QPushButton(AppTheme::icon(QStringLiteral("document-save")),
                                     tr("Save Selected"), this);
     saveBtn->setDefault(true);
 

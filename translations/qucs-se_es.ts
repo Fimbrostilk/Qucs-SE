@@ -10,13 +10,13 @@
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="71" />
-            <source>Use OS theme default</source>
-            <translation>Usar predeterminado del tema del SO</translation>
+            <source>Use active theme default</source>
+            <translation>Usar predeterminado del tema activo</translation>
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="113" />
-            <source>System</source>
-            <translation>Sistema</translation>
+            <source>Theme</source>
+            <translation>Tema</translation>
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="1070" />
@@ -2541,14 +2541,54 @@ Usa show('Z(s)', expr), eval_at('Z', expr, omega=4) o print(...) en un bloque Lc
             <translation>Geometría de cuadrícula, navegación/zoom y grosor de trazos.</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="572" />
-            <source>Color Presets:</source>
-            <translation>Preajustes de color:</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="575" />
+            <source>Application Theme &amp;&amp; Font</source>
+            <translation>Tema y fuente de la aplicación</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="573" />
-            <source>System Theme (OS)</source>
-            <translation>Tema del sistema (SO)</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="581" />
+            <source> (Default)</source>
+            <translation> (Predeterminado)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="590" />
+            <source>UI Theme:</source>
+            <translation>Tema de interfaz:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="604" />
+            <source> pt</source>
+            <translation> pt</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="608" />
+            <source>0xProto</source>
+            <translation>0xProto</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="609" />
+            <source>Reset font to default 0xProto (10 pt)</source>
+            <translation>Restablecer fuente a 0xProto predeterminada (10 pt)</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="619" />
+            <source>Global Font:</source>
+            <translation>Fuente global:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="622" />
+            <source>Applies across the entire interface, editors, schematic labels, plots, and icons.</source>
+            <translation>Se aplica a toda la interfaz, editores, etiquetas del esquemático, gráficas e iconos.</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="631" />
+            <source>Canvas Color Presets:</source>
+            <translation>Preajustes de color del lienzo:</translation>
+        </message>
+        <message>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="632" />
+            <source>Active Theme</source>
+            <translation>Tema activo</translation>
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="574" />
@@ -2646,14 +2686,14 @@ Usa show('Z(s)', expr), eval_at('Z', expr, omega=4) o print(...) en un bloque Lc
             <translation>Apariencia</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="675" />
-            <source>Schematic Appearance &amp; Colors</source>
-            <translation>Apariencia y colores del esquemático</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="735" />
+            <source>Theme, Font &amp; Schematic Colors</source>
+            <translation>Tema, fuente y colores del esquemático</translation>
         </message>
         <message>
-            <location filename="../src/app/src/preferences_dialog.cpp" line="676" />
-            <source>Customize canvas colors, presets, and card styling. TeX &amp; Lcapy SVGs adapt automatically.</source>
-            <translation>Personaliza colores del lienzo, preajustes y tarjetas. Los SVG de TeX y Lcapy se adaptan automáticamente.</translation>
+            <location filename="../src/app/src/preferences_dialog.cpp" line="736" />
+            <source>Select the UI theme, global font (including icons), and schematic canvas colors.</source>
+            <translation>Selecciona el tema de interfaz, la fuente global (incluidos los iconos) y los colores del esquemático.</translation>
         </message>
         <message>
             <location filename="../src/app/src/preferences_dialog.cpp" line="691" />

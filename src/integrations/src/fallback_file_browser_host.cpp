@@ -25,6 +25,7 @@ FallbackFileBrowserHost::FallbackFileBrowserHost(QWidget *parentWidget, QObject 
     toolbar->setIconSize(QSize(16, 16));
 
     auto *upAction = toolbar->addAction(QIcon::fromTheme(QStringLiteral("go-up")), tr("Up"));
+    upAction->setProperty("qucsse_icon_name", QStringLiteral("go-up"));
     connect(upAction, &QAction::triggered, this, [this]() {
         QDir dir(m_rootDir);
         if (dir.cdUp()) {
@@ -34,6 +35,7 @@ FallbackFileBrowserHost::FallbackFileBrowserHost(QWidget *parentWidget, QObject 
 
     auto *openExternalAction = toolbar->addAction(
         QIcon::fromTheme(QStringLiteral("system-file-manager")), tr("Open Folder"));
+    openExternalAction->setProperty("qucsse_icon_name", QStringLiteral("system-file-manager"));
     connect(openExternalAction, &QAction::triggered, this,
             [this]() { revealInSystemFileManager(m_rootDir); });
 

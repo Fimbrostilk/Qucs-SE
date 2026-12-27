@@ -76,7 +76,6 @@ ResultTableTabWidget::ResultTableTabWidget(QWidget *parent) : QWidget(parent) {
     m_tableWidget = new QTableWidget(this);
     m_tableWidget->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_tableWidget->setAlternatingRowColors(true);
-    m_tableWidget->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_tableWidget->horizontalHeader()->setStretchLastSection(true);
     m_tableWidget->verticalHeader()->setVisible(false);
     root->addWidget(m_tableWidget, 1);

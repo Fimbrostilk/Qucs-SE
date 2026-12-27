@@ -83,7 +83,6 @@ CircuitikzExportDialog::CircuitikzExportDialog(integrations::PythonBridge *bridg
     auto *splitter = new QSplitter(Qt::Horizontal, this);
 
     m_latexEdit = new QPlainTextEdit(splitter);
-    m_latexEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_latexEdit->setHorizontalScrollBarPolicy(sbPol);
     m_latexEdit->setVerticalScrollBarPolicy(sbPol);
     ScrollFadeOverlay::attach(m_latexEdit);

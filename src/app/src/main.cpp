@@ -1,3 +1,4 @@
+#include "app_theme.h"
 #include "main_window.h"
 
 #include "qucsse/core/version.h"
@@ -88,6 +89,26 @@ int main(int argc, char *argv[]) {
 
     if (QIcon::themeName().isEmpty()) {
         QIcon::setFallbackThemeName(QStringLiteral("breeze"));
+    }
+
+    // Apply KDE Plasma Breeze Dark (default) or saved UI theme + global 0xProto font
+    qucsse::app::AppTheme::captureSystemDefaults();
+    {
+        QSettings themeSettings;
+        const QString uiTheme =
+            themeSettings.value(QStringLiteral("appearance/uiTheme"),
+                                qucsse::app::AppTheme::defaultThemeId())
+                .toString();
+        const QString fontFamily =
+            themeSettings.value(QStringLiteral("appearance/fontFamily"),
+                                qucsse::app::AppTheme::defaultFontFamily())
+                .toString();
+        const int fontSize =
+            themeSettings.value(QStringLiteral("appearance/fontSize"),
+                                qucsse::app::AppTheme::defaultFontSize())
+                .toInt();
+        qucsse::app::AppTheme::applyTheme(uiTheme);
+        qucsse::app::AppTheme::applyFont(fontFamily, fontSize);
     }
 
     const QIcon appIcon = buildApplicationIcon();

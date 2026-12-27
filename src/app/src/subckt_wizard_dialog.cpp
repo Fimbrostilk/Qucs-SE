@@ -76,9 +76,6 @@ SubcktWizardDialog::SubcktWizardDialog(const QString &defaultSaveDir, QWidget *p
         tr(".subckt MY_AMP inp inm out params: gain=10\n"
            "E1 out 0 inp inm {gain}\n"
            ".ends MY_AMP"));
-    QFont mono(QStringLiteral("Monospace"));
-    mono.setStyleHint(QFont::TypeWriter);
-    m_sourceEdit->setFont(mono);
     connect(m_sourceEdit, &QPlainTextEdit::textChanged, this, &SubcktWizardDialog::parseSubcktInput);
     leftLayout->addWidget(m_sourceEdit, 1);
 
@@ -161,7 +158,6 @@ SubcktWizardDialog::SubcktWizardDialog(const QString &defaultSaveDir, QWidget *p
     m_templateLabel = new QLabel(prevGroup);
     m_templateLabel->setWordWrap(true);
     m_templateLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_templateLabel->setFont(mono);
     prevLayout->addWidget(m_templateLabel);
     rightLayout->addWidget(prevGroup, 1);
 

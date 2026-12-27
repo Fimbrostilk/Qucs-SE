@@ -16,6 +16,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontComboBox>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
@@ -68,7 +69,7 @@ public:
 
         m_resetBtn = new QToolButton(this);
         m_resetBtn->setText(QStringLiteral("↺"));
-        m_resetBtn->setToolTip(QObject::tr("Use OS theme default"));
+        m_resetBtn->setToolTip(QObject::tr("Use active theme default"));
         m_resetBtn->setAutoRaise(true);
         connect(m_resetBtn, &QToolButton::clicked, this, [this]() {
             setColor(QColor());
@@ -110,7 +111,7 @@ private:
 
         m_pickBtn->setIcon(QIcon(pm));
         m_pickBtn->setText(m_color.isValid() ? m_color.name(QColor::HexRgb).toUpper()
-                                             : QObject::tr("System"));
+                                             : QObject::tr("Theme"));
         m_resetBtn->setEnabled(m_color.isValid());
     }
 
@@ -132,9 +133,14 @@ public:
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     }
 
-    void setPreviewState(const schematic::SchematicAppearance &app, int gridStep) {
+    void setPreviewState(const schematic::SchematicAppearance &app,
+                         int gridStep,
+                         const QPalette &themePalette,
+                         const QFont &previewFont) {
         m_app = app;
         m_gridStep = std::clamp(gridStep, 10, 40);
+        m_themePalette = themePalette;
+        m_previewFont = previewFont;
         update();
     }
 
@@ -143,7 +149,7 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
 
-        const QPalette pal = palette();
+        const QPalette pal = m_themePalette;
         const QRectF r = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
 
         QPainterPath clip;
@@ -234,7 +240,7 @@ protected:
         p.drawRect(QRectF(88.0, yMid - 14.0, 84.0, 28.0));
 
         // Component text
-        QFont f = font();
+        QFont f = m_previewFont;
         f.setPointSizeF(8.5);
         f.setBold(true);
         p.setFont(f);
@@ -311,6 +317,8 @@ protected:
 private:
     schematic::SchematicAppearance m_app;
     int m_gridStep = 20;
+    QPalette m_themePalette;
+    QFont m_previewFont;
 };
 
 namespace {
@@ -406,7 +414,7 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
     QList<CategoryMeta> categories;
     auto addCategory = [&](const QString &label, const QString &header, const QString &desc,
                            const QString &iconName, const QString &fallbackIcon, QWidget *page) {
-        QIcon ic = QIcon::fromTheme(iconName, QIcon::fromTheme(fallbackIcon));
+        QIcon ic = AppTheme::icon(iconName, fallbackIcon);
         auto *item = new QListWidgetItem(ic, label, m_sidebar);
         item->setTextAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
         item->setSizeHint(QSize(124, 64));
@@ -567,10 +575,65 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
         m_previewWidget = new AppearancePreviewWidget(page);
         lay->addWidget(m_previewWidget);
 
+        // Application Theme & Global Font
+        auto *themeFontGroup = new QGroupBox(tr("Application Theme && Font"), page);
+        auto *tfForm = new QFormLayout(themeFontGroup);
+
+        m_uiThemeCombo = new QComboBox(themeFontGroup);
+        for (const auto &theme : AppTheme::availableThemes()) {
+            const QString suffix = theme.id == AppTheme::defaultThemeId()
+                                       ? tr(" (Default)")
+                                       : QString();
+            m_uiThemeCombo->addItem(theme.displayName + suffix, theme.id);
+        }
+        connect(m_uiThemeCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+            const QString tid = m_uiThemeCombo->currentData().toString();
+            updateSwatchFallbacks(AppTheme::paletteForTheme(tid));
+            refreshAppearancePreview();
+        });
+        tfForm->addRow(tr("UI Theme:"), m_uiThemeCombo);
+
+        auto *fontRowW = new QWidget(themeFontGroup);
+        auto *fontRow = new QHBoxLayout(fontRowW);
+        fontRow->setContentsMargins(0, 0, 0, 0);
+        fontRow->setSpacing(6);
+
+        m_fontCombo = new QFontComboBox(fontRowW);
+        m_fontCombo->setEditable(true);
+        connect(m_fontCombo, &QFontComboBox::currentFontChanged, this,
+                [this](const QFont &) { refreshAppearancePreview(); });
+
+        m_fontSizeSpin = new QSpinBox(fontRowW);
+        m_fontSizeSpin->setRange(7, 24);
+        m_fontSizeSpin->setSuffix(tr(" pt"));
+        connect(m_fontSizeSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+                &PreferencesDialog::refreshAppearancePreview);
+
+        auto *resetFontBtn = new QPushButton(tr("0xProto"), fontRowW);
+        resetFontBtn->setToolTip(tr("Reset font to default 0xProto (10 pt)"));
+        connect(resetFontBtn, &QPushButton::clicked, this, [this]() {
+            m_fontCombo->setCurrentFont(QFont(AppTheme::defaultFontFamily()));
+            m_fontSizeSpin->setValue(AppTheme::defaultFontSize());
+            refreshAppearancePreview();
+        });
+
+        fontRow->addWidget(m_fontCombo, 1);
+        fontRow->addWidget(m_fontSizeSpin);
+        fontRow->addWidget(resetFontBtn);
+        tfForm->addRow(tr("Global Font:"), fontRowW);
+
+        auto *fontNote = new QLabel(
+            tr("Applies across the entire interface, editors, schematic labels, plots, and icons."),
+            themeFontGroup);
+        fontNote->setWordWrap(true);
+        fontNote->setEnabled(false);
+        tfForm->addRow(QString(), fontNote);
+        lay->addWidget(themeFontGroup);
+
         // Preset buttons row
         auto *presetRow = new QHBoxLayout();
-        presetRow->addWidget(new QLabel(tr("Color Presets:"), page));
-        auto *sysPresetBtn = new QPushButton(tr("System Theme (OS)"), page);
+        presetRow->addWidget(new QLabel(tr("Canvas Color Presets:"), page));
+        auto *sysPresetBtn = new QPushButton(tr("Active Theme"), page);
         auto *darkCadBtn = new QPushButton(tr("Dark CAD"), page);
         auto *lightPaperBtn = new QPushButton(tr("Light Paper"), page);
         connect(sysPresetBtn, &QPushButton::clicked, this, [this]() {
@@ -672,8 +735,8 @@ PreferencesDialog::PreferencesDialog(const AppPreferences &current,
         lay->addWidget(cardColorsGroup);
         lay->addStretch(1);
 
-        addCategory(tr("Appearance"), tr("Schematic Appearance & Colors"),
-                    tr("Customize canvas colors, presets, and card styling. TeX & Lcapy SVGs adapt automatically."),
+        addCategory(tr("Appearance"), tr("Theme, Font & Schematic Colors"),
+                    tr("Select the UI theme, global font (including icons), and schematic canvas colors."),
                     QStringLiteral("preferences-desktop-color"), QStringLiteral("color-management"),
                     page);
     }
@@ -975,6 +1038,20 @@ void PreferencesDialog::loadFromPreferences(const AppPreferences &prefs) {
     }
     m_gridStepSpin->setValue(prefs.gridStep);
 
+    if (m_uiThemeCombo) {
+        const QString normTheme = AppTheme::normalizeThemeId(prefs.uiTheme);
+        const int themeIdx = m_uiThemeCombo->findData(normTheme);
+        m_uiThemeCombo->setCurrentIndex(themeIdx >= 0 ? themeIdx : 0);
+        updateSwatchFallbacks(AppTheme::paletteForTheme(normTheme));
+    }
+    if (m_fontCombo) {
+        const QString resolvedFont = AppTheme::resolveFontFamily(prefs.fontFamily);
+        m_fontCombo->setCurrentFont(QFont(resolvedFont));
+    }
+    if (m_fontSizeSpin) {
+        m_fontSizeSpin->setValue(std::clamp(prefs.fontSize, 7, 24));
+    }
+
     applyAppearanceToWidgets(prefs.appearance);
 
     m_viModeCheck->setChecked(m_supportsVi && prefs.kateViMode);
@@ -1044,9 +1121,39 @@ schematic::SchematicAppearance PreferencesDialog::collectAppearance() const {
     return app;
 }
 
+void PreferencesDialog::updateSwatchFallbacks(const QPalette &pal) {
+    if (!m_bgColorBtn) {
+        return;
+    }
+    m_bgColorBtn->setFallbackColor(pal.color(QPalette::Base));
+    m_gridColorBtn->setFallbackColor(pal.color(QPalette::Text));
+    m_wireColorBtn->setFallbackColor(pal.color(QPalette::Link));
+    m_junctionColorBtn->setFallbackColor(pal.color(QPalette::Link));
+    m_symbolColorBtn->setFallbackColor(pal.color(QPalette::WindowText));
+    m_textColorBtn->setFallbackColor(pal.color(QPalette::WindowText));
+    m_netLabelColorBtn->setFallbackColor(pal.color(QPalette::Link));
+    m_selectionColorBtn->setFallbackColor(pal.color(QPalette::Highlight));
+    m_crosshairColorBtn->setFallbackColor(pal.color(QPalette::Highlight));
+
+    const bool isDark = pal.color(QPalette::Base).lightness() < 128;
+    const QColor defHdr = isDark ? pal.color(QPalette::Base).lighter(126)
+                                 : pal.color(QPalette::Base).darker(106);
+    m_cardBgBtn->setFallbackColor(pal.color(QPalette::Base));
+    m_cardHeaderBtn->setFallbackColor(defHdr);
+    m_cardBorderBtn->setFallbackColor(pal.color(QPalette::Mid));
+    m_cardTextBtn->setFallbackColor(pal.color(QPalette::Text));
+}
+
 void PreferencesDialog::refreshAppearancePreview() {
     if (m_previewWidget) {
-        m_previewWidget->setPreviewState(collectAppearance(), m_gridStepSpin->value());
+        const QString tid = m_uiThemeCombo ? m_uiThemeCombo->currentData().toString()
+                                           : AppTheme::defaultThemeId();
+        const QString fFam = m_fontCombo ? m_fontCombo->currentFont().family()
+                                         : AppTheme::defaultFontFamily();
+        const int fSize = m_fontSizeSpin ? m_fontSizeSpin->value() : AppTheme::defaultFontSize();
+        m_previewWidget->setPreviewState(collectAppearance(), m_gridStepSpin->value(),
+                                         AppTheme::paletteForTheme(tid),
+                                         AppTheme::buildFont(fFam, fSize));
     }
 }
 
@@ -1115,6 +1222,11 @@ AppPreferences PreferencesDialog::preferences() const {
     prefs.showScrollBars = m_showScrollBarsCheck->isChecked();
     prefs.uiLanguage =
         m_languageCombo ? m_languageCombo->currentData().toString() : QStringLiteral("system");
+    prefs.uiTheme = m_uiThemeCombo ? m_uiThemeCombo->currentData().toString()
+                                   : AppTheme::defaultThemeId();
+    prefs.fontFamily = m_fontCombo ? m_fontCombo->currentFont().family()
+                                   : AppTheme::defaultFontFamily();
+    prefs.fontSize = m_fontSizeSpin ? m_fontSizeSpin->value() : AppTheme::defaultFontSize();
     prefs.gridStep = m_gridStepSpin->value();
     prefs.kateViMode = m_viModeCheck->isChecked();
     prefs.appearance = collectAppearance();

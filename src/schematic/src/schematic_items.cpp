@@ -783,7 +783,7 @@ QFont codeBlockBadgeFont() {
 }
 
 QFont codeBlockBodyFont() {
-    QFont f = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    QFont f = QApplication::font();
     f.setPointSizeF(8.5);
     return f;
 }

@@ -50,27 +50,29 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
             &PlotWorkspace::onAnalysisSelectionChanged);
     toolbar->addWidget(m_analysisCombo);
 
+    auto addThemedAction = [&](const QString &iconName, const QString &text, auto slot) {
+        QAction *act = toolbar->addAction(QIcon::fromTheme(iconName), text, this, slot);
+        act->setProperty("qucsse_icon_name", iconName);
+        return act;
+    };
+
     toolbar->addSeparator();
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("tab-new")), tr("+ Plot"), this,
-                       &PlotWorkspace::onNewPlotTab);
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("office-chart-line")), tr("+ Bode"), this,
-                       &PlotWorkspace::onNewBodeTab);
+    addThemedAction(QStringLiteral("tab-new"), tr("+ Plot"), &PlotWorkspace::onNewPlotTab);
+    addThemedAction(QStringLiteral("office-chart-line"), tr("+ Bode"), &PlotWorkspace::onNewBodeTab);
     toolbar->addAction(tr("+ Polar"), this, &PlotWorkspace::onNewPolarTab);
     toolbar->addAction(tr("+ Smith"), this, &PlotWorkspace::onNewSmithTab);
     toolbar->addAction(tr("+ FFT"), this, &PlotWorkspace::onNewFftTab);
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("view-form-table")), tr("+ Table"), this,
-                       &PlotWorkspace::onNewTableTab);
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("view-split-top-bottom")), tr("+ Pane"),
-                       this, &PlotWorkspace::onAddStackedPane);
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("insert-image")), tr("Embed"), this,
-                       &PlotWorkspace::onEmbedActivePlot);
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("zoom-fit-best")), tr("Fit"), this,
-                       &PlotWorkspace::onFitView);
+    addThemedAction(QStringLiteral("view-form-table"), tr("+ Table"), &PlotWorkspace::onNewTableTab);
+    addThemedAction(QStringLiteral("view-split-top-bottom"), tr("+ Pane"),
+                    &PlotWorkspace::onAddStackedPane);
+    addThemedAction(QStringLiteral("insert-image"), tr("Embed"), &PlotWorkspace::onEmbedActivePlot);
+    addThemedAction(QStringLiteral("zoom-fit-best"), tr("Fit"), &PlotWorkspace::onFitView);
 
     toolbar->addSeparator();
     m_cursorsBtn = new QToolButton(this);
     m_cursorsBtn->setText(tr("Cursors"));
     m_cursorsBtn->setIcon(QIcon::fromTheme(QStringLiteral("crosshairs")));
+    m_cursorsBtn->setProperty("qucsse_icon_name", QStringLiteral("crosshairs"));
     m_cursorsBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_cursorsBtn->setCheckable(true);
     connect(m_cursorsBtn, &QToolButton::toggled, this, &PlotWorkspace::onCursorsToggled);
@@ -89,8 +91,8 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     toolbar->addWidget(m_presetCombo);
 
     toolbar->addSeparator();
-    toolbar->addAction(QIcon::fromTheme(QStringLiteral("document-export")), tr("Export..."), this,
-                       &PlotWorkspace::onExportClicked);
+    addThemedAction(QStringLiteral("document-export"), tr("Export..."),
+                    &PlotWorkspace::onExportClicked);
 
     rootLayout->addWidget(toolbar);
 
