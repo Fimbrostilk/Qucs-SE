@@ -2,6 +2,9 @@
 
 #include <QJsonArray>
 
+#include <algorithm>
+#include <cmath>
+
 namespace qucsse::plotting {
 
 namespace {
@@ -142,7 +145,8 @@ std::optional<PlotFigureConfig> PlotSerializer::fromJson(const QJsonObject &obj)
     cfg.xAxis = axisFromJson(obj.value(QStringLiteral("xAxis")).toObject());
     cfg.themePreset = stringToThemePreset(obj.value(QStringLiteral("themePreset")).toString());
     cfg.isBodeCoupled = obj.value(QStringLiteral("isBodeCoupled")).toBool(false);
-    cfg.smithZ0 = obj.value(QStringLiteral("smithZ0")).toDouble(50.0);
+    const double rawZ0 = obj.value(QStringLiteral("smithZ0")).toDouble(50.0);
+    cfg.smithZ0 = (std::isfinite(rawZ0) && rawZ0 > 0.0) ? rawZ0 : 50.0;
     cfg.smithInputIsImpedance = obj.value(QStringLiteral("smithInputIsImpedance")).toBool(false);
 
     for (const QJsonValue &pv : obj.value(QStringLiteral("panes")).toArray()) {
@@ -162,10 +166,11 @@ std::optional<PlotFigureConfig> PlotSerializer::fromJson(const QJsonObject &obj)
             tr.expression = to.value(QStringLiteral("expression")).toString();
             tr.label = to.value(QStringLiteral("label")).toString();
             tr.color = QColor(to.value(QStringLiteral("color")).toString(QStringLiteral("#005AB5")));
-            tr.lineWidth = to.value(QStringLiteral("lineWidth")).toDouble(2.0);
-            tr.lineStyle = static_cast<LineStyle>(to.value(QStringLiteral("lineStyle")).toInt(0));
-            tr.markerStyle =
-                static_cast<MarkerStyle>(to.value(QStringLiteral("markerStyle")).toInt(0));
+            tr.lineWidth = std::clamp(to.value(QStringLiteral("lineWidth")).toDouble(2.0), 0.2, 12.0);
+            const int rawLineStyle = to.value(QStringLiteral("lineStyle")).toInt(0);
+            tr.lineStyle = static_cast<LineStyle>(std::clamp(rawLineStyle, 0, 3));
+            const int rawMarkerStyle = to.value(QStringLiteral("markerStyle")).toInt(0);
+            tr.markerStyle = static_cast<MarkerStyle>(std::clamp(rawMarkerStyle, 0, 4));
             tr.visible = to.value(QStringLiteral("visible")).toBool(true);
             pane.traces.push_back(std::move(tr));
         }

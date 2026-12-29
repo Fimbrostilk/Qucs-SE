@@ -72,6 +72,13 @@ private slots:
     void onAxisSettingsEdited();
 
 private:
+    enum class DerivedPlotKind { Bode, Polar, Smith, Fft };
+
+    QWidget *buildToolbar();
+    QWidget *buildSidebar();
+    QWidget *buildReadoutArea();
+    void createDerivedFigureTab(DerivedPlotKind kind);
+    void syncTraceStyleControls(const TraceConfig &trace);
     PlotCanvasWidget *activeCanvas() const;
     const simulation::SimulationPlot *findPlotByName(const QString &plotName) const;
     const simulation::SimulationPlot *selectedAnalysisPlot() const;

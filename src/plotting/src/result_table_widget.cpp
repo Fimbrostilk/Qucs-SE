@@ -5,13 +5,13 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
-#include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -83,11 +83,15 @@ ResultTableTabWidget::ResultTableTabWidget(QWidget *parent) : QWidget(parent) {
 
 void ResultTableTabWidget::setTableConfig(core::ResultTableInstance config) {
     m_config = std::move(config);
-    const int idx = m_formatCombo->findData(static_cast<int>(m_config.complexFormat));
-    if (idx >= 0) {
-        m_formatCombo->setCurrentIndex(idx);
+    {
+        const QSignalBlocker b1(m_formatCombo);
+        const QSignalBlocker b2(m_precisionSpin);
+        const int idx = m_formatCombo->findData(static_cast<int>(m_config.complexFormat));
+        if (idx >= 0) {
+            m_formatCombo->setCurrentIndex(idx);
+        }
+        m_precisionSpin->setValue(m_config.precision);
     }
-    m_precisionSpin->setValue(m_config.precision);
     rebuildView();
 }
 

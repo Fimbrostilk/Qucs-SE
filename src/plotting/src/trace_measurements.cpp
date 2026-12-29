@@ -105,32 +105,65 @@ bool TraceMeasurements::sampleAtX(const EvaluatedTrace &trace, double xQuery, do
     if (!trace.valid || trace.x.isEmpty() || trace.x.size() != trace.y.size()) {
         return false;
     }
-    if (trace.x.size() == 1) {
+    const qsizetype n = trace.x.size();
+    if (n == 1) {
         outY = trace.y.first();
-        return true;
-    }
-    if (xQuery <= trace.x.first()) {
-        outY = trace.y.first();
-        return true;
-    }
-    if (xQuery >= trace.x.last()) {
-        outY = trace.y.last();
         return true;
     }
 
-    const auto it = std::lower_bound(trace.x.cbegin(), trace.x.cend(), xQuery);
-    const qsizetype idx = std::distance(trace.x.cbegin(), it);
-    if (idx <= 0) {
-        outY = trace.y.first();
+    // Check monotonic ascending (common case: transient, AC, forward DC)
+    const bool ascending = (trace.x.last() > trace.x.first());
+    bool strictlyMonotonic = true;
+    for (qsizetype i = 1; i < n; ++i) {
+        if (ascending ? (trace.x.at(i) < trace.x.at(i - 1))
+                      : (trace.x.at(i) > trace.x.at(i - 1))) {
+            strictlyMonotonic = false;
+            break;
+        }
+    }
+
+    if (strictlyMonotonic && ascending) {
+        if (xQuery <= trace.x.first()) {
+            outY = trace.y.first();
+            return true;
+        }
+        if (xQuery >= trace.x.last()) {
+            outY = trace.y.last();
+            return true;
+        }
+        const auto it = std::lower_bound(trace.x.cbegin(), trace.x.cend(), xQuery);
+        const qsizetype idx = std::distance(trace.x.cbegin(), it);
+        if (idx <= 0) {
+            outY = trace.y.first();
+            return true;
+        }
+        const double x0 = trace.x.at(idx - 1);
+        const double x1 = trace.x.at(idx);
+        const double dx = x1 - x0;
+        const double t = (std::abs(dx) > 1e-30) ? ((xQuery - x0) / dx) : 0.0;
+        outY = trace.y.at(idx - 1) + t * (trace.y.at(idx) - trace.y.at(idx - 1));
         return true;
     }
-    const double x0 = trace.x.at(idx - 1);
-    const double x1 = trace.x.at(idx);
-    const double y0 = trace.y.at(idx - 1);
-    const double y1 = trace.y.at(idx);
-    const double dx = x1 - x0;
-    const double t = (std::abs(dx) > 1e-30) ? ((xQuery - x0) / dx) : 0.0;
-    outY = y0 + t * (y1 - y0);
+
+    // Descending or non-monotonic X: find first bracketing segment, else nearest sample
+    qsizetype nearestIdx = 0;
+    double nearestDist = std::abs(trace.x.at(0) - xQuery);
+    for (qsizetype i = 1; i < n; ++i) {
+        const double x0 = trace.x.at(i - 1);
+        const double x1 = trace.x.at(i);
+        if ((x0 <= xQuery && xQuery <= x1) || (x1 <= xQuery && xQuery <= x0)) {
+            const double dx = x1 - x0;
+            const double t = (std::abs(dx) > 1e-30) ? ((xQuery - x0) / dx) : 0.0;
+            outY = trace.y.at(i - 1) + t * (trace.y.at(i) - trace.y.at(i - 1));
+            return true;
+        }
+        const double d = std::abs(x1 - xQuery);
+        if (d < nearestDist) {
+            nearestDist = d;
+            nearestIdx = i;
+        }
+    }
+    outY = trace.y.at(nearestIdx);
     return true;
 }
 

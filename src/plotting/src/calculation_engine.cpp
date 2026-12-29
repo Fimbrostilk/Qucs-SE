@@ -51,7 +51,10 @@ CalculationContext CalculationEngine::evaluateEquations(
             tr.y = {meas.realValue};
         }
         ctx.variablesByLowerName.insert(meas.name.toLower(), tr);
-        ctx.orderedVariables.push_back({meas.name, QStringLiteral("(ngspice)"), tr});
+        const QString srcLabel = meas.source.trimmed().isEmpty()
+                                     ? QStringLiteral("(sim)")
+                                     : QStringLiteral("(%1)").arg(meas.source.trimmed());
+        ctx.orderedVariables.push_back({meas.name, srcLabel, tr});
     }
 
     // Collect enabled Equations blocks sorted by order
@@ -68,9 +71,10 @@ CalculationContext CalculationEngine::evaluateEquations(
 
     static const QRegularExpression assignRe(
         QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(.+)$"));
+    static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
 
     for (const auto *cb : eqBlocks) {
-        const QStringList lines = cb->code.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+        const QStringList lines = cb->code.split(lineSplitRe);
         for (const QString &rawLine : lines) {
             const QString trimmed = rawLine.trimmed();
             if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('*')) ||
@@ -237,9 +241,15 @@ QString CalculationEngine::toLatexTabular(const EvaluatedResultTable &table,
     }
     auto escTex = [](QString s) {
         s.replace(QStringLiteral("\\"), QStringLiteral("\\textbackslash{}"));
+        s.replace(QStringLiteral("{"), QStringLiteral("\\{"));
+        s.replace(QStringLiteral("}"), QStringLiteral("\\}"));
         s.replace(QStringLiteral("_"), QStringLiteral("\\_"));
         s.replace(QStringLiteral("%"), QStringLiteral("\\%"));
         s.replace(QStringLiteral("&"), QStringLiteral("\\&"));
+        s.replace(QStringLiteral("#"), QStringLiteral("\\#"));
+        s.replace(QStringLiteral("$"), QStringLiteral("\\$"));
+        s.replace(QStringLiteral("^"), QStringLiteral("\\textasciicircum{}"));
+        s.replace(QStringLiteral("~"), QStringLiteral("\\textasciitilde{}"));
         s.replace(QStringLiteral("∠"), QStringLiteral("$\\angle$"));
         s.replace(QStringLiteral("°"), QStringLiteral("$^\\circ$"));
         s.replace(QStringLiteral("Ω"), QStringLiteral("$\\Omega$"));

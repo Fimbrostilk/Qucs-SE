@@ -37,6 +37,10 @@ public:
     PlotFigureConfig &mutableFigureConfig() { return m_config; }
     const EvaluatedFigure &evaluatedFigure() const { return m_evaluated; }
 
+    void setFigure(PlotFigureConfig config,
+                   const simulation::SimulationPlot *plot,
+                   const simulation::SimulationDataset *dataset,
+                   const QMap<QString, EvaluatedTrace> *extraVars);
     void setFigureConfig(PlotFigureConfig config);
     void setSourcePlot(const simulation::SimulationPlot *plot);
     void setEvaluationContext(const simulation::SimulationDataset *dataset,

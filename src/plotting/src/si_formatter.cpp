@@ -1,6 +1,8 @@
 #include "qucsse/plotting/si_formatter.h"
 
+#include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace qucsse::plotting {
 
@@ -17,7 +19,8 @@ constexpr SiPrefix kPrefixes[] = {
 };
 
 QString trimTrailingZeros(QString s) {
-    if (!s.contains(QLatin1Char('.'))) {
+    if (!s.contains(QLatin1Char('.')) ||
+        s.contains(QLatin1Char('e'), Qt::CaseInsensitive)) {
         return s;
     }
     while (s.endsWith(QLatin1Char('0'))) {
@@ -70,7 +73,7 @@ QString SiFormatter::formatComplex(std::complex<double> value,
                                    core::ComplexFormat fmt,
                                    const QString &unit,
                                    int precision) {
-    constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
+    constexpr double kRadToDeg = 180.0 / std::numbers::pi;
     const double re = value.real();
     const double im = value.imag();
     if (!std::isfinite(re) || !std::isfinite(im)) {
@@ -126,11 +129,7 @@ QString SiFormatter::formatTick(double value, bool isLogAxis) {
     if (std::abs(value) < 1e-18) {
         return QStringLiteral("0");
     }
-
-    if (isLogAxis) {
-        return format(value, {}, 3);
-    }
-    return format(value, {}, 3);
+    return format(value, {}, isLogAxis ? 2 : 3);
 }
 
 QString SiFormatter::inferUnitFromType(const QString &vectorType) {

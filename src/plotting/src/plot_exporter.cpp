@@ -114,6 +114,9 @@ bool PlotExporter::exportSvg(const QString &filePath,
         }
         return false;
     }
+    if (qApp) {
+        painter.setFont(QApplication::font());
+    }
 
     const PlotFigureConfig cfg = prepareExportConfig(config, forcePublicationLight);
     PlotRenderer::render(&painter, QRectF(QPointF(0.0, 0.0), QSizeF(effectiveSize)), cfg, evaluated,

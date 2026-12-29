@@ -5,13 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <numbers>
 #include <vector>
 
 namespace qucsse::plotting {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 
 void fftRadix2(std::vector<std::complex<double>> &a) {
     const size_t n = a.size();

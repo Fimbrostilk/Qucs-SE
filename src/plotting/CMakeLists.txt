@@ -19,6 +19,7 @@ add_library(qucsse_plotting STATIC
     src/plot_model.cpp
     src/plot_serializer.cpp
     src/plot_renderer.cpp
+    src/plot_renderer_polar_smith.cpp
     src/plot_exporter.cpp
     src/plot_canvas_widget.cpp
     src/result_table_widget.cpp

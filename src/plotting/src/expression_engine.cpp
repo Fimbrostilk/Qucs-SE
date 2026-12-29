@@ -7,12 +7,60 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <numbers>
 
 namespace qucsse::plotting {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
+
+bool isGroundNodeName(const QString &name) {
+    return name == QStringLiteral("0") ||
+           name.compare(QStringLiteral("gnd"), Qt::CaseInsensitive) == 0;
+}
+
+bool parseSpiceSiSuffix(const QString &suf, double &outScale) {
+    const QString low = suf.toLower();
+    if (low == QStringLiteral("meg")) {
+        outScale = 1e6;
+        return true;
+    }
+    if (low == QStringLiteral("t")) {
+        outScale = 1e12;
+        return true;
+    }
+    if (low == QStringLiteral("g")) {
+        outScale = 1e9;
+        return true;
+    }
+    if (low == QStringLiteral("k")) {
+        outScale = 1e3;
+        return true;
+    }
+    if (low == QStringLiteral("m")) {
+        // Unified SPICE convention: both 'm' and 'M' mean milli (1e-3); mega is 'Meg'.
+        outScale = 1e-3;
+        return true;
+    }
+    if (low == QStringLiteral("u") || suf == QStringLiteral("µ") || suf == QStringLiteral("μ")) {
+        outScale = 1e-6;
+        return true;
+    }
+    if (low == QStringLiteral("n")) {
+        outScale = 1e-9;
+        return true;
+    }
+    if (low == QStringLiteral("p")) {
+        outScale = 1e-12;
+        return true;
+    }
+    if (low == QStringLiteral("f")) {
+        outScale = 1e-15;
+        return true;
+    }
+    return false;
+}
 
 struct EvalValue {
     bool isComplex = false;
@@ -41,16 +89,29 @@ struct EvalValue {
 
     std::complex<double> atComplex(qsizetype i) const {
         if (isComplex) {
-            return complexVals.at(std::min(i, complexVals.size() - 1));
+            if (complexVals.isEmpty()) {
+                return {0.0, 0.0};
+            }
+            return complexVals.at(std::clamp<qsizetype>(i, 0, complexVals.size() - 1));
         }
-        return std::complex<double>(realVals.at(std::min(i, realVals.size() - 1)), 0.0);
+        if (realVals.isEmpty()) {
+            return {0.0, 0.0};
+        }
+        return std::complex<double>(realVals.at(std::clamp<qsizetype>(i, 0, realVals.size() - 1)),
+                                    0.0);
     }
 
     double atReal(qsizetype i) const {
         if (isComplex) {
-            return std::abs(complexVals.at(std::min(i, complexVals.size() - 1)));
+            if (complexVals.isEmpty()) {
+                return 0.0;
+            }
+            return std::abs(complexVals.at(std::clamp<qsizetype>(i, 0, complexVals.size() - 1)));
         }
-        return realVals.at(std::min(i, realVals.size() - 1));
+        if (realVals.isEmpty()) {
+            return 0.0;
+        }
+        return realVals.at(std::clamp<qsizetype>(i, 0, realVals.size() - 1));
     }
 };
 
@@ -251,37 +312,21 @@ private:
             return {};
         }
 
-        // Optional SI suffix (e.g., 1k, 100n, 1Meg, 10u, 5m) or imaginary 'j'
+        // Optional SPICE SI suffix (1k, 100n, 1Meg, 10u/10µ, 5m/5M) or imaginary 'j'
         const qsizetype sufStart = m_pos;
-        while (m_pos < m_expr.size() && m_expr.at(m_pos).isLetter()) {
+        while (m_pos < m_expr.size() &&
+               (m_expr.at(m_pos).isLetter() || m_expr.at(m_pos) == QChar(0x00B5) ||
+                m_expr.at(m_pos) == QChar(0x03BC))) {
             ++m_pos;
         }
         if (m_pos > sufStart) {
             const QString suf = m_expr.mid(sufStart, m_pos - sufStart);
-            const QString low = suf.toLower();
-            if (low == QStringLiteral("j")) {
+            if (suf.compare(QStringLiteral("j"), Qt::CaseInsensitive) == 0) {
                 return EvalValue::complexScalar({0.0, val}, m_n);
             }
-            if (low == QStringLiteral("meg")) {
-                val *= 1e6;
-            } else if (suf == QStringLiteral("M")) {
-                val *= 1e6;
-            } else if (low == QStringLiteral("k")) {
-                val *= 1e3;
-            } else if (low == QStringLiteral("g")) {
-                val *= 1e9;
-            } else if (low == QStringLiteral("t")) {
-                val *= 1e12;
-            } else if (suf == QStringLiteral("m")) {
-                val *= 1e-3;
-            } else if (low == QStringLiteral("u")) {
-                val *= 1e-6;
-            } else if (low == QStringLiteral("n")) {
-                val *= 1e-9;
-            } else if (low == QStringLiteral("p")) {
-                val *= 1e-12;
-            } else if (low == QStringLiteral("f")) {
-                val *= 1e-15;
+            double scale = 1.0;
+            if (parseSpiceSiSuffix(suf, scale)) {
+                val *= scale;
             } else {
                 m_pos = sufStart;
             }
@@ -350,18 +395,20 @@ private:
                 if (low == QStringLiteral("v") && inside.contains(QLatin1Char(',')) && targetPlot) {
                     const QStringList nodes = inside.split(QLatin1Char(','));
                     if (nodes.size() == 2) {
-                        const QString vaName = QStringLiteral("v(%1)").arg(nodes.at(0).trimmed());
-                        const QString vbName = QStringLiteral("v(%1)").arg(nodes.at(1).trimmed());
-                        const bool hasA = (nodes.at(0).trimmed() == QStringLiteral("0") ||
+                        const QString nodeA = nodes.at(0).trimmed();
+                        const QString nodeB = nodes.at(1).trimmed();
+                        const QString vaName = QStringLiteral("v(%1)").arg(nodeA);
+                        const QString vbName = QStringLiteral("v(%1)").arg(nodeB);
+                        const bool hasA = (isGroundNodeName(nodeA) ||
                                            targetPlot->findVector(vaName) != nullptr);
-                        const bool hasB = (nodes.at(1).trimmed() == QStringLiteral("0") ||
+                        const bool hasB = (isGroundNodeName(nodeB) ||
                                            targetPlot->findVector(vbName) != nullptr);
                         if (hasA && hasB) {
                             m_pos = closePos + 1;
-                            EvalValue va = (nodes.at(0).trimmed() == QStringLiteral("0"))
+                            EvalValue va = isGroundNodeName(nodeA)
                                                ? EvalValue::scalar(0.0, m_n)
                                                : lookupVectorInPlot(targetPlot, vaName);
-                            EvalValue vb = (nodes.at(1).trimmed() == QStringLiteral("0"))
+                            EvalValue vb = isGroundNodeName(nodeB)
                                                ? EvalValue::scalar(0.0, m_n)
                                                : lookupVectorInPlot(targetPlot, vbName);
                             EvalValue diff = applyBinary(va, vb, QLatin1Char('-'));
@@ -556,11 +603,29 @@ private:
     EvalValue applyBinaryFunction(const QString &fn, const EvalValue &arg1, const EvalValue &arg2) {
         if (fn == QStringLiteral("at") && !m_sweepX.isEmpty()) {
             const double targetX = arg2.atReal(0);
-            // Find nearest / linearly interpolated value at targetX
+            // Linearly interpolate on first bracketing sweep segment; fall back to nearest sample.
             qsizetype bestIdx = 0;
             double bestDist = std::abs(m_sweepX.at(0) - targetX);
             for (qsizetype i = 1; i < m_sweepX.size(); ++i) {
-                const double d = std::abs(m_sweepX.at(i) - targetX);
+                const double x0 = m_sweepX.at(i - 1);
+                const double x1 = m_sweepX.at(i);
+                if ((x0 <= targetX && targetX <= x1) || (x1 <= targetX && targetX <= x0)) {
+                    const double dx = x1 - x0;
+                    const double t = (std::abs(dx) > 1e-30) ? ((targetX - x0) / dx) : 0.0;
+                    if (arg1.isComplex) {
+                        const auto c0 = arg1.atComplex(i - 1);
+                        const auto c1 = arg1.atComplex(i);
+                        EvalValue out = EvalValue::complexScalar(c0 + t * (c1 - c0), m_n);
+                        out.unit = arg1.unit;
+                        return out;
+                    }
+                    const double y0 = arg1.atReal(i - 1);
+                    const double y1 = arg1.atReal(i);
+                    EvalValue out = EvalValue::scalar(y0 + t * (y1 - y0), m_n);
+                    out.unit = arg1.unit;
+                    return out;
+                }
+                const double d = std::abs(x1 - targetX);
                 if (d < bestDist) {
                     bestDist = d;
                     bestIdx = i;
@@ -595,7 +660,8 @@ private:
             return out;
         }
 
-        // Scalar reductions across sweep
+        // Scalar reductions across sweep (trapezoidal integration for mean/avg/rms
+        // matching TraceMeasurements::compute on adaptive SPICE timesteps).
         if (fn == QStringLiteral("min") || fn == QStringLiteral("max") ||
             fn == QStringLiteral("vpp") || fn == QStringLiteral("pp") ||
             fn == QStringLiteral("mean") || fn == QStringLiteral("avg") ||
@@ -604,33 +670,35 @@ private:
             double maxV = minV;
             double sum = 0.0;
             double sumSq = 0.0;
+            double sumArea = 0.0;
+            double sumSqArea = 0.0;
+            double totalDx = 0.0;
+            const bool hasSweepX = (m_sweepX.size() == m_n && m_n >= 2);
             for (qsizetype i = 0; i < m_n; ++i) {
                 const double v = arg.atReal(i);
                 minV = std::min(minV, v);
                 maxV = std::max(maxV, v);
                 sum += v;
                 sumSq += v * v;
+                if (hasSweepX && i > 0) {
+                    const double dx = m_sweepX.at(i) - m_sweepX.at(i - 1);
+                    if (dx > 0.0) {
+                        const double v0 = arg.atReal(i - 1);
+                        sumArea += 0.5 * (v0 + v) * dx;
+                        sumSqArea += 0.5 * (v0 * v0 + v * v) * dx;
+                        totalDx += dx;
+                    }
+                }
             }
             double res = 0.0;
             if (fn == QStringLiteral("min")) res = minV;
             else if (fn == QStringLiteral("max")) res = maxV;
             else if (fn == QStringLiteral("vpp") || fn == QStringLiteral("pp")) res = maxV - minV;
             else if (fn == QStringLiteral("mean") || fn == QStringLiteral("avg"))
-                res = sum / static_cast<double>(m_n);
+                res = (totalDx > 1e-30) ? (sumArea / totalDx) : (sum / static_cast<double>(m_n));
             else if (fn == QStringLiteral("rms")) {
-                if (m_sweepX.size() == m_n && m_n >= 2 &&
-                    std::abs(m_sweepX.last() - m_sweepX.first()) > 1e-30) {
-                    double integSq = 0.0;
-                    for (qsizetype i = 1; i < m_n; ++i) {
-                        const double dx = m_sweepX.at(i) - m_sweepX.at(i - 1);
-                        const double v0 = arg.atReal(i - 1);
-                        const double v1 = arg.atReal(i);
-                        integSq += 0.5 * (v0 * v0 + v1 * v1) * dx;
-                    }
-                    res = std::sqrt(std::max(0.0, integSq / (m_sweepX.last() - m_sweepX.first())));
-                } else {
-                    res = std::sqrt(sumSq / static_cast<double>(m_n));
-                }
+                res = (totalDx > 1e-30) ? std::sqrt(std::max(0.0, sumSqArea / totalDx))
+                                        : std::sqrt(sumSq / static_cast<double>(m_n));
             }
             EvalValue s = EvalValue::scalar(res, m_n);
             s.unit = arg.unit;
@@ -701,26 +769,56 @@ private:
         }
 
         if (fn == QStringLiteral("log10")) {
+            if (arg.isComplex) {
+                out.isComplex = true;
+                out.complexVals.resize(m_n);
+                for (qsizetype i = 0; i < m_n; ++i) out.complexVals[i] = std::log10(arg.atComplex(i));
+                return out;
+            }
             for (qsizetype i = 0; i < m_n; ++i) out.realVals[i] = std::log10(std::max(1e-30, arg.atReal(i)));
             return out;
         }
 
         if (fn == QStringLiteral("ln") || fn == QStringLiteral("log")) {
+            if (arg.isComplex) {
+                out.isComplex = true;
+                out.complexVals.resize(m_n);
+                for (qsizetype i = 0; i < m_n; ++i) out.complexVals[i] = std::log(arg.atComplex(i));
+                return out;
+            }
             for (qsizetype i = 0; i < m_n; ++i) out.realVals[i] = std::log(std::max(1e-30, arg.atReal(i)));
             return out;
         }
 
         if (fn == QStringLiteral("exp")) {
+            if (arg.isComplex) {
+                out.isComplex = true;
+                out.complexVals.resize(m_n);
+                for (qsizetype i = 0; i < m_n; ++i) out.complexVals[i] = std::exp(arg.atComplex(i));
+                return out;
+            }
             for (qsizetype i = 0; i < m_n; ++i) out.realVals[i] = std::exp(arg.atReal(i));
             return out;
         }
 
         if (fn == QStringLiteral("sin")) {
+            if (arg.isComplex) {
+                out.isComplex = true;
+                out.complexVals.resize(m_n);
+                for (qsizetype i = 0; i < m_n; ++i) out.complexVals[i] = std::sin(arg.atComplex(i));
+                return out;
+            }
             for (qsizetype i = 0; i < m_n; ++i) out.realVals[i] = std::sin(arg.atReal(i));
             return out;
         }
 
         if (fn == QStringLiteral("cos")) {
+            if (arg.isComplex) {
+                out.isComplex = true;
+                out.complexVals.resize(m_n);
+                for (qsizetype i = 0; i < m_n; ++i) out.complexVals[i] = std::cos(arg.atComplex(i));
+                return out;
+            }
             for (qsizetype i = 0; i < m_n; ++i) out.realVals[i] = std::cos(arg.atReal(i));
             return out;
         }

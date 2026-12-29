@@ -1,5 +1,7 @@
 #include "qucsse/plotting/plot_canvas_widget.h"
 
+#include "plot_renderer_internal.h"
+
 #include <QEvent>
 #include <QGesture>
 #include <QGestureEvent>
@@ -17,8 +19,10 @@ namespace qucsse::plotting {
 
 namespace {
 
-double safeLog10(double v) {
-    return std::log10(std::max(v, 1e-30));
+using detail::safeLog10;
+
+bool isCircularPlotType(PlotType type) {
+    return type == PlotType::Polar || type == PlotType::Smith;
 }
 
 } // namespace
@@ -28,6 +32,17 @@ PlotCanvasWidget::PlotCanvasWidget(QWidget *parent) : QWidget(parent) {
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(180, 140);
     grabGesture(Qt::PinchGesture);
+}
+
+void PlotCanvasWidget::setFigure(PlotFigureConfig config,
+                                 const simulation::SimulationPlot *plot,
+                                 const simulation::SimulationDataset *dataset,
+                                 const QMap<QString, EvaluatedTrace> *extraVars) {
+    m_config = std::move(config);
+    m_sourcePlot = plot;
+    m_dataset = dataset;
+    m_extraVars = extraVars;
+    reevaluate();
 }
 
 void PlotCanvasWidget::setFigureConfig(PlotFigureConfig config) {
@@ -150,7 +165,7 @@ TraceStats PlotCanvasWidget::currentActiveTraceStats() const {
     const int t = m_cursors.activeTraceIndex;
     if (p >= 0 && p < m_evaluated.panes.size() && t >= 0 &&
         t < m_evaluated.panes.at(p).traces.size()) {
-        const bool useWindow = !m_config.xAxis.autoRange;
+        const bool useWindow = !isCircularPlotType(m_config.plotType) && !m_config.xAxis.autoRange;
         return TraceMeasurements::compute(m_evaluated.panes.at(p).traces.at(t), useWindow,
                                           m_config.xAxis.minVal, m_config.xAxis.maxVal);
     }
@@ -183,7 +198,7 @@ bool PlotCanvasWidget::event(QEvent *event) {
             if (pinch->changeFlags() & QPinchGesture::ScaleFactorChanged) {
                 const qreal sf = pinch->scaleFactor();
                 if (sf > 0.2 && sf < 5.0) {
-                    zoomAtPoint(pinch->centerPoint(), 1.0 / sf);
+                    zoomAtPoint(mapFromGlobal(pinch->centerPoint()), 1.0 / sf);
                 }
             }
             event->accept();
@@ -204,6 +219,9 @@ void PlotCanvasWidget::paintEvent(QPaintEvent * /*event*/) {
 }
 
 void PlotCanvasWidget::zoomAtPoint(const QPointF &pos, double scaleFactor) {
+    if (isCircularPlotType(m_config.plotType)) {
+        return;
+    }
     const int paneIdx = m_lastLayout.paneAtY(pos.y());
     if (paneIdx < 0 || paneIdx >= m_lastLayout.paneRects.size()) {
         return;
@@ -258,6 +276,9 @@ void PlotCanvasWidget::zoomAtPoint(const QPointF &pos, double scaleFactor) {
 }
 
 void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
+    if (isCircularPlotType(m_config.plotType)) {
+        return;
+    }
     const int paneIdx = m_lastLayout.paneAtY(event->position().y());
     if (paneIdx < 0 || paneIdx >= m_lastLayout.paneRects.size()) {
         return;
@@ -305,6 +326,9 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
 }
 
 void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
+    if (isCircularPlotType(m_config.plotType)) {
+        return;
+    }
     if (m_dragAction == DragAction::None) {
         if (m_cursors.enabled && !m_lastLayout.paneRects.isEmpty()) {
             const QRectF &pr = m_lastLayout.paneRects.first();
@@ -427,6 +451,10 @@ void PlotCanvasWidget::mouseDoubleClickEvent(QMouseEvent *event) {
 }
 
 void PlotCanvasWidget::wheelEvent(QWheelEvent *event) {
+    if (isCircularPlotType(m_config.plotType)) {
+        QWidget::wheelEvent(event);
+        return;
+    }
     const QPoint delta = event->angleDelta();
     if (delta.y() == 0) {
         QWidget::wheelEvent(event);
