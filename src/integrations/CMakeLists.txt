@@ -4,6 +4,10 @@ set(INTEGRATIONS_SOURCES
     include/qucsse/integrations/file_browser_host.h
     include/qucsse/integrations/syntax_highlight_service.h
     include/qucsse/integrations/python_bridge.h
+    src/editor_shared_helpers.h
+    src/editor_shared_helpers.cpp
+    src/portable_code_editor.h
+    src/portable_code_editor.cpp
     src/code_cell_editor.cpp
     src/fallback_text_editor_host.h
     src/fallback_text_editor_host.cpp

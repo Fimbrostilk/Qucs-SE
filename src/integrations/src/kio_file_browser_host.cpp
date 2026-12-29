@@ -44,6 +44,7 @@ KioFileBrowserHost::KioFileBrowserHost(QWidget *parentWidget, QObject *parent)
     toolbar->addSeparator();
     auto *openFileManagerAct = toolbar->addAction(
         QIcon::fromTheme(QStringLiteral("system-file-manager")), tr("Open in File Manager"));
+    openFileManagerAct->setProperty("qucsse_icon_name", QStringLiteral("system-file-manager"));
     openFileManagerAct->setToolTip(tr("Open or highlight current selection in File Manager"));
     connect(openFileManagerAct, &QAction::triggered, this, [this]() {
         const KFileItemList selected = m_dirOperator->selectedItems();

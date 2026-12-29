@@ -59,6 +59,7 @@ signals:
 private:
     bool ensureStarted(QString *errorMessage = nullptr);
     void onReadyReadStdout();
+    void onReadyReadStderr();
     void onProcessFinished();
     void failAllPending(const QString &reason);
 
@@ -67,6 +68,7 @@ private:
     PythonEnvironmentInfo m_envInfo;
     QProcess *m_process = nullptr;
     QByteArray m_stdoutBuffer;
+    QByteArray m_stderrTail;
     quint64 m_nextRequestId = 1;
     quint64 m_pendingPingId = 0;
     QSet<quint64> m_pendingIds;

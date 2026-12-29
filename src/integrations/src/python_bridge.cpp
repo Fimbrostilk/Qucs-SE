@@ -8,6 +8,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QStringList>
 
 namespace qucsse::integrations {
@@ -415,10 +416,12 @@ bool PythonBridge::ensureStarted(QString *errorMessage) {
         m_process = nullptr;
     }
     m_stdoutBuffer.clear();
+    m_stderrTail.clear();
 
     m_process = new QProcess(this);
     m_process->setProcessEnvironment(buildWorkerEnvironment(m_latexBinDir));
     connect(m_process, &QProcess::readyReadStandardOutput, this, &PythonBridge::onReadyReadStdout);
+    connect(m_process, &QProcess::readyReadStandardError, this, &PythonBridge::onReadyReadStderr);
     connect(m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
             &PythonBridge::onProcessFinished);
 
@@ -452,7 +455,13 @@ quint64 PythonBridge::sendRequest(const QString &method, const QJsonObject &para
     const quint64 reqId = m_nextRequestId++;
     QString startErr;
     if (!ensureStarted(&startErr)) {
-        emit responseReceived(reqId, {}, startErr);
+        // Defer error delivery so callers can register reqId before receiving responseReceived.
+        QTimer::singleShot(0, this, [this, reqId, startErr]() {
+            if (reqId == m_pendingPingId && reqId != 0) {
+                m_pendingPingId = 0;
+            }
+            emit responseReceived(reqId, {}, startErr);
+        });
         return reqId;
     }
 
@@ -478,6 +487,7 @@ void PythonBridge::interrupt() {
         m_process = nullptr;
     }
     m_stdoutBuffer.clear();
+    m_stderrTail.clear();
     failAllPending(QStringLiteral("Execution interrupted by user."));
     emit workerStateChanged(false);
     ping();
@@ -507,6 +517,7 @@ void PythonBridge::stop() {
     m_process->deleteLater();
     m_process = nullptr;
     m_stdoutBuffer.clear();
+    m_stderrTail.clear();
     failAllPending(QStringLiteral("Python worker stopped."));
     emit workerStateChanged(false);
 }
@@ -562,14 +573,30 @@ void PythonBridge::onReadyReadStdout() {
     }
 }
 
-void PythonBridge::onProcessFinished() {
-    QString errMsg = QStringLiteral("Python worker terminated unexpectedly.");
-    if (m_process) {
-        const QString stderrText = QString::fromUtf8(m_process->readAllStandardError()).trimmed();
-        if (!stderrText.isEmpty()) {
-            errMsg += QLatin1Char('\n') + stderrText;
-        }
+void PythonBridge::onReadyReadStderr() {
+    if (!m_process) {
+        return;
     }
+    const QByteArray chunk = m_process->readAllStandardError();
+    if (chunk.isEmpty()) {
+        return;
+    }
+    // Continuously drain stderr to prevent OS pipe buffer deadlocks, retaining the latest tail.
+    constexpr qsizetype kMaxTailBytes = 16384;
+    m_stderrTail.append(chunk);
+    if (m_stderrTail.size() > kMaxTailBytes) {
+        m_stderrTail = m_stderrTail.right(kMaxTailBytes);
+    }
+}
+
+void PythonBridge::onProcessFinished() {
+    onReadyReadStderr();
+    QString errMsg = QStringLiteral("Python worker terminated unexpectedly.");
+    const QString stderrText = QString::fromUtf8(m_stderrTail).trimmed();
+    if (!stderrText.isEmpty()) {
+        errMsg += QLatin1Char('\n') + stderrText;
+    }
+    m_stderrTail.clear();
     failAllPending(errMsg);
     emit workerStateChanged(false);
 }

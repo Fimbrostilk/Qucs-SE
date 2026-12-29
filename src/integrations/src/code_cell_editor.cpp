@@ -1,5 +1,6 @@
 #include "qucsse/integrations/code_cell_editor.h"
 
+#include "editor_shared_helpers.h"
 #include "fallback_syntax_highlight_service.h"
 
 #include <QAbstractItemView>
@@ -10,138 +11,16 @@
 #include <QFocusEvent>
 #include <QKeyEvent>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScrollBar>
 #include <QStringListModel>
-#include <QSyntaxHighlighter>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QTextOption>
 #include <QWheelEvent>
 
 #include <algorithm>
 
 namespace qucsse::integrations {
-
-namespace {
-
-class CellSyntaxHighlighter final : public QSyntaxHighlighter {
-public:
-    explicit CellSyntaxHighlighter(QTextDocument *doc, QWidget *paletteSource)
-        : QSyntaxHighlighter(doc), m_paletteSource(paletteSource) {}
-
-    void setLanguage(const QString &lang) {
-        m_language = lang;
-        rehighlight();
-    }
-
-protected:
-    void highlightBlock(const QString &text) override {
-        const QPalette pal = m_paletteSource ? m_paletteSource->palette() : QApplication::palette();
-        const bool isDark = pal.color(QPalette::Base).lightness() < 128;
-
-        if (m_language.compare(QStringLiteral("Markdown"), Qt::CaseInsensitive) == 0) {
-            // Lightweight Markdown + inline LaTeX highlighting
-            const QColor headingCol = isDark ? QColor(QStringLiteral("#61afef"))
-                                             : QColor(QStringLiteral("#1565c0"));
-            const QColor codeCol = isDark ? QColor(QStringLiteral("#98c379"))
-                                          : QColor(QStringLiteral("#2e7d32"));
-            const QColor mathCol = isDark ? QColor(QStringLiteral("#c678dd"))
-                                          : QColor(QStringLiteral("#6a1b9a"));
-
-            if (text.trimmed().startsWith(QLatin1Char('#'))) {
-                QTextCharFormat f;
-                f.setForeground(headingCol);
-                f.setFontWeight(QFont::Bold);
-                setFormat(0, static_cast<int>(text.size()), f);
-                return;
-            }
-            static const QRegularExpression codeRe(QStringLiteral("`[^`]+`"));
-            auto cit = codeRe.globalMatch(text);
-            while (cit.hasNext()) {
-                const auto m = cit.next();
-                QTextCharFormat f;
-                f.setForeground(codeCol);
-                setFormat(static_cast<int>(m.capturedStart()),
-                          static_cast<int>(m.capturedLength()), f);
-            }
-            static const QRegularExpression mathRe(QStringLiteral("\\$\\$[^$]+\\$\\$|\\$[^$]+\\$"));
-            auto mit = mathRe.globalMatch(text);
-            while (mit.hasNext()) {
-                const auto m = mit.next();
-                QTextCharFormat f;
-                f.setForeground(mathCol);
-                setFormat(static_cast<int>(m.capturedStart()),
-                          static_cast<int>(m.capturedLength()), f);
-            }
-            return;
-        }
-
-        const QList<SyntaxSpan> spans =
-            FallbackSyntaxHighlightService::highlightSingleLine(text, m_language, pal);
-        for (const auto &sp : spans) {
-            if (sp.start < 0 || sp.length <= 0 || sp.start >= text.size()) {
-                continue;
-            }
-            const int len = std::min(sp.length, static_cast<int>(text.size()) - sp.start);
-            QTextCharFormat fmt;
-            fmt.setForeground(sp.color);
-            if (sp.bold) fmt.setFontWeight(QFont::Bold);
-            if (sp.italic) fmt.setFontItalic(true);
-            setFormat(sp.start, len, fmt);
-        }
-    }
-
-private:
-    QWidget *m_paletteSource = nullptr;
-    QString m_language = QStringLiteral("Python");
-};
-
-QStringList notebookCompletions() {
-    return {
-        QStringLiteral("sch"),
-        QStringLiteral("sch.components"),
-        QStringLiteral("sch.nets"),
-        QStringLiteral("sch.title"),
-        QStringLiteral("sim"),
-        QStringLiteral("sim.ac"),
-        QStringLiteral("sim.tran"),
-        QStringLiteral("sim.dc"),
-        QStringLiteral("sim.freq"),
-        QStringLiteral("sim.time"),
-        QStringLiteral("cct"),
-        QStringLiteral("cct_sym"),
-        QStringLiteral("run_sim("),
-        QStringLiteral("run_sim(overrides={})"),
-        QStringLiteral("set_param("),
-        QStringLiteral("push_display("),
-        QStringLiteral("push_table("),
-        QStringLiteral("push_plot("),
-        QStringLiteral("display("),
-        QStringLiteral("show("),
-        QStringLiteral("import numpy as np"),
-        QStringLiteral("import matplotlib.pyplot as plt"),
-        QStringLiteral("plt.figure("),
-        QStringLiteral("plt.plot("),
-        QStringLiteral("plt.semilogx("),
-        QStringLiteral("plt.grid(True)"),
-        QStringLiteral("plt.xlabel("),
-        QStringLiteral("plt.ylabel("),
-        QStringLiteral("plt.title("),
-        QStringLiteral("plt.legend()"),
-        QStringLiteral("plt.show()"),
-        QStringLiteral("np.abs("),
-        QStringLiteral("np.angle("),
-        QStringLiteral("np.log10("),
-        QStringLiteral("np.linspace("),
-        QStringLiteral("np.logspace("),
-        QStringLiteral("transfer("),
-        QStringLiteral("thevenin("),
-        QStringLiteral("impedance("),
-        QStringLiteral("simplify()"),
-    };
-}
-
-} // namespace
 
 class CodeCellEditor::Gutter final : public QWidget {
 public:
@@ -158,13 +37,14 @@ private:
 CodeCellEditor::CodeCellEditor(QWidget *parent)
     : QPlainTextEdit(parent),
       m_gutter(new Gutter(this)),
-      m_highlighter(new CellSyntaxHighlighter(document(), this)) {
+      m_highlighter(new PortableSyntaxHighlighter(document(), this)) {
     setLineWrapMode(QPlainTextEdit::NoWrap);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
-    m_completionModel = new QStringListModel(notebookCompletions(), this);
+    m_completionModel =
+        new QStringListModel(completionsForLanguage(QStringLiteral("Python"), true), this);
     m_completer = new QCompleter(m_completionModel, this);
     m_completer->setWidget(this);
     m_completer->setCompletionMode(QCompleter::PopupCompletion);
@@ -181,20 +61,54 @@ CodeCellEditor::CodeCellEditor(QWidget *parent)
             &CodeCellEditor::refreshCurrentLineHighlight);
     connect(this, &QPlainTextEdit::textChanged, this, &CodeCellEditor::updateAutoHeight);
 
-    const qreal spaceW = fontMetrics().horizontalAdvance(QLatin1Char(' '));
-    setTabStopDistance(std::max<qreal>(8.0, spaceW * m_tabWidth));
-    updateGutterWidth();
+    PortableEditorConfigHub::instance().addListener(this, [this]() { applyStoredConfig(); });
+
+    setLanguage(QStringLiteral("Python"));
+    applyStoredConfig();
     updateAutoHeight();
 }
 
-void CodeCellEditor::setLanguage(const QString &language) {
-    m_language = language;
-    if (auto *hl = static_cast<CellSyntaxHighlighter *>(m_highlighter)) {
-        hl->setLanguage(language);
+CodeCellEditor::~CodeCellEditor() {
+    PortableEditorConfigHub::instance().removeListener(this);
+}
+
+void CodeCellEditor::applyStoredConfig() {
+    const PortableEditorConfig cfg = PortableEditorConfig::load();
+    m_tabWidth = cfg.tabWidth;
+    m_useSpacesForTabs = cfg.useSpacesForTabs;
+    m_autoIndent = cfg.autoIndent;
+    m_autoComplete = cfg.autoComplete;
+    m_highlightCurrentLine = cfg.highlightCurrentLine;
+    m_highlightMatchingBrackets = cfg.highlightMatchingBrackets;
+    if (!m_lineNumbersExplicit) {
+        m_showLineNumbers = cfg.showLineNumbers;
+        m_gutter->setVisible(m_showLineNumbers);
     }
-    setLineWrapMode(language.compare(QStringLiteral("Markdown"), Qt::CaseInsensitive) == 0
-                        ? QPlainTextEdit::WidgetWidth
-                        : QPlainTextEdit::NoWrap);
+
+    QTextOption opt = document()->defaultTextOption();
+    auto flags = opt.flags();
+    if (cfg.showWhitespace) {
+        flags |= QTextOption::ShowTabsAndSpaces;
+    } else {
+        flags &= ~QTextOption::ShowTabsAndSpaces;
+    }
+    opt.setFlags(flags);
+    document()->setDefaultTextOption(opt);
+
+    const qreal spaceW = fontMetrics().horizontalAdvance(QLatin1Char(' '));
+    setTabStopDistance(std::max<qreal>(8.0, spaceW * m_tabWidth));
+    updateGutterWidth();
+    refreshCurrentLineHighlight();
+}
+
+void CodeCellEditor::setLanguage(const QString &language) {
+    m_language = FallbackSyntaxHighlightService::normalizeLanguage(language);
+    if (auto *hl = static_cast<PortableSyntaxHighlighter *>(m_highlighter)) {
+        hl->setLanguage(m_language);
+    }
+    m_completionModel->setStringList(completionsForLanguage(m_language, true));
+    setLineWrapMode(m_language == QStringLiteral("Markdown") ? QPlainTextEdit::WidgetWidth
+                                                             : QPlainTextEdit::NoWrap);
     updateAutoHeight();
 }
 
@@ -217,66 +131,14 @@ QString CodeCellEditor::viModeStatusText() const {
 }
 
 void CodeCellEditor::setLineNumbersVisible(bool visible) {
+    m_lineNumbersExplicit = true;
     m_showLineNumbers = visible;
     m_gutter->setVisible(visible);
     updateGutterWidth();
 }
 
 void CodeCellEditor::toggleLineComment() {
-    const QString prefix =
-        m_language.compare(QStringLiteral("Markdown"), Qt::CaseInsensitive) == 0
-            ? QStringLiteral("> ")
-            : FallbackSyntaxHighlightService::lineCommentPrefix(m_language);
-    const QString trimmedPrefix = prefix.trimmed();
-
-    QTextCursor cur = textCursor();
-    const int startPos = std::min(cur.anchor(), cur.position());
-    const int endPos = std::max(cur.anchor(), cur.position());
-    QTextBlock startBlock = document()->findBlock(startPos);
-    QTextBlock endBlock = document()->findBlock(endPos);
-    if (endPos > startPos && endBlock.position() == endPos && endBlock.previous().isValid()) {
-        endBlock = endBlock.previous();
-    }
-
-    bool allCommented = true;
-    bool hasNonEmpty = false;
-    for (QTextBlock b = startBlock; b.isValid(); b = b.next()) {
-        if (!b.text().trimmed().isEmpty()) {
-            hasNonEmpty = true;
-            if (!b.text().trimmed().startsWith(trimmedPrefix)) {
-                allCommented = false;
-                break;
-            }
-        }
-        if (b == endBlock) break;
-    }
-    if (!hasNonEmpty) allCommented = false;
-
-    cur.beginEditBlock();
-    for (QTextBlock b = startBlock; b.isValid(); b = b.next()) {
-        const QString line = b.text();
-        int indent = 0;
-        while (indent < line.size() && line.at(indent).isSpace()) ++indent;
-        QTextCursor lc(b);
-        if (allCommented) {
-            if (line.mid(indent).startsWith(prefix)) {
-                lc.setPosition(b.position() + indent);
-                lc.setPosition(b.position() + indent + static_cast<int>(prefix.size()),
-                               QTextCursor::KeepAnchor);
-                lc.removeSelectedText();
-            } else if (line.mid(indent).startsWith(trimmedPrefix)) {
-                lc.setPosition(b.position() + indent);
-                lc.setPosition(b.position() + indent + static_cast<int>(trimmedPrefix.size()),
-                               QTextCursor::KeepAnchor);
-                lc.removeSelectedText();
-            }
-        } else {
-            lc.setPosition(b.position() + indent);
-            lc.insertText(prefix);
-        }
-        if (b == endBlock) break;
-    }
-    cur.endEditBlock();
+    toggleLineCommentOnEdit(this, m_language);
 }
 
 void CodeCellEditor::updateAutoHeight() {
@@ -369,8 +231,8 @@ void CodeCellEditor::updateCursorAppearance() {
 
 void CodeCellEditor::refreshCurrentLineHighlight() {
     QList<QTextEdit::ExtraSelection> extra;
-    if (hasFocus() && !isReadOnly()) {
-        const QPalette pal = palette();
+    const QPalette pal = palette();
+    if (m_highlightCurrentLine && hasFocus() && !isReadOnly()) {
         const bool isDark = pal.color(QPalette::Base).lightness() < 128;
         QTextEdit::ExtraSelection sel;
         QColor c = pal.color(QPalette::Highlight);
@@ -380,6 +242,9 @@ void CodeCellEditor::refreshCurrentLineHighlight() {
         sel.cursor = textCursor();
         sel.cursor.clearSelection();
         extra.push_back(sel);
+    }
+    if (m_highlightMatchingBrackets && hasFocus()) {
+        appendMatchingBracketSelections(this, pal, extra);
     }
     setExtraSelections(extra);
     m_gutter->update();
@@ -444,7 +309,6 @@ void CodeCellEditor::keyPressEvent(QKeyEvent *event) {
     const Qt::KeyboardModifiers mods = event->modifiers();
     const int key = event->key();
 
-    // Jupyter cell execution shortcuts (always active)
     if (key == Qt::Key_Return || key == Qt::Key_Enter) {
         if (mods == Qt::ShiftModifier) {
             emit runCellRequested(true, false);
@@ -469,15 +333,13 @@ void CodeCellEditor::keyPressEvent(QKeyEvent *event) {
             event->accept();
             return;
         }
-        if (key == Qt::Key_Space &&
-            m_language.compare(QStringLiteral("Python"), Qt::CaseInsensitive) == 0) {
+        if (key == Qt::Key_Space && m_language == QStringLiteral("Python")) {
             triggerCompleter(true);
             event->accept();
             return;
         }
     }
 
-    // Harmonized Escape: VI Insert -> VI Normal; VI Normal (or VI off) -> Notebook Command mode
     if (key == Qt::Key_Escape) {
         if (m_viEnabled && m_viInsert) {
             m_viInsert = false;
@@ -497,32 +359,35 @@ void CodeCellEditor::keyPressEvent(QKeyEvent *event) {
         return;
     }
 
-    if (m_viEnabled && !m_viInsert) {
-        if (handleViNonInsertKey(event)) {
-            event->accept();
-            return;
-        }
+    if (m_viEnabled && !m_viInsert && handleViNonInsertKey(event)) {
+        event->accept();
+        return;
     }
 
+    PortableEditorConfig cfg;
+    cfg.tabWidth = m_tabWidth;
+    cfg.useSpacesForTabs = m_useSpacesForTabs;
+    cfg.autoIndent = m_autoIndent;
+
     if (key == Qt::Key_Tab && mods == Qt::NoModifier) {
-        indentSelectionOrTab(true);
+        indentSelectionOrTabOnEdit(this, true, cfg);
         event->accept();
         return;
     }
     if (key == Qt::Key_Backtab || (key == Qt::Key_Tab && mods == Qt::ShiftModifier)) {
-        indentSelectionOrTab(false);
+        indentSelectionOrTabOnEdit(this, false, cfg);
         event->accept();
         return;
     }
-    if ((key == Qt::Key_Return || key == Qt::Key_Enter) && mods == Qt::NoModifier) {
-        handleAutoIndentReturn();
+    if ((key == Qt::Key_Return || key == Qt::Key_Enter) && mods == Qt::NoModifier && m_autoIndent) {
+        autoIndentReturnOnEdit(this, m_language, cfg);
         event->accept();
         return;
     }
 
     QPlainTextEdit::keyPressEvent(event);
 
-    if (m_language.compare(QStringLiteral("Python"), Qt::CaseInsensitive) == 0 &&
+    if (m_autoComplete && m_language == QStringLiteral("Python") &&
         (!m_viEnabled || m_viInsert)) {
         const QString txt = event->text();
         if (!txt.isEmpty() && (txt.at(0).isLetterOrNumber() || txt == QStringLiteral("_") ||
@@ -532,74 +397,6 @@ void CodeCellEditor::keyPressEvent(QKeyEvent *event) {
                    key != Qt::Key_Backspace) {
             m_completer->popup()->hide();
         }
-    }
-}
-
-void CodeCellEditor::handleAutoIndentReturn() {
-    QTextCursor c = textCursor();
-    const QString line = c.block().text();
-    QString indent;
-    for (QChar ch : line) {
-        if (ch == QLatin1Char(' ') || ch == QLatin1Char('\t')) {
-            indent.append(ch);
-        } else {
-            break;
-        }
-    }
-    if (line.left(c.positionInBlock()).trimmed().endsWith(QLatin1Char(':'))) {
-        indent += QString(m_tabWidth, QLatin1Char(' '));
-    }
-    c.beginEditBlock();
-    c.insertText(QLatin1Char('\n') + indent);
-    c.endEditBlock();
-    setTextCursor(c);
-}
-
-void CodeCellEditor::indentSelectionOrTab(bool indent) {
-    QTextCursor cur = textCursor();
-    const QString unit(m_tabWidth, QLatin1Char(' '));
-    if (!cur.hasSelection()) {
-        if (indent) {
-            cur.insertText(unit);
-        } else {
-            unindentBlock(cur.block());
-        }
-        return;
-    }
-    const int startPos = std::min(cur.anchor(), cur.position());
-    const int endPos = std::max(cur.anchor(), cur.position());
-    QTextBlock sb = document()->findBlock(startPos);
-    QTextBlock eb = document()->findBlock(endPos);
-    if (endPos > startPos && eb.position() == endPos && eb.previous().isValid()) {
-        eb = eb.previous();
-    }
-    cur.beginEditBlock();
-    for (QTextBlock b = sb; b.isValid(); b = b.next()) {
-        if (indent) {
-            QTextCursor lc(b);
-            lc.insertText(unit);
-        } else {
-            unindentBlock(b);
-        }
-        if (b == eb) break;
-    }
-    cur.endEditBlock();
-}
-
-void CodeCellEditor::unindentBlock(const QTextBlock &block) {
-    const QString text = block.text();
-    int remove = 0;
-    while (remove < m_tabWidth && remove < text.size() && text.at(remove) == QLatin1Char(' ')) {
-        ++remove;
-    }
-    if (remove == 0 && text.startsWith(QLatin1Char('\t'))) {
-        remove = 1;
-    }
-    if (remove > 0) {
-        QTextCursor lc(block);
-        lc.setPosition(block.position());
-        lc.setPosition(block.position() + remove, QTextCursor::KeepAnchor);
-        lc.removeSelectedText();
     }
 }
 
@@ -680,19 +477,17 @@ bool CodeCellEditor::handleViNonInsertKey(QKeyEvent *event) {
             return true;
         }
         if (op == QLatin1Char('d') && t == QStringLiteral("d")) {
-            QTextCursor c = textCursor();
-            c.beginEditBlock();
-            c.movePosition(QTextCursor::StartOfBlock);
-            m_viRegister = c.block().text() + QLatin1Char('\n');
+            deleteLinesOnEdit(this, 1, false, m_viRegister);
             m_viRegisterLinewise = true;
-            if (c.block().next().isValid()) {
-                c.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor);
-            } else {
-                c.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+            if (auto *cb = QApplication::clipboard()) {
+                cb->setText(m_viRegister);
             }
-            c.removeSelectedText();
-            c.endEditBlock();
-            setTextCursor(c);
+            return true;
+        }
+        if (op == QLatin1Char('c') && t == QStringLiteral("c")) {
+            deleteLinesOnEdit(this, 1, true, m_viRegister);
+            m_viRegisterLinewise = true;
+            enterInsert();
             return true;
         }
         if (op == QLatin1Char('y') && t == QStringLiteral("y")) {
@@ -723,7 +518,8 @@ bool CodeCellEditor::handleViNonInsertKey(QKeyEvent *event) {
     if (t == QStringLiteral("$")) { mv(QTextCursor::EndOfBlock); return true; }
     if (t == QStringLiteral("G")) { mv(QTextCursor::End); mv(QTextCursor::StartOfBlock); return true; }
 
-    if (t == QStringLiteral("d") || t == QStringLiteral("y") || t == QStringLiteral("g")) {
+    if (t == QStringLiteral("d") || t == QStringLiteral("c") || t == QStringLiteral("y") ||
+        t == QStringLiteral("g")) {
         m_viPendingOp = t.at(0);
         return true;
     }
@@ -739,7 +535,11 @@ bool CodeCellEditor::handleViNonInsertKey(QKeyEvent *event) {
     if (t == QStringLiteral("I")) { mv(QTextCursor::StartOfBlock); enterInsert(); return true; }
     if (t == QStringLiteral("o")) {
         mv(QTextCursor::EndOfBlock);
-        handleAutoIndentReturn();
+        PortableEditorConfig cfg;
+        cfg.tabWidth = m_tabWidth;
+        cfg.useSpacesForTabs = m_useSpacesForTabs;
+        cfg.autoIndent = m_autoIndent;
+        autoIndentReturnOnEdit(this, m_language, cfg);
         enterInsert();
         return true;
     }

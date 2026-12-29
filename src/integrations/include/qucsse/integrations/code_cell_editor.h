@@ -10,13 +10,14 @@ class QSyntaxHighlighter;
 namespace qucsse::integrations {
 
 // Lightweight auto-sizing code editor tailored for Jupyter Notebook cells.
-// Shares multi-language syntax highlighting, line numbers, auto-indent,
-// contextual autocompletion, Ctrl+/ comments, and optional VI mode.
+// Shares multi-language syntax highlighting, PortableEditorConfig settings, line numbers,
+// bracket matching, auto-indent, contextual autocompletion, Ctrl+/ comments, and VI mode.
 class CodeCellEditor : public QPlainTextEdit {
     Q_OBJECT
 
 public:
     explicit CodeCellEditor(QWidget *parent = nullptr);
+    ~CodeCellEditor() override;
 
     void setLanguage(const QString &language);
     QString language() const { return m_language; }
@@ -48,15 +49,13 @@ private:
     class Gutter;
     friend class Gutter;
 
+    void applyStoredConfig();
     int gutterWidth() const;
     void paintGutter(QPaintEvent *event);
     void updateGutterWidth();
     void updateGutter(const QRect &rect, int dy);
     void updateCursorAppearance();
     void refreshCurrentLineHighlight();
-    void handleAutoIndentReturn();
-    void indentSelectionOrTab(bool indent);
-    void unindentBlock(const QTextBlock &block);
     QString completionPrefix() const;
     void triggerCompleter(bool forcePopup);
     void insertCompletion(const QString &completion);
@@ -69,6 +68,12 @@ private:
 
     QString m_language = QStringLiteral("Python");
     bool m_showLineNumbers = true;
+    bool m_lineNumbersExplicit = false;
+    bool m_highlightCurrentLine = true;
+    bool m_highlightMatchingBrackets = true;
+    bool m_autoIndent = true;
+    bool m_useSpacesForTabs = true;
+    bool m_autoComplete = true;
     int m_tabWidth = 4;
 
     bool m_viEnabled = false;

@@ -236,6 +236,30 @@ QList<SyntaxSpan> highlightEquationsLine(const QString &line, const SyntaxPalett
     return spans;
 }
 
+QList<SyntaxSpan> highlightMarkdownLine(const QString &line, const SyntaxPalette &c) {
+    QList<SyntaxSpan> spans;
+    const QString trimmed = line.trimmed();
+    if (trimmed.startsWith(QLatin1Char('#'))) {
+        spans.push_back({0, static_cast<int>(line.size()), c.keyword, true, false});
+        return spans;
+    }
+    if (trimmed.startsWith(QLatin1Char('>'))) {
+        spans.push_back({0, static_cast<int>(line.size()), c.comment, false, true});
+        return spans;
+    }
+
+    static const QRegularExpression codeRe(QStringLiteral("`[^`]+`"));
+    static const QRegularExpression mathRe(QStringLiteral("\\$\\$[^$]+\\$\\$|\\$[^$]+\\$"));
+    static const QRegularExpression boldRe(QStringLiteral("\\*\\*[^*]+\\*\\*"));
+    static const QRegularExpression listRe(QStringLiteral("^\\s*([-*+]|[0-9]+\\.)\\s"));
+
+    addRegexMatches(spans, line, listRe, 1, c.accent, true, false);
+    addRegexMatches(spans, line, boldRe, 0, c.builtin, true, false);
+    addRegexMatches(spans, line, codeRe, 0, c.string, false, false);
+    addRegexMatches(spans, line, mathRe, 0, c.func, false, false);
+    return spans;
+}
+
 } // namespace
 
 FallbackSyntaxHighlightService::FallbackSyntaxHighlightService(QObject *parent)
@@ -254,6 +278,9 @@ QString FallbackSyntaxHighlightService::normalizeLanguage(const QString &languag
     if (key.contains(QStringLiteral("equation")) || key == QStringLiteral("math")) {
         return QStringLiteral("Equations");
     }
+    if (key.contains(QStringLiteral("markdown")) || key == QStringLiteral("md")) {
+        return QStringLiteral("Markdown");
+    }
     return QStringLiteral("SPICE");
 }
 
@@ -264,6 +291,9 @@ QString FallbackSyntaxHighlightService::lineCommentPrefix(const QString &languag
     }
     if (norm == QStringLiteral("LaTeX")) {
         return QStringLiteral("% ");
+    }
+    if (norm == QStringLiteral("Markdown")) {
+        return QStringLiteral("> ");
     }
     return QStringLiteral("* ");
 }
@@ -303,6 +333,9 @@ QList<SyntaxSpan> FallbackSyntaxHighlightService::highlightSingleLine(
     if (norm == QStringLiteral("Equations")) {
         return highlightEquationsLine(line, colors);
     }
+    if (norm == QStringLiteral("Markdown")) {
+        return highlightMarkdownLine(line, colors);
+    }
     return highlightSpiceLine(line, colors);
 }
 
@@ -310,8 +343,9 @@ QList<HighlightedCodeLine> FallbackSyntaxHighlightService::highlight(
     const QString &code,
     const QString &language,
     const QPalette &fallbackPalette) const {
+    static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
     QList<HighlightedCodeLine> result;
-    const QStringList lines = code.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+    const QStringList lines = code.split(lineSplitRe);
     result.reserve(lines.size());
     for (const QString &line : lines) {
         HighlightedCodeLine hl;
