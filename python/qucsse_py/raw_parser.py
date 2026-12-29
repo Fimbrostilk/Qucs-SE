@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,6 +13,13 @@ try:
 except ImportError:  # pragma: no cover - optional dependency
     _np = None
 
+_KIND_PATTERNS: Dict[str, re.Pattern[str]] = {
+    "ac": re.compile(r"\bac\b", re.IGNORECASE),
+    "tran": re.compile(r"\b(?:transient|tran)\b", re.IGNORECASE),
+    "dc": re.compile(r"\bdc\b", re.IGNORECASE),
+    "op": re.compile(r"\b(?:operating|op)\b", re.IGNORECASE),
+}
+
 
 @dataclass
 class RawPlot:
@@ -21,6 +29,7 @@ class RawPlot:
     variable_names: List[str]
     variable_units: List[str]
     data: Dict[str, Any] = field(default_factory=dict)
+    date: str = ""
 
     @property
     def is_complex(self) -> bool:
@@ -82,7 +91,11 @@ class RawDataset:
     def __getitem__(self, index_or_name: int | str) -> RawPlot:
         if isinstance(index_or_name, int):
             return self.plots[index_or_name]
-        needle = index_or_name.lower()
+        needle = index_or_name.strip().lower()
+        if needle in _KIND_PATTERNS:
+            matched = self._find_kind(needle)
+            if matched is not None:
+                return matched
         for plot in self.plots:
             if needle in plot.plot_name.lower():
                 return plot
@@ -94,7 +107,7 @@ class RawDataset:
 
     @property
     def tran(self) -> Optional[RawPlot]:
-        return self._find_kind("transient")
+        return self._find_kind("tran")
 
     @property
     def dc(self) -> Optional[RawPlot]:
@@ -102,11 +115,15 @@ class RawDataset:
 
     @property
     def op(self) -> Optional[RawPlot]:
-        return self._find_kind("operating")
+        return self._find_kind("op")
 
-    def _find_kind(self, keyword: str) -> Optional[RawPlot]:
+    def _find_kind(self, kind: str) -> Optional[RawPlot]:
+        pattern = _KIND_PATTERNS.get(kind)
         for plot in self.plots:
-            if keyword in plot.plot_name.lower():
+            if pattern is not None:
+                if pattern.search(plot.plot_name):
+                    return plot
+            elif kind in plot.plot_name.lower():
                 return plot
         return None
 
@@ -119,6 +136,7 @@ def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot]
         return None, n
 
     title = ""
+    date = ""
     plot_name = ""
     flags: List[str] = []
     num_vars = 0
@@ -160,6 +178,8 @@ def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot]
 
         if low.startswith("title:"):
             title = stripped.split(":", 1)[1].strip()
+        elif low.startswith("date:"):
+            date = stripped.split(":", 1)[1].strip()
         elif low.startswith("plotname:"):
             plot_name = stripped.split(":", 1)[1].strip()
         elif low.startswith("flags:"):
@@ -181,6 +201,11 @@ def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot]
         bytes_per_val = 16 if is_complex else 8
         total_bytes = num_points * num_vars * bytes_per_val
         payload = raw_bytes[offset : offset + total_bytes]
+        if num_points > 0 and len(payload) < total_bytes:
+            raise ValueError(
+                f"Truncated binary .raw payload for '{plot_name}': "
+                f"expected {total_bytes} bytes, got {len(payload)} bytes."
+            )
         offset += len(payload)
 
         if _np is not None:
@@ -194,11 +219,8 @@ def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot]
             cols: List[List[Any]] = [[] for _ in range(num_vars)]
             fmt = "<dd" if is_complex else "<d"
             pos = 0
-            limit = len(payload) - bytes_per_val + 1
             for _ in range(num_points):
                 for v in range(num_vars):
-                    if pos >= limit:
-                        break
                     if is_complex:
                         re_v, im_v = struct.unpack_from(fmt, payload, pos)
                         cols[v].append(complex(re_v, im_v))
@@ -222,16 +244,16 @@ def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot]
             offset = n if next_nl < 0 else next_nl + 1
             if not line:
                 continue
-            tokens = line.split()
-            if var_idx == 0 and len(tokens) >= 2 and tokens[0].isdigit():
-                val_tok = tokens[1]
+            val_str = line
+            if var_idx == 0:
+                head_tail = line.split(None, 1)
+                if len(head_tail) == 2 and head_tail[0].isdigit():
+                    val_str = head_tail[1].strip()
+            if is_complex and "," in val_str:
+                re_s, im_s = val_str.split(",", 1)
+                cols_ascii[var_idx].append(complex(float(re_s.strip()), float(im_s.strip())))
             else:
-                val_tok = tokens[0]
-            if is_complex and "," in val_tok:
-                re_s, im_s = val_tok.split(",", 1)
-                cols_ascii[var_idx].append(complex(float(re_s), float(im_s)))
-            else:
-                cols_ascii[var_idx].append(float(val_tok))
+                cols_ascii[var_idx].append(float(val_str.split()[0]))
             var_idx += 1
             if var_idx >= num_vars:
                 var_idx = 0
@@ -252,6 +274,7 @@ def _parse_single_plot(raw_bytes: bytes, offset: int) -> Tuple[Optional[RawPlot]
         variable_names=var_names[:num_vars],
         variable_units=var_units[:num_vars],
         data=data,
+        date=date,
     )
     return plot, offset
 

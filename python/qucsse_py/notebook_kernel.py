@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import traceback
 import warnings
@@ -25,15 +26,75 @@ StreamCallback = Callable[[str, str], None]
 
 _PLACEHOLDER_RE = re.compile(r"\{([^}]+)\}")
 _MODEL_DECL_RE = re.compile(r"^\s*\.(model|subckt)\s+(\S+)", re.IGNORECASE | re.MULTILINE)
+_ANALYSIS_DIRECTIVE_RE = re.compile(
+    r"^\s*\.(?:ac|tran|dc|op|noise|tf|pz|sens|disto|four|meas|measure|print|plot)\b",
+    re.IGNORECASE,
+)
+_MEAS_LINE_RE = re.compile(
+    r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"
+    r"([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)(?:\s|$)"
+)
+_MEAS_IGNORED_KEYS = {
+    "temper",
+    "tnom",
+    "total",
+    "cpu",
+    "step",
+    "index",
+    "no",
+    "circuit",
+    "date",
+    "doing",
+    "reference",
+}
+
+
+def strip_math_delimiters(latex_str: str) -> str:
+    """Strip outer $$...$$ or $...$ math delimiters from a LaTeX expression."""
+    clean = (latex_str or "").strip()
+    if clean.startswith("$$") and clean.endswith("$$") and len(clean) >= 4:
+        return clean[2:-2].strip()
+    if clean.startswith("$") and clean.endswith("$") and len(clean) >= 2:
+        return clean[1:-1].strip()
+    return clean
+
+
+def parse_ngspice_measurements(log_text: str) -> Dict[str, float]:
+    """Extract numeric .meas results from NGSpice batch stdout/stderr output."""
+    measurements: Dict[str, float] = {}
+    if not log_text:
+        return measurements
+    for raw_line in log_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("*") or line.startswith("Error") or line.startswith("Warning"):
+            continue
+        m = _MEAS_LINE_RE.match(line)
+        if not m:
+            continue
+        key = m.group(1)
+        if key.lower() in _MEAS_IGNORED_KEYS:
+            continue
+        try:
+            measurements[key] = float(m.group(2))
+        except ValueError:
+            continue
+    return measurements
 
 
 class SimDatasetProxy:
     """Ergonomic wrapper around a parsed NGSpice RawDataset for Notebook cells."""
 
-    def __init__(self, dataset: RawDataset, log_output: str = "") -> None:
+    def __init__(
+        self,
+        dataset: RawDataset,
+        log_output: str = "",
+        measurements: Optional[Dict[str, float]] = None,
+    ) -> None:
         self._dataset = dataset
         self.log = log_output
-        self.measurements: Dict[str, Any] = {}
+        self.measurements: Dict[str, float] = (
+            dict(measurements) if measurements is not None else parse_ngspice_measurements(log_output)
+        )
 
     @property
     def plots(self) -> List[RawPlot]:
@@ -145,11 +206,32 @@ def _apply_overrides_to_schematic_dict(
         else:
             desig, param_name = key, "value"
         val_str = str(raw_val)
+        matched = False
         for comp in comps:
             if str(comp.get("designator", "")).strip().lower() == desig.lower():
                 params = comp.setdefault("parameters", {})
                 params[param_name] = val_str
+                matched = True
+        if not matched:
+            warnings.warn(
+                f"Component '{desig}' not found in active schematic (override ignored).",
+                UserWarning,
+                stacklevel=3,
+            )
     return cloned
+
+
+def _filter_non_analysis_spice_lines(code: str) -> List[str]:
+    """Keep .model/.subckt/.param/.include/.lib/etc. lines while stripping analysis commands & .end."""
+    kept: List[str] = []
+    for ln in code.splitlines():
+        st = ln.strip()
+        if not st or st.lower() == ".end":
+            continue
+        if _ANALYSIS_DIRECTIVE_RE.match(st):
+            continue
+        kept.append(ln)
+    return kept
 
 
 def generate_spice_netlist(
@@ -194,19 +276,26 @@ def generate_spice_netlist(
         for m in _MODEL_DECL_RE.finditer(all_user_spice)
     }
 
-    def emit_blocks(blocks: List[Dict[str, Any]]) -> None:
+    def emit_blocks(blocks: List[Dict[str, Any]], strip_analyses: bool = False) -> None:
         for b in blocks:
             code = str(b.get("code", "")).strip()
             if not code:
                 continue
+            block_lines = (
+                _filter_non_analysis_spice_lines(code)
+                if strip_analyses
+                else [ln for ln in code.splitlines() if ln.strip().lower() != ".end"]
+            )
+            if not block_lines:
+                continue
             title = str(b.get("title", "")).strip()
             if title:
                 lines.append(f"* [{title}]")
-            lines.extend(code.splitlines())
+            lines.extend(block_lines)
             lines.append("")
 
     if header_blocks:
-        emit_blocks(header_blocks)
+        emit_blocks(header_blocks, strip_analyses=(directives is not None))
 
     auto_models: List[str] = []
     seen_auto_models: set[str] = set()
@@ -242,7 +331,7 @@ def generate_spice_netlist(
                 return str(default_params[token])
             if token in comp.pin_nets:
                 return comp.pin_nets[token]
-            return m.group(0)
+            return ""
 
         line = _PLACEHOLDER_RE.sub(_subst, tpl).strip()
         if line:
@@ -268,19 +357,27 @@ def generate_spice_netlist(
 
     lines.append("")
     if directives is not None:
+        # Preserve non-analysis definitions (.model/.subckt/.param/.include) from footer blocks
+        if footer_blocks:
+            emit_blocks(footer_blocks, strip_analyses=True)
+        for d in sch.directives:
+            kept = _filter_non_analysis_spice_lines(str(d))
+            lines.extend(kept)
         if isinstance(directives, str):
-            lines.extend(directives.splitlines())
+            lines.extend(ln for ln in directives.splitlines() if ln.strip().lower() != ".end")
         else:
-            lines.extend(str(d) for d in directives)
+            lines.extend(
+                str(d) for d in directives if str(d).strip() and str(d).strip().lower() != ".end"
+            )
     else:
         if footer_blocks:
-            emit_blocks(footer_blocks)
+            emit_blocks(footer_blocks, strip_analyses=False)
         for d in sch.directives:
-            if str(d).strip():
-                lines.append(str(d).strip())
+            st = str(d).strip()
+            if st and st.lower() != ".end":
+                lines.append(st)
 
-    if not any(l.strip().lower() == ".end" for l in lines):
-        lines.append(".end")
+    lines.append(".end")
     return "\n".join(lines) + "\n"
 
 
@@ -334,6 +431,7 @@ class NotebookKernel:
             "display": self._builtin_display,
             "show": self._builtin_show,
             "run_sim": self._builtin_run_sim,
+            "get_param": self._builtin_get_param,
             "set_param": self._builtin_set_param,
             "push_display": self._builtin_push_display,
             "push_table": self._builtin_push_table,
@@ -345,8 +443,8 @@ class NotebookKernel:
         self,
         schematic: Optional[Dict[str, Any]] = None,
         symbol_paths: Optional[Sequence[str]] = None,
-        raw_path: str = "",
-        ngspice_path: str = "",
+        raw_path: Optional[str] = None,
+        ngspice_path: Optional[str] = None,
         fg_hex: Optional[str] = None,
     ) -> None:
         if schematic is not None:
@@ -360,6 +458,15 @@ class NotebookKernel:
         if fg_hex is not None:
             self._fg_hex = fg_hex or None
         self._inject_context()
+
+    def cached_context_kwargs(self) -> Dict[str, Any]:
+        return {
+            "schematic": self._schematic_dict,
+            "symbol_paths": list(self._symbol_paths),
+            "raw_path": self._raw_path,
+            "ngspice_path": self._ngspice_path,
+            "fg_hex": self._fg_hex,
+        }
 
     def _inject_context(self) -> None:
         sch_obj: Optional[Schematic] = None
@@ -453,12 +560,7 @@ class NotebookKernel:
         if latex_str:
             data["text/latex"] = latex_str
             if render_svg and "image/svg+xml" not in data:
-                clean_math = latex_str.strip()
-                if clean_math.startswith("$$") and clean_math.endswith("$$"):
-                    clean_math = clean_math[2:-2].strip()
-                elif clean_math.startswith("$") and clean_math.endswith("$"):
-                    clean_math = clean_math[1:-1].strip()
-                svg = self._render_math_svg(clean_math)
+                svg = self._render_math_svg(strip_math_delimiters(latex_str))
                 if svg:
                     data["image/svg+xml"] = svg
 
@@ -473,7 +575,6 @@ class NotebookKernel:
         if svg_res.get("ok") and svg_res.get("svg"):
             return str(svg_res["svg"])
 
-        # Lightweight Matplotlib mathtext fallback (requires no TeX installation)
         try:
             os.environ.setdefault("MPLBACKEND", "Agg")
             from matplotlib.figure import Figure
@@ -511,11 +612,7 @@ class NotebookKernel:
         mime = self._format_object_to_mime(expr, render_svg=False)
         latex_expr = mime.get("text/latex", "")
         if latex_expr:
-            clean = latex_expr.strip()
-            if clean.startswith("$$") and clean.endswith("$$"):
-                clean = clean[2:-2].strip()
-            elif clean.startswith("$") and clean.endswith("$"):
-                clean = clean[1:-1].strip()
+            clean = strip_math_delimiters(latex_expr)
             combined = f"{label} = {clean}"
             mime["text/latex"] = f"$${combined}$$"
             svg = self._render_math_svg(combined)
@@ -558,6 +655,8 @@ class NotebookKernel:
                 "cwd": tmp,
                 "capture_output": True,
                 "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
                 "timeout": timeout,
             }
             if os.name == "nt":
@@ -578,6 +677,30 @@ class NotebookKernel:
             ds = load_raw(raw_path)
             return SimDatasetProxy(ds, log_output=log_text)
 
+    def _builtin_get_param(self, designator: str, param: str = "value") -> str:
+        """Read a component parameter (default 'value') from the active schematic (case-insensitive)."""
+        desig = str(designator).strip()
+        if not desig:
+            raise ValueError("designator must be non-empty.")
+        sch_obj = self.namespace.get("sch")
+        if sch_obj is None:
+            raise RuntimeError("No active schematic is linked to this notebook.")
+        comp = sch_obj.component_by_designator(desig)
+        if comp is None:
+            raise KeyError(f"Component '{desig}' not found in active schematic.")
+        param_name = str(param or "value").strip()
+        if param_name.lower() == "value":
+            return comp.value
+        for k, v in comp.parameters.items():
+            if k.lower() == param_name.lower():
+                return v
+        if comp.symbol:
+            defaults = comp.symbol.get("spice", {}).get("defaultParams", {})
+            for k, v in defaults.items():
+                if str(k).lower() == param_name.lower():
+                    return str(v)
+        return ""
+
     def _builtin_set_param(
         self, designator: str, value: Any, param: str = "value"
     ) -> None:
@@ -586,6 +709,16 @@ class NotebookKernel:
             raise ValueError("designator must be non-empty.")
         val_str = str(value)
         param_name = str(param or "value").strip()
+        if self._schematic_dict:
+            comps = self._schematic_dict.get("components") or []
+            if not any(
+                str(c.get("designator", "")).strip().lower() == desig.lower() for c in comps
+            ):
+                warnings.warn(
+                    f"Component '{desig}' not found in active schematic.",
+                    UserWarning,
+                    stacklevel=2,
+                )
         self._cell_canvas_actions.append(
             {
                 "action": "set_param",
@@ -594,7 +727,6 @@ class NotebookKernel:
                 "value": val_str,
             }
         )
-        # Keep local kernel schematic in sync for subsequent statements in the same cell
         if self._schematic_dict:
             self._schematic_dict = _apply_overrides_to_schematic_dict(
                 self._schematic_dict, {f"{desig}.{param_name}": val_str}
@@ -614,12 +746,7 @@ class NotebookKernel:
                 svg_str = mime.get("image/svg+xml", "")
                 summary = mime.get("text/plain", summary)
         else:
-            clean = latex_str.strip()
-            if clean.startswith("$$") and clean.endswith("$$"):
-                clean = clean[2:-2].strip()
-            elif clean.startswith("$") and clean.endswith("$"):
-                clean = clean[1:-1].strip()
-            svg_str = self._render_math_svg(clean)
+            svg_str = self._render_math_svg(strip_math_delimiters(latex_str))
         self._cell_canvas_actions.append(
             {
                 "action": "push_display",
@@ -712,7 +839,6 @@ class NotebookKernel:
             f"<rect x='{ml}' y='{mt}' width='{pw}' height='{ph}' fill='none' "
             f"stroke='{fg}' stroke-opacity='0.35' stroke-width='1'/>",
         ]
-        # Subtle 4x4 grid + tick labels
         for i in range(5):
             frac = i / 4.0
             gx = ml + frac * pw
@@ -771,6 +897,45 @@ class NotebookKernel:
         parts.append("</svg>")
         return "".join(parts)
 
+    def _export_matplotlib_svg_themed(self, fig: Any) -> str:
+        """Render a Matplotlib figure to SVG with dark-theme adaptation when active."""
+        fg = self._fg_hex or ""
+        is_dark_fg = False
+        if fg.startswith("#") and len(fg) == 7:
+            try:
+                r, g, b = int(fg[1:3], 16), int(fg[3:5], 16), int(fg[5:7], 16)
+                is_dark_fg = (0.299 * r + 0.587 * g + 0.114 * b) > 150
+            except ValueError:
+                is_dark_fg = False
+
+        saved_state: List[Tuple[Any, Any]] = []
+        try:
+            if is_dark_fg:
+                for ax in fig.get_axes():
+                    saved_state.append((ax, ax.get_facecolor()))
+                    ax.set_facecolor("none")
+                    for spine in ax.spines.values():
+                        spine.set_edgecolor(fg)
+                    ax.tick_params(colors=fg, which="both")
+                    ax.xaxis.label.set_color(fg)
+                    ax.yaxis.label.set_color(fg)
+                    ax.title.set_color(fg)
+                    leg = ax.get_legend()
+                    if leg is not None:
+                        leg.get_frame().set_facecolor("none")
+                        leg.get_frame().set_edgecolor(fg)
+                        for txt in leg.get_texts():
+                            txt.set_color(fg)
+            buf = io.StringIO()
+            fig.savefig(buf, format="svg", transparent=is_dark_fg, bbox_inches="tight")
+            return buf.getvalue()
+        finally:
+            for ax, prev_fc in saved_state:
+                try:
+                    ax.set_facecolor(prev_fc)
+                except Exception:
+                    pass
+
     def _builtin_push_plot(
         self,
         title: str = "Notebook Plot",
@@ -781,22 +946,17 @@ class NotebookKernel:
         log_x: bool = False,
     ) -> None:
         svg_str = ""
-        # Case 1: Matplotlib Figure passed directly (or push_plot("Title") capturing current plt figure)
         fig = None
         if hasattr(x_or_fig, "savefig") and hasattr(x_or_fig, "get_axes"):
             fig = x_or_fig
         elif x_or_fig is None and series is None:
-            import sys
-
             if "matplotlib.pyplot" in sys.modules:
                 plt = sys.modules["matplotlib.pyplot"]
                 if plt.get_fignums():
                     fig = plt.gcf()
 
         if fig is not None:
-            buf = io.StringIO()
-            fig.savefig(buf, format="svg", bbox_inches="tight")
-            svg_str = buf.getvalue()
+            svg_str = self._export_matplotlib_svg_themed(fig)
         elif x_or_fig is not None and isinstance(series, dict):
             svg_str = self._render_simple_svg_plot(
                 title=str(title or "Notebook Plot"),
@@ -805,6 +965,12 @@ class NotebookKernel:
                 x_label=str(x_label),
                 y_label=str(y_label),
                 log_x=bool(log_x),
+            )
+
+        if not svg_str.strip():
+            raise ValueError(
+                "push_plot() produced an empty plot. Pass a Matplotlib Figure, create a plt "
+                "figure first, or supply (x_values, {'label': y_values}) with >= 2 points."
             )
 
         self._cell_canvas_actions.append(
@@ -820,8 +986,6 @@ class NotebookKernel:
     # Cell execution with Matplotlib capture & last-expression evaluation
     # -------------------------------------------------------------------------
     def _capture_matplotlib_figures(self) -> None:
-        import sys
-
         if "matplotlib.pyplot" not in sys.modules:
             return
         plt = sys.modules["matplotlib.pyplot"]
@@ -853,9 +1017,16 @@ class NotebookKernel:
         self._cell_outputs = []
         self._cell_canvas_actions = []
 
-        # Ensure matplotlib uses headless Agg backend & hooks plt.show()
         os.environ.setdefault("MPLBACKEND", "Agg")
-        import sys
+
+        # Hook plt.show() BEFORE running the cell (even on the first cell that imports pyplot)
+        if "matplotlib.pyplot" not in sys.modules and (
+            "matplotlib" in code or "pyplot" in code
+        ):
+            try:
+                import matplotlib.pyplot  # type: ignore # noqa: F401
+            except Exception:
+                pass
 
         prev_show = None
         if "matplotlib.pyplot" in sys.modules:
@@ -881,7 +1052,6 @@ class NotebookKernel:
                 if tree.body:
                     exec(compile(tree, f"<cell-{exec_num}>", "exec"), self.namespace)
 
-                # Re-hook plt.show if matplotlib was imported during this cell
                 if "matplotlib.pyplot" in sys.modules and prev_show is None:
                     plt = sys.modules["matplotlib.pyplot"]
                     prev_show = plt.show

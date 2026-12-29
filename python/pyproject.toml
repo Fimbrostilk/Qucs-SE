@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qucsse-py"
-version = "0.1.0"
+version = "0.4.0.dev0"
 description = "Companion Python, Lcapy symbolic analysis, CircuiTikZ export, and NGSpice .raw bridge for Qucs-SE"
 readme = "README.md"
 license = { text = "MIT" }
@@ -21,6 +21,8 @@ lcapy = [
 ]
 notebook = [
     "nbformat>=5.9",
+    "ipykernel>=6.20",
+    "jupyter_client>=8.0",
 ]
 
 [tool.setuptools.packages.find]

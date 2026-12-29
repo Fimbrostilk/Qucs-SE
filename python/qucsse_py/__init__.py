@@ -26,14 +26,16 @@ __all__ = [
     "Schematic",
     "SimDatasetProxy",
     "SymbolLibrary",
+    "build_lcapy_script",
     "generate_spice_netlist",
     "load_raw",
     "load_schematic",
     "parse_si_value",
     "render_tex_to_svg",
+    "run_lcapy_script",
     "run_symbolic_analysis",
     "to_circuitikz",
     "to_lcapy_netlist",
 ]
 
-__version__ = "0.3.0"
+__version__ = "0.4.0-dev"

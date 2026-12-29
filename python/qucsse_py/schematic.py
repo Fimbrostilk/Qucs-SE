@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import math
+import operator
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 
 def _normalize_rotation(rotation_deg: int) -> int:
@@ -61,6 +64,8 @@ def _is_ground_label(name: str) -> bool:
     return name == "0" or name.lower() == "gnd"
 
 
+# Unified SPICE SI suffix convention (shared with C++ ExpressionEngine):
+# 'm'/'M' = 1e-3 (milli), 'Meg'/'MEG' = 1e6 (mega), 'u'/'µ'/'μ' = 1e-6 (micro).
 _SI_SUFFIXES: Dict[str, float] = {
     "t": 1e12,
     "g": 1e9,
@@ -76,7 +81,8 @@ _SI_SUFFIXES: Dict[str, float] = {
 }
 
 _SI_NUM_RE = re.compile(
-    r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(meg|[tgkmunpfµμ])?[a-zA-ZΩ]*\s*$",
+    r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*"
+    r"(meg|[tgkmunpfµμ])?(?:ohms?|Ω|hz|v|a|h|f|w)?\s*$",
     re.IGNORECASE,
 )
 
@@ -85,10 +91,13 @@ _EMBEDDED_SI_RE = re.compile(
     re.IGNORECASE,
 )
 
-_SAFE_MATH_FUNCS: Dict[str, Any] = {
+_SAFE_MATH_CONSTS: Dict[str, float] = {
     "pi": math.pi,
     "PI": math.pi,
     "e": math.e,
+}
+
+_SAFE_MATH_FUNCS: Dict[str, Callable[..., float]] = {
     "sqrt": math.sqrt,
     "sin": math.sin,
     "cos": math.cos,
@@ -98,6 +107,60 @@ _SAFE_MATH_FUNCS: Dict[str, Any] = {
     "ln": math.log,
     "abs": abs,
 }
+
+_SAFE_BIN_OPS: Dict[type[ast.operator], Callable[[float, float], float]] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+}
+
+_SAFE_UNARY_OPS: Dict[type[ast.unaryop], Callable[[float], float]] = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def _safe_eval_numeric_ast(expr: str) -> Optional[float]:
+    """Safely evaluate a pure numeric math expression via Python's AST (zero eval())."""
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        return None
+
+    def _eval_node(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval_node(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            if isinstance(node.value, bool):
+                raise ValueError("Boolean literals are not numeric values")
+            return float(node.value)
+        if isinstance(node, ast.Name):
+            if node.id in _SAFE_MATH_CONSTS:
+                return _SAFE_MATH_CONSTS[node.id]
+            raise ValueError(f"Unknown symbol: {node.id}")
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY_OPS:
+            return _SAFE_UNARY_OPS[type(node.op)](_eval_node(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BIN_OPS:
+            left = _eval_node(node.left)
+            right = _eval_node(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 1000.0:
+                raise ValueError("Exponent out of safe range")
+            return _SAFE_BIN_OPS[type(node.op)](left, right)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            fn = _SAFE_MATH_FUNCS.get(node.func.id)
+            if fn is None or node.keywords:
+                raise ValueError(f"Unsupported function: {node.func.id}")
+            args = [_eval_node(arg) for arg in node.args]
+            return float(fn(*args))
+        raise ValueError(f"Unsupported expression node: {type(node).__name__}")
+
+    try:
+        val = _eval_node(tree)
+    except Exception:
+        return None
+    return float(val) if math.isfinite(val) else None
 
 
 def strip_spice_braces(text: str) -> str:
@@ -138,7 +201,7 @@ def expand_si_in_expr(text: str) -> str:
 
 
 def parse_si_number(text: str) -> Optional[float]:
-    """Parse a single SPICE-style scalar value (e.g. '4.7k', '100n', '1Meg') to float."""
+    """Parse a single SPICE-style scalar value (e.g. '4.7k', '100n', '1Meg', '1m') to float."""
     if not text:
         return None
     m = _SI_NUM_RE.match(text.strip())
@@ -162,20 +225,13 @@ def parse_si_value(text: str) -> Optional[float]:
     direct = parse_si_number(cleaned)
     if direct is not None:
         return direct
-    # Try safe pure-numeric expression evaluation (fractions, sqrt, pi, SI prefixes)
+    # Reject SPICE multi-token source directives like 'DC 0 AC 1'
+    if re.search(r"\b(dc|ac|pulse|pwl|sffm|am|noise)\b", cleaned, re.IGNORECASE):
+        return None
     expanded = expand_si_in_expr(cleaned).replace("^", "**")
     if not re.fullmatch(r"[\d\s.+\-*/()eEA-Za-z_,]+", expanded):
         return None
-    # Reject SPICE multi-token source directives like 'DC 0 AC 1'
-    if re.search(r"\b(dc|ac|pulse|pwl|sffm|am|noise)\b", expanded, re.IGNORECASE):
-        return None
-    try:
-        val = eval(expanded, {"__builtins__": {}}, _SAFE_MATH_FUNCS)
-        if isinstance(val, (int, float)) and math.isfinite(float(val)):
-            return float(val)
-    except Exception:
-        return None
-    return None
+    return _safe_eval_numeric_ast(expanded)
 
 
 def format_lcapy_value_expr(text: str) -> Optional[str]:
@@ -183,7 +239,6 @@ def format_lcapy_value_expr(text: str) -> Optional[str]:
     cleaned = strip_spice_braces(text)
     if not cleaned:
         return None
-    # Plain SI scalar like '4.7k', '100n', '2'
     scalar = parse_si_number(cleaned)
     if scalar is not None:
         if scalar == 0.0:
@@ -192,11 +247,9 @@ def format_lcapy_value_expr(text: str) -> Optional[str]:
             return str(int(round(scalar)))
         return f"{scalar:.12g}"
 
-    # Reject multi-token SPICE directives (handled separately for sources)
     if re.search(r"\b(dc|ac|pulse|pwl|sffm)\b", cleaned, re.IGNORECASE):
         return None
 
-    # Exact fraction, radical, symbolic scaling, or time-domain function: wrap in { ... }
     expanded = expand_si_in_expr(cleaned).replace("^", "**")
     if re.fullmatch(r"[\d\s.+\-*/()A-Za-z_,]+", expanded):
         return f"{{{expanded}}}"
@@ -227,33 +280,39 @@ class SymbolLibrary:
 
     @staticmethod
     def default_search_paths() -> List[Path]:
-        paths: List[Path] = []
-        # 1. Repository / installed symbols relative to this package
+        candidates: List[Path] = []
+        # 1. Repository or installed symbols relative to this package
         pkg_root = Path(__file__).resolve().parent.parent.parent
-        repo_symbols = pkg_root / "symbols"
-        if repo_symbols.is_dir():
-            paths.append(repo_symbols)
-        # 2. Installed share/qucs-se/symbols relative to share/qucs-se/python
-        share_symbols = Path(__file__).resolve().parent.parent.parent / "symbols"
-        if share_symbols.is_dir() and share_symbols not in paths:
-            paths.append(share_symbols)
-        # 3. User symbols directory (~/.local/share/qucs-se/symbols or %APPDATA%/Qucs-SE/symbols)
+        candidates.append(pkg_root / "symbols")
+
+        # 2. User symbols directory aligned with Qt QStandardPaths::AppDataLocation
         try:
             home_dir = Path.home()
         except RuntimeError:
             home_dir = None
-        if os.environ.get("XDG_DATA_HOME"):
-            user_symbols = Path(os.environ["XDG_DATA_HOME"]) / "qucs-se" / "symbols"
-            if user_symbols.is_dir():
-                paths.append(user_symbols)
-        elif home_dir is not None:
-            user_symbols = home_dir / ".local" / "share" / "qucs-se" / "symbols"
-            if user_symbols.is_dir():
-                paths.append(user_symbols)
-        if os.environ.get("APPDATA"):
-            win_symbols = Path(os.environ["APPDATA"]) / "Qucs-SE" / "symbols"
-            if win_symbols.is_dir() and win_symbols not in paths:
-                paths.append(win_symbols)
+
+        if sys.platform == "darwin" and home_dir is not None:
+            candidates.append(home_dir / "Library" / "Application Support" / "Qucs-SE" / "symbols")
+        elif os.name == "nt":
+            if os.environ.get("LOCALAPPDATA"):
+                candidates.append(Path(os.environ["LOCALAPPDATA"]) / "Qucs-SE" / "symbols")
+            if os.environ.get("APPDATA"):
+                candidates.append(Path(os.environ["APPDATA"]) / "Qucs-SE" / "symbols")
+        else:
+            xdg = os.environ.get("XDG_DATA_HOME")
+            data_base = Path(xdg) if xdg else (home_dir / ".local" / "share" if home_dir else None)
+            if data_base is not None:
+                candidates.append(data_base / "Qucs-SE" / "symbols")
+                candidates.append(data_base / "qucs-se" / "symbols")
+
+        paths: List[Path] = []
+        seen: set[Path] = set()
+        for cand in candidates:
+            if cand.is_dir():
+                rp = cand.resolve()
+                if rp not in seen:
+                    seen.add(rp)
+                    paths.append(rp)
         return paths
 
     def load_directory(self, directory: Path) -> int:
@@ -313,6 +372,9 @@ class ResolvedComponent:
     symbol: Optional[Dict[str, Any]] = None
     show_designator: bool = True
     show_value: bool = True
+    show_annotation: bool = False
+    annotation: str = ""
+    waveform_badge: str = "auto"
     comment: str = ""
     text_offset: Optional[Tuple[float, float]] = None
 
@@ -374,6 +436,8 @@ class NetLabel:
 class Schematic:
     title: str
     grid_step: int = 20
+    simulation_engine: str = "ngspice"
+    notebook_path: str = ""
     components: List[ResolvedComponent] = field(default_factory=list)
     wires: List[WireSegment] = field(default_factory=list)
     labels: List[NetLabel] = field(default_factory=list)
@@ -412,9 +476,11 @@ class Schematic:
 
         title = str(data.get("title", "Untitled Circuit"))
         grid_step = int(data.get("gridStep", 20))
+        simulation_engine = str(data.get("simulationEngine", "ngspice") or "ngspice")
+        notebook_path = str(data.get("notebookPath", "") or "")
         warnings: List[str] = []
 
-        # 1. Intern unique grid points (mirrors NetlistGenerator::generate)
+        # 1. Intern unique grid points (mirrors NetlistGenerator::resolveConnectivity)
         point_index: Dict[Tuple[int, int], int] = {}
         points: List[Tuple[int, int]] = []
 
@@ -446,9 +512,9 @@ class Schematic:
             )
             wire_entries.append((seg, ia, ib, pa, pb))
 
-        pin_refs: List[Tuple[int, str, int]] = []  # (comp_idx, pin_name, point_idx)
+        pin_refs: List[Tuple[int, str, int]] = []
         ground_points: set[int] = set()
-        label_refs: List[Tuple[Optional[int], str, int, bool]] = []  # (lbl_idx, name, pidx, synth)
+        label_refs: List[Tuple[Optional[int], str, int, bool]] = []
 
         components: List[ResolvedComponent] = []
         for raw_c in data.get("components", []):
@@ -466,6 +532,9 @@ class Schematic:
                 if isinstance(text_off_raw, dict)
                 else None
             )
+            annotation = str(raw_c.get("annotation", raw_c.get("comment", "")) or "")
+            show_annotation = bool(raw_c.get("showAnnotation", bool(annotation)))
+            waveform_badge = str(raw_c.get("waveformBadge", "auto") or "auto")
 
             sym = library.find(sid)
             pin_coords: Dict[str, Tuple[float, float]] = {}
@@ -484,7 +553,10 @@ class Schematic:
                 symbol=sym,
                 show_designator=bool(raw_c.get("showDesignator", True)),
                 show_value=bool(raw_c.get("showValue", True)),
-                comment=str(raw_c.get("comment", "")),
+                show_annotation=show_annotation,
+                annotation=annotation,
+                waveform_badge=waveform_badge,
+                comment=annotation,
                 text_offset=text_off,
             )
             components.append(comp)
@@ -560,7 +632,7 @@ class Schematic:
                 if i != ia and i != ib and _point_on_segment(pt, pa, pb):
                     uf.unite(ia, i)
 
-        # 3. Unite ground roots and matching net labels
+        # 3. Unite ground roots and matching net labels (case-insensitive, matching SPICE)
         first_ground_root: Optional[int] = None
         for gp in ground_points:
             if first_ground_root is None:
@@ -568,18 +640,19 @@ class Schematic:
             else:
                 uf.unite(first_ground_root, gp)
 
-        label_name_to_root: Dict[str, int] = {}
+        label_key_to_root: Dict[str, int] = {}
         for _lidx, name, pidx, _synth in label_refs:
             if _is_ground_label(name):
                 continue
-            if name not in label_name_to_root:
-                label_name_to_root[name] = uf.find(pidx)
+            lkey = name.lower()
+            if lkey not in label_key_to_root:
+                label_key_to_root[lkey] = uf.find(pidx)
             else:
-                uf.unite(label_name_to_root[name], pidx)
+                uf.unite(label_key_to_root[lkey], pidx)
 
-        # 4. Assign deterministic net names
+        # 4. Assign deterministic net names (avoiding collisions with user labels like 'N001')
         root_min_point: Dict[int, Tuple[int, int]] = {}
-        root_labels: Dict[int, set[str]] = {}
+        root_labels: Dict[int, Dict[str, str]] = {}
         ground_roots: set[int] = set()
 
         for i, pt in enumerate(points):
@@ -597,28 +670,37 @@ class Schematic:
             if _is_ground_label(name):
                 ground_roots.add(r)
             else:
-                root_labels.setdefault(r, set()).add(name)
+                root_labels.setdefault(r, {}).setdefault(name.lower(), name)
 
         root_to_net: Dict[int, str] = {}
+        used_lower_nets: set[str] = {"0"}
         unnamed_roots: List[Tuple[Tuple[int, int], int]] = []
         for r, min_pt in root_min_point.items():
             if r in ground_roots:
                 root_to_net[r] = "0"
                 continue
-            lbls = root_labels.get(r)
-            if lbls:
-                sorted_lbls = sorted(lbls)
+            lbl_map = root_labels.get(r)
+            if lbl_map:
+                sorted_lbls = sorted(lbl_map.values())
                 if len(sorted_lbls) > 1:
                     warnings.append(
                         f"Multiple net labels shorted together: {', '.join(sorted_lbls)}"
                     )
                 root_to_net[r] = sorted_lbls[0]
+                used_lower_nets.add(sorted_lbls[0].lower())
             else:
                 unnamed_roots.append((min_pt, r))
 
         unnamed_roots.sort(key=lambda item: item[0])
-        for auto_idx, (_pt, r) in enumerate(unnamed_roots, start=1):
-            root_to_net[r] = f"N{auto_idx:03d}"
+        auto_idx = 1
+        for _pt, r in unnamed_roots:
+            while True:
+                cand = f"N{auto_idx:03d}"
+                auto_idx += 1
+                if cand.lower() not in used_lower_nets:
+                    root_to_net[r] = cand
+                    used_lower_nets.add(cand.lower())
+                    break
 
         for comp_idx, pname, pidx in pin_refs:
             components[comp_idx].pin_nets[pname] = root_to_net.get(uf.find(pidx), "NC")
@@ -643,6 +725,8 @@ class Schematic:
         return cls(
             title=title,
             grid_step=grid_step,
+            simulation_engine=simulation_engine,
+            notebook_path=notebook_path,
             components=components,
             wires=wires,
             labels=labels,
@@ -653,10 +737,22 @@ class Schematic:
         )
 
     def component_by_designator(self, designator: str) -> Optional[ResolvedComponent]:
+        target = designator.strip().lower()
+        if not target:
+            return None
         for c in self.components:
-            if c.designator == designator:
+            if c.designator.strip().lower() == target:
                 return c
         return None
+
+    def __getitem__(self, designator: str) -> ResolvedComponent:
+        comp = self.component_by_designator(designator)
+        if comp is None:
+            raise KeyError(f"Component '{designator}' not found in schematic '{self.title}'.")
+        return comp
+
+    def __contains__(self, designator: object) -> bool:
+        return isinstance(designator, str) and self.component_by_designator(designator) is not None
 
 
 def load_schematic(

@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import contextlib
 import importlib.metadata
+import importlib.util
 import io
 import json
+import queue
 import shutil
 import sys
-import traceback
+import threading
 from typing import Any, Callable, Dict, Optional
 
+from .jupyter_adapter import JupyterKernelAdapter, list_available_kernels
 from .lcapy_bridge import (
     build_lcapy_script,
     render_tex_to_svg,
@@ -19,18 +22,22 @@ from .lcapy_bridge import (
     to_circuitikz,
     to_lcapy_netlist,
 )
-from .jupyter_adapter import JupyterKernelAdapter, list_available_kernels
 from .notebook_kernel import NotebookKernel
 from .schematic import Schematic
 
 
 def _pkg_version(module_name: str, dist_name: str | None = None) -> str | None:
+    """Fast metadata-only package check (no eager imports; ~75x faster than __import__)."""
     try:
-        __import__(module_name)
-    except Exception:
+        spec = importlib.util.find_spec(module_name)
+    except (ValueError, ModuleNotFoundError):
+        return None
+    if spec is None:
         return None
     try:
         return importlib.metadata.version(dist_name or module_name)
+    except importlib.metadata.PackageNotFoundError:
+        return "installed"
     except Exception:
         return "installed"
 
@@ -157,15 +164,25 @@ class WorkerServer:
         event_emitter: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> None:
         self.kernel = NotebookKernel()
-        self.namespace = self.kernel.namespace
         self._event_emitter = event_emitter
         self._kernel_mode: str = "builtin"
         self._jupyter: Optional[JupyterKernelAdapter] = None
+        self._jupyter_lock = threading.Lock()
 
     def shutdown(self) -> None:
-        if self._jupyter is not None:
-            self._jupyter.shutdown()
-            self._jupyter = None
+        with self._jupyter_lock:
+            if self._jupyter is not None:
+                self._jupyter.shutdown()
+                self._jupyter = None
+
+    def interrupt_active(self) -> Dict[str, Any]:
+        """Thread-safe immediate interrupt for an active Jupyter ipykernel."""
+        with self._jupyter_lock:
+            jup = self._jupyter
+            mode = self._kernel_mode
+        if mode.startswith("jupyter:") and jup is not None:
+            return {"ok": True, "interrupted": jup.interrupt()}
+        return {"ok": True, "interrupted": False}
 
     def _handle_list_kernels(self, _params: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -176,76 +193,77 @@ class WorkerServer:
     def _handle_set_kernel_mode(self, params: Dict[str, Any]) -> Dict[str, Any]:
         target = str(params.get("kernel_id", "builtin")).strip() or "builtin"
         if target == "builtin":
-            if self._jupyter is not None:
-                self._jupyter.shutdown()
-                self._jupyter = None
+            self.shutdown()
             self._kernel_mode = "builtin"
             return {"ok": True, "active": self._kernel_mode}
 
         if target.startswith("jupyter:"):
             spec_name = target.split(":", 1)[1].strip() or "python3"
-            if self._jupyter is not None and self._jupyter.kernel_name != spec_name:
-                self._jupyter.shutdown()
-                self._jupyter = None
-            if self._jupyter is None:
-                self._jupyter = JupyterKernelAdapter(kernel_name=spec_name)
-            self._jupyter.start(spec_name)
+            with self._jupyter_lock:
+                if self._jupyter is not None and self._jupyter.kernel_name != spec_name:
+                    self._jupyter.shutdown()
+                    self._jupyter = None
+                if self._jupyter is None:
+                    self._jupyter = JupyterKernelAdapter(kernel_name=spec_name)
+                jup = self._jupyter
+            # Carry cached schematic/raw/ngspice/fg_hex context over to ipykernel
+            jup.sync_context(**self.kernel.cached_context_kwargs())
+            jup.start(spec_name)
             self._kernel_mode = f"jupyter:{spec_name}"
             return {"ok": True, "active": self._kernel_mode}
 
         raise ValueError(f"Unsupported kernel_id: {target}")
 
     def _handle_interrupt_kernel(self, _params: Dict[str, Any]) -> Dict[str, Any]:
-        if self._kernel_mode.startswith("jupyter:") and self._jupyter is not None:
-            return {"ok": True, "interrupted": self._jupyter.interrupt()}
-        return {"ok": True, "interrupted": False}
-
-    def _handle_exec_code(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        code = str(params.get("code", ""))
-        stdout_buf = io.StringIO()
-        stderr_buf = io.StringIO()
-        ok = True
-        error = ""
-        with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
-            try:
-                exec(compile(code, "<qucsse-cell>", "exec"), self.kernel.namespace)
-            except Exception:
-                ok = False
-                error = traceback.format_exc()
-        return {
-            "ok": ok,
-            "stdout": stdout_buf.getvalue(),
-            "stderr": stderr_buf.getvalue(),
-            "error": error,
-        }
+        return self.interrupt_active()
 
     def _handle_sync_context(self, params: Dict[str, Any]) -> Dict[str, Any]:
         kwargs = {
-            "schematic": params.get("schematic") if isinstance(params.get("schematic"), dict) else None,
+            "schematic": params.get("schematic")
+            if isinstance(params.get("schematic"), dict)
+            else None,
             "symbol_paths": params.get("symbol_paths"),
             "raw_path": params.get("raw_path"),
             "ngspice_path": params.get("ngspice_path"),
             "fg_hex": params.get("fg_hex"),
         }
         self.kernel.sync_context(**kwargs)
-        if self._jupyter is not None:
-            self._jupyter.sync_context(**kwargs)
+        with self._jupyter_lock:
+            jup = self._jupyter
+        if jup is not None:
+            jup.sync_context(**kwargs)
         return {"ok": True}
 
     def _handle_reset_kernel(self, params: Dict[str, Any]) -> Dict[str, Any]:
-        if self._kernel_mode.startswith("jupyter:") and self._jupyter is not None:
-            if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
+        has_ctx = any(
+            k in params
+            for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")
+        )
+        with self._jupyter_lock:
+            jup = self._jupyter
+        if self._kernel_mode.startswith("jupyter:") and jup is not None:
+            if has_ctx:
                 self._handle_sync_context(params)
-            self._jupyter.restart()
-            return {"ok": True, "execution_count": self._jupyter.execution_count, "active": self._kernel_mode}
+            jup.restart()
+            return {
+                "ok": True,
+                "execution_count": jup.execution_count,
+                "active": self._kernel_mode,
+            }
         self.kernel.reset()
-        self.namespace = self.kernel.namespace
-        if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
+        if has_ctx:
             self._handle_sync_context(params)
-        return {"ok": True, "execution_count": self.kernel.execution_count, "active": self._kernel_mode}
+        return {
+            "ok": True,
+            "execution_count": self.kernel.execution_count,
+            "active": self._kernel_mode,
+        }
 
     def _handle_exec_cell(self, params: Dict[str, Any], req_id: int = 0) -> Dict[str, Any]:
-        if any(k in params for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")):
+        if any(
+            k in params
+            for k in ("schematic", "symbol_paths", "raw_path", "ngspice_path", "fg_hex")
+        ):
             self._handle_sync_context(params)
         code = str(params.get("code", ""))
 
@@ -259,8 +277,10 @@ class WorkerServer:
                     }
                 )
 
-        if self._kernel_mode.startswith("jupyter:") and self._jupyter is not None:
-            return self._jupyter.exec_cell(code, stream_callback=on_stream)
+        with self._jupyter_lock:
+            jup = self._jupyter
+        if self._kernel_mode.startswith("jupyter:") and jup is not None:
+            return jup.exec_cell(code, stream_callback=on_stream)
         return self.kernel.exec_cell(code, stream_callback=on_stream)
 
     def dispatch(self, method: str, params: Dict[str, Any], req_id: int = 0) -> Dict[str, Any]:
@@ -276,7 +296,6 @@ class WorkerServer:
             "export_circuitikz": _handle_export_circuitikz,
             "render_svg": _handle_render_svg,
             "symbolic_analysis": _handle_symbolic_analysis,
-            "exec_code": self._handle_exec_code,
             "sync_context": self._handle_sync_context,
             "reset_kernel": self._handle_reset_kernel,
             "list_kernels": self._handle_list_kernels,
@@ -286,7 +305,7 @@ class WorkerServer:
         fn = handlers.get(method)
         if fn is None:
             raise ValueError(f"Unknown RPC method: {method}")
-        # Capture stray stdout from third-party libraries (e.g. Lcapy warnings) so JSON framing stays intact
+        # Capture stray stdout from third-party libraries so JSON framing stays intact
         captured_out = io.StringIO()
         with contextlib.redirect_stdout(captured_out):
             return fn(params)
@@ -298,34 +317,65 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     real_stdout = sys.stdout
+    stdout_lock = threading.Lock()
 
-    def emit_event(ev: Dict[str, Any]) -> None:
-        real_stdout.write(json.dumps(ev) + "\n")
-        real_stdout.flush()
+    def write_json(obj: Dict[str, Any]) -> None:
+        line = json.dumps(obj) + "\n"
+        with stdout_lock:
+            real_stdout.write(line)
+            real_stdout.flush()
 
-    server = WorkerServer(event_emitter=emit_event)
-    for raw_line in sys.stdin:
-        line = raw_line.strip()
-        if not line:
-            continue
-        req_id = 0
+    server = WorkerServer(event_emitter=write_json)
+    req_queue: "queue.Queue[Optional[Dict[str, Any]]]" = queue.Queue()
+
+    def stdin_reader() -> None:
         try:
-            req = json.loads(line)
+            for raw_line in sys.stdin:
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    req = json.loads(line)
+                except Exception as exc:
+                    write_json({"id": 0, "ok": False, "error": f"Invalid JSON: {exc}"})
+                    continue
+
+                method = str(req.get("method", ""))
+                req_id = req.get("id", 0)
+                # Handle interrupt_kernel out-of-band immediately so blocked exec_cell can be interrupted
+                if method == "interrupt_kernel":
+                    try:
+                        res = server.interrupt_active()
+                        write_json({"id": req_id, "ok": True, "result": res})
+                    except Exception as exc:
+                        write_json({"id": req_id, "ok": False, "error": str(exc)})
+                    continue
+                req_queue.put(req)
+        finally:
+            req_queue.put(None)
+
+    reader = threading.Thread(target=stdin_reader, name="qucsse-stdin-reader", daemon=True)
+    reader.start()
+
+    try:
+        while True:
+            req = req_queue.get()
+            if req is None:
+                break
             req_id = req.get("id", 0)
             method = str(req.get("method", ""))
             params = req.get("params") or {}
             if method == "shutdown":
                 server.shutdown()
-                resp = {"id": req_id, "ok": True, "result": {}}
-                real_stdout.write(json.dumps(resp) + "\n")
-                real_stdout.flush()
+                write_json({"id": req_id, "ok": True, "result": {}})
                 return 0
-            result = server.dispatch(method, params, req_id=req_id)
-            resp = {"id": req_id, "ok": True, "result": result}
-        except Exception as exc:
-            resp = {"id": req_id, "ok": False, "error": str(exc)}
-        real_stdout.write(json.dumps(resp) + "\n")
-        real_stdout.flush()
+            try:
+                result = server.dispatch(method, params, req_id=req_id)
+                write_json({"id": req_id, "ok": True, "result": result})
+            except Exception as exc:
+                write_json({"id": req_id, "ok": False, "error": str(exc)})
+    finally:
+        server.shutdown()
     return 0
 
 

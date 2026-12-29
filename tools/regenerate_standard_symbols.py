@@ -13,10 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,9 +24,6 @@ SYMBOLS_DIR = REPO_ROOT / "symbols" / "standard"
 # Import SVG parsing utilities from circuitikz_extract.py
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 import circuitikz_extract as ce  # noqa: E402
-
-PT_PER_CM = 72.27 / 2.54  # TeX pt per cm (exact: 28.4527559...)
-BP_PER_CM = 72.0 / 2.54   # PostScript / SVG bp per cm (28.3464567...)
 
 
 def _compile_calibrated_svg(
@@ -338,71 +332,6 @@ def _extract_bipole(
     return _shapes_to_calibrated_primitives(
         shapes, svg_mid, scale, scale, offset_x=target_mid[0], offset_y=target_mid[1]
     )
-
-
-def _extract_node_aligned(
-    node_spec: str,
-    anchor_to_pin: Dict[str, Tuple[float, float]],
-    style_options: str = "american",
-    extra_tikz: str = "",
-    scale_override: Optional[float] = None,
-    center_offset: Tuple[float, float] = (0.0, 0.0),
-) -> List[Dict[str, Any]]:
-    """
-    Extract a CircuiTikZ node shape (npn, pnp, nmos, pmos, op amp, logic ports, ground, etc.)
-    and cleanly extend leads from CircuiTikZ's real anchors to our exact 20-unit grid pins.
-    """
-    body = f"\\node[{node_spec}] (N) at (0,0) {{}};\n{extra_tikz}"
-    anchor_exprs = {k: f"(N.{k})" for k in anchor_to_pin.keys()}
-    anchor_exprs["center"] = "(N.center)"
-    shapes, anchors = _compile_calibrated_svg(
-        body, style_options=style_options, anchor_exprs=anchor_exprs
-    )
-
-    u_o = anchors["__origin__"]
-    u_x = anchors["__unit_x__"]
-    bp_per_cm = math.hypot(u_x[0] - u_o[0], u_x[1] - u_o[1])
-    # Default: 40 scene units per 1 cm
-    scale = scale_override if scale_override is not None else (40.0 / max(bp_per_cm, 1e-6))
-
-    svg_center = anchors.get("center", u_o)
-    prims = _shapes_to_calibrated_primitives(
-        shapes, svg_center, scale, scale, offset_x=center_offset[0], offset_y=center_offset[1]
-    )
-
-    # Extend straight lead lines from each CircuiTikZ anchor to the exact target pin coordinate
-    for anc_name, target_pin in anchor_to_pin.items():
-        if anc_name not in anchors:
-            continue
-        ax_svg, ay_svg = anchors[anc_name]
-        ax = round((ax_svg - svg_center[0]) * scale + center_offset[0], 2)
-        ay = round((ay_svg - svg_center[1]) * scale + center_offset[1], 2)
-        px, py = target_pin
-        if math.hypot(px - ax, py - ay) > 0.35:
-            # Prefer clean orthogonal lead when pin is off-axis by a tiny amount, or direct segment
-            if abs(px - ax) > 0.35 and abs(py - ay) > 0.35:
-                # L-bend: keep pin direction clean (horizontal for left/right pins, vertical for up/down)
-                if abs(px) >= abs(py):
-                    # Horizontal pin (e.g. Base, Gate, opamp +/-/out, gate inputs)
-                    prims.append(
-                        {"type": "line", "x1": ax, "y1": ay, "x2": ax, "y2": py, "role": "component"}
-                    )
-                    prims.append(
-                        {"type": "line", "x1": ax, "y1": py, "x2": px, "y2": py, "role": "component"}
-                    )
-                else:
-                    # Vertical pin (e.g. C, E, D, S)
-                    prims.append(
-                        {"type": "line", "x1": ax, "y1": ay, "x2": px, "y2": ay, "role": "component"}
-                    )
-                    prims.append(
-                        {"type": "line", "x1": px, "y1": ay, "x2": px, "y2": py, "role": "component"}
-                    )
-            else:
-                prims.append(
-                    {"type": "line", "x1": ax, "y1": ay, "x2": px, "y2": py, "role": "component"}
-                )
-    return prims
 
 
 def _extract_controlled_4pin(ctikz_elem: str) -> List[Dict[str, Any]]:
@@ -752,7 +681,7 @@ def _extract_vswitch(sym_data: Dict[str, Any]) -> List[Dict[str, Any]]:
 def regenerate_all(only_files: Optional[List[str]] = None) -> None:
     # Increase Bezier sampling density for ultra-smooth CircuiTikZ curves
     orig_cubic = ce._sample_cubic
-    ce._sample_cubic = lambda p0, p1, p2, p3, steps=12: orig_cubic(p0, p1, p2, p3, steps=12)
+    ce._sample_cubic = lambda p0, p1, p2, p3, steps=12: orig_cubic(p0, p1, p2, p3, steps=steps)
 
     bipole_specs: Dict[str, Tuple[str, str, bool]] = {
         # filename: (circuitikz_bipole, style_options, reverse_pins_for_polarity)

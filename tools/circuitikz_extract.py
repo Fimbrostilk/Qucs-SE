@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
-def _find_latex_tools() -> Tuple[List[str], str, bool]:
+def _find_latex_tools() -> Tuple[List[str], str]:
     # Prefer DVI output so dvisvgm converts directly without Ghostscript PDF dependency.
     latex_bin = shutil.which("latex")
     pdflatex_bin = shutil.which("pdflatex")
@@ -34,29 +35,29 @@ def _find_latex_tools() -> Tuple[List[str], str, bool]:
 
     if not dvisvgm:
         raise RuntimeError(
-            "'dvisvgm' was not found in PATH. Install dvisvgm (TeX Live) to convert TeX output to SVG."
+            "'dvisvgm' was not found in PATH. Install dvisvgm (TeX Live or MiKTeX) to convert TeX output to SVG."
         )
 
     if latex_bin:
-        return [latex_bin, "-interaction=nonstopmode", "-halt-on-error"], dvisvgm, True
+        return [latex_bin, "-interaction=nonstopmode", "-halt-on-error"], dvisvgm
     if pdflatex_bin:
         return [
             pdflatex_bin,
             "-output-format=dvi",
             "-interaction=nonstopmode",
             "-halt-on-error",
-        ], dvisvgm, True
+        ], dvisvgm
     if lualatex_bin:
         return [
             lualatex_bin,
             "--output-format=dvi",
             "-interaction=nonstopmode",
             "-halt-on-error",
-        ], dvisvgm, True
+        ], dvisvgm
 
     raise RuntimeError(
         "Neither 'latex', 'pdflatex', nor 'lualatex' was found in PATH. "
-        "Install TeX Live with circuitikz to extract symbols."
+        "Install TeX Live or MiKTeX with circuitikz to extract symbols."
     )
 
 
@@ -90,37 +91,32 @@ def _build_tex_document(
 
 
 def _compile_to_svg(tex_source: str) -> str:
-    latex_cmd, dvisvgm, use_dvi = _find_latex_tools()
+    latex_cmd, dvisvgm = _find_latex_tools()
+    run_kwargs: Dict[str, Any] = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.STDOUT,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": 30,
+    }
+    if os.name == "nt":
+        run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
     with tempfile.TemporaryDirectory(prefix="qucsse_ctikz_") as tmp:
         tmp_path = Path(tmp)
         tex_file = tmp_path / "sym.tex"
         tex_file.write_text(tex_source, encoding="utf-8")
 
-        proc = subprocess.run(
-            [*latex_cmd, str(tex_file)],
-            cwd=tmp_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=30,
-        )
-        out_file = tmp_path / ("sym.dvi" if use_dvi else "sym.pdf")
+        proc = subprocess.run([*latex_cmd, "sym.tex"], cwd=tmp_path, **run_kwargs)
+        out_file = tmp_path / "sym.dvi"
         if proc.returncode != 0 or not out_file.exists():
             tail = "\n".join(proc.stdout.splitlines()[-25:])
             raise RuntimeError(f"LaTeX compilation failed:\n{tail}")
 
         svg_file = tmp_path / "sym.svg"
-        dvi_args = [dvisvgm, "--no-fonts", "-n", "-o", str(svg_file), str(out_file)]
-        if not use_dvi:
-            dvi_args.insert(1, "--pdf")
-        conv = subprocess.run(
-            dvi_args,
-            cwd=tmp_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=30,
-        )
+        dvi_args = [dvisvgm, "--no-fonts", "-n", "-o", "sym.svg", "sym.dvi"]
+        conv = subprocess.run(dvi_args, cwd=tmp_path, **run_kwargs)
         if conv.returncode != 0 or not svg_file.exists():
             raise RuntimeError(f"dvisvgm failed:\n{conv.stdout}")
 
@@ -426,7 +422,6 @@ def _svg_to_raw_shapes(svg_text: str) -> List[Dict[str, Any]]:
 def _shapes_to_primitives(
     shapes: Sequence[Dict[str, Any]],
     target_span: float,
-    snap_endpoints_to_grid: bool,
 ) -> Tuple[List[Dict[str, Any]], Tuple[float, float, float, float]]:
     all_x: List[float] = []
     all_y: List[float] = []
@@ -506,8 +501,6 @@ def _shapes_to_primitives(
                 primitives.append(prim)
 
     out_bounds = (tx(min_x), ty(min_y), tx(max_x), ty(max_y))
-    if snap_endpoints_to_grid:
-        pass
     return primitives, out_bounds
 
 
@@ -529,7 +522,7 @@ def extract_symbol(
     )
     svg = _compile_to_svg(tex)
     shapes = _svg_to_raw_shapes(svg)
-    primitives, bounds = _shapes_to_primitives(shapes, target_span, snap_endpoints_to_grid=True)
+    primitives, bounds = _shapes_to_primitives(shapes, target_span)
 
     pins: List[Dict[str, Any]] = []
     if bipole:

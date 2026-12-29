@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
 import re
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
+
+from .notebook_kernel import NotebookKernel, strip_math_delimiters
 
 StreamCallback = Callable[[str, str], None]
 
@@ -74,7 +78,9 @@ class JupyterKernelAdapter:
         self._kc: Any = None
         self._tmp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
         self._context: Dict[str, Any] = {}
+        self._last_ctx_hash: str = ""
         self._bootstrapped = False
+        self._math_renderer = NotebookKernel()
 
     def is_running(self) -> bool:
         return self._km is not None and self._km.is_alive()
@@ -89,6 +95,7 @@ class JupyterKernelAdapter:
         self._tmp_dir = tempfile.TemporaryDirectory(prefix="qucsse_jup_")
         self._km = KernelManager(kernel_name=self.kernel_name)
         env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
         pkg_root = str(Path(__file__).resolve().parent.parent)
         existing_pp = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = (
@@ -99,6 +106,7 @@ class JupyterKernelAdapter:
         self._kc.start_channels()
         self._kc.wait_for_ready(timeout=20)
         self._bootstrapped = False
+        self._last_ctx_hash = ""
         self.execution_count = 0
         self._sync_into_kernel()
 
@@ -120,6 +128,7 @@ class JupyterKernelAdapter:
             self._context["ngspice_path"] = str(ngspice_path or "")
         if fg_hex is not None:
             self._context["fg_hex"] = fg_hex or ""
+            self._math_renderer.sync_context(fg_hex=fg_hex)
         if self.is_running():
             self._sync_into_kernel()
 
@@ -134,34 +143,48 @@ class JupyterKernelAdapter:
     def _sync_into_kernel(self) -> None:
         if not self.is_running() or self._tmp_dir is None:
             return
+        ctx_json = json.dumps(self._context, sort_keys=True)
+        ctx_hash = hashlib.sha256(ctx_json.encode("utf-8")).hexdigest()
+        if self._bootstrapped and ctx_hash == self._last_ctx_hash:
+            return
+
         ctx_path = self._context_file()
         act_path = self._actions_file()
-        ctx_path.write_text(json.dumps(self._context), encoding="utf-8")
+        ctx_path.write_text(ctx_json, encoding="utf-8")
         if act_path.exists():
             act_path.unlink(missing_ok=True)
 
-        bootstrap = f"""
+        if not self._bootstrapped:
+            code = f"""
 import json as _q_json
 from pathlib import Path as _q_Path
-from qucsse_py.notebook_kernel import NotebookKernel as _q_NotebookKernel
+from qucsse_py.notebook_kernel import (
+    NotebookKernel as _q_NotebookKernel,
+    strip_math_delimiters as _q_strip_math,
+)
 
 if '_qucsse_bridge_kernel' not in globals():
     _qucsse_bridge_kernel = _q_NotebookKernel()
 
-_q_ctx = _q_json.loads(_q_Path({str(ctx_path)!r}).read_text(encoding='utf-8'))
-_qucsse_bridge_kernel.sync_context(
-    schematic=_q_ctx.get('schematic'),
-    symbol_paths=_q_ctx.get('symbol_paths'),
-    raw_path=_q_ctx.get('raw_path'),
-    ngspice_path=_q_ctx.get('ngspice_path'),
-    fg_hex=_q_ctx.get('fg_hex'),
-)
-_qucsse_bridge_kernel._cell_canvas_actions = []
-sch = _qucsse_bridge_kernel.namespace.get('sch')
-sim = _qucsse_bridge_kernel.namespace.get('sim')
-cct = _qucsse_bridge_kernel.namespace.get('cct')
-cct_sym = _qucsse_bridge_kernel.namespace.get('cct_sym')
+def _q_refresh_bindings():
+    global sch, sim, cct, cct_sym
+    _q_ctx = _q_json.loads(_q_Path({str(ctx_path)!r}).read_text(encoding='utf-8'))
+    _qucsse_bridge_kernel.sync_context(
+        schematic=_q_ctx.get('schematic'),
+        symbol_paths=_q_ctx.get('symbol_paths'),
+        raw_path=_q_ctx.get('raw_path'),
+        ngspice_path=_q_ctx.get('ngspice_path'),
+        fg_hex=_q_ctx.get('fg_hex'),
+    )
+    _qucsse_bridge_kernel._cell_canvas_actions = []
+    sch = _qucsse_bridge_kernel.namespace.get('sch')
+    sim = _qucsse_bridge_kernel.namespace.get('sim')
+    cct = _qucsse_bridge_kernel.namespace.get('cct')
+    cct_sym = _qucsse_bridge_kernel.namespace.get('cct_sym')
+
+_q_refresh_bindings()
 run_sim = _qucsse_bridge_kernel.namespace['run_sim']
+get_param = _qucsse_bridge_kernel.namespace['get_param']
 
 def _q_flush_actions():
     _p = _q_Path({str(act_path)!r})
@@ -176,7 +199,11 @@ def _q_flush_actions():
     _p.write_text(_q_json.dumps(_existing), encoding='utf-8')
 
 def set_param(designator, value, param='value'):
+    global sch, cct, cct_sym
     _qucsse_bridge_kernel._builtin_set_param(designator, value, param)
+    sch = _qucsse_bridge_kernel.namespace.get('sch')
+    cct = _qucsse_bridge_kernel.namespace.get('cct')
+    cct_sym = _qucsse_bridge_kernel.namespace.get('cct_sym')
     _q_flush_actions()
 
 def push_display(title, value, latex=None):
@@ -198,20 +225,17 @@ def show(label, expr=None):
             _ip_disp(label)
             return
         mime = _qucsse_bridge_kernel._format_object_to_mime(expr, render_svg=False)
-        lx = mime.get('text/latex', '')
-        bundle = dict()
+        bundle = dict(mime)
         bundle['text/plain'] = f"{{label}} = {{mime.get('text/plain', str(expr))}}"
+        lx = mime.get('text/latex', '')
         if lx:
-            clean = lx.strip()
-            if clean.startswith('$$') and clean.endswith('$$'):
-                clean = clean[2:-2].strip()
-            elif clean.startswith('$') and clean.endswith('$'):
-                clean = clean[1:-1].strip()
+            clean = _q_strip_math(lx)
             combined = f"{{label}} = {{clean}}"
             bundle['text/latex'] = f"$${{combined}}$$"
-            svg = _qucsse_bridge_kernel._render_math_svg(combined)
-            if svg:
-                bundle['image/svg+xml'] = svg
+            if 'image/svg+xml' not in bundle:
+                svg = _qucsse_bridge_kernel._render_math_svg(combined)
+                if svg:
+                    bundle['image/svg+xml'] = svg
         _ip_disp(bundle, raw=True)
     except Exception:
         print(f"{{label}} = {{expr}}")
@@ -232,21 +256,44 @@ try:
 except Exception:
     pass
 """
-        boot_id = self._kc.execute(bootstrap, silent=True, store_history=False)
+        else:
+            code = "_q_refresh_bindings()\n"
+
+        boot_id = self._kc.execute(code, silent=True, store_history=False)
         self._drain_until_idle(parent_msg_id=boot_id, timeout=15.0)
         self._wait_shell_reply(boot_id, timeout=10.0)
         self._bootstrapped = True
+        self._last_ctx_hash = ctx_hash
 
     def _wait_shell_reply(
         self, parent_msg_id: str, timeout: float = 10.0
     ) -> Dict[str, Any]:
-        while True:
-            try:
-                reply = self._kc.get_shell_msg(timeout=timeout)
-            except queue.Empty:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self.is_running():
                 return {}
+            try:
+                reply = self._kc.get_shell_msg(timeout=0.25)
+            except queue.Empty:
+                continue
             if reply.get("parent_header", {}).get("msg_id") == parent_msg_id:
                 return reply.get("content") or {}
+        return {}
+
+    def _enrich_latex_svg(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Render text/latex outputs to SVG when no raster/vector image is already attached."""
+        if (
+            "text/latex" in data
+            and "image/svg+xml" not in data
+            and "image/png" not in data
+        ):
+            raw_lx = str(data.get("text/latex") or "")
+            clean = strip_math_delimiters(raw_lx)
+            if clean:
+                svg = self._math_renderer._render_math_svg(clean)
+                if svg:
+                    data["image/svg+xml"] = svg
+        return data
 
     def _drain_until_idle(
         self,
@@ -255,11 +302,22 @@ except Exception:
         timeout: float = 120.0,
     ) -> List[Dict[str, Any]]:
         outputs: List[Dict[str, Any]] = []
-        while True:
-            try:
-                msg = self._kc.get_iopub_msg(timeout=timeout)
-            except queue.Empty:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self.is_running():
+                outputs.append(
+                    {
+                        "output_type": "error",
+                        "ename": "KernelDied",
+                        "evalue": "Jupyter ipykernel terminated unexpectedly.",
+                        "traceback": ["Jupyter ipykernel terminated unexpectedly."],
+                    }
+                )
                 break
+            try:
+                msg = self._kc.get_iopub_msg(timeout=0.25)
+            except queue.Empty:
+                continue
             if parent_msg_id and msg.get("parent_header", {}).get("msg_id") != parent_msg_id:
                 continue
             mtype = msg.get("msg_type", "")
@@ -271,14 +329,19 @@ except Exception:
                 text = _strip_ansi(str(content.get("text", "")))
                 if stream_callback is not None:
                     stream_callback(name, text)
-                if outputs and outputs[-1].get("output_type") == "stream" and outputs[-1].get("name") == name:
+                if (
+                    outputs
+                    and outputs[-1].get("output_type") == "stream"
+                    and outputs[-1].get("name") == name
+                ):
                     outputs[-1]["text"] += text
                 else:
                     outputs.append({"output_type": "stream", "name": name, "text": text})
             elif mtype in ("display_data", "execute_result"):
+                mime_data = self._enrich_latex_svg(dict(content.get("data") or {}))
                 item: Dict[str, Any] = {
                     "output_type": mtype,
-                    "data": dict(content.get("data") or {}),
+                    "data": mime_data,
                     "metadata": dict(content.get("metadata") or {}),
                 }
                 if mtype == "execute_result":
@@ -349,6 +412,7 @@ except Exception:
             self._kc.wait_for_ready(timeout=20)
             self.execution_count = 0
             self._bootstrapped = False
+            self._last_ctx_hash = ""
             self._sync_into_kernel()
         else:
             self.start()
@@ -373,3 +437,4 @@ except Exception:
                 pass
             self._tmp_dir = None
         self._bootstrapped = False
+        self._last_ctx_hash = ""

@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -19,7 +20,7 @@ import sys
 import tempfile
 import zlib
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "python"))
@@ -29,6 +30,7 @@ from qucsse_py.lcapy_bridge import (  # noqa: E402
     render_tex_to_svg,
     run_lcapy_script,
 )
+from qucsse_py.notebook_kernel import generate_spice_netlist  # noqa: E402
 from qucsse_py.schematic import Schematic  # noqa: E402
 
 DEFAULT_FG_HEX = "#e6e6e6"
@@ -875,29 +877,28 @@ def precompile_and_verify_tutorial(doc: Dict[str, Any], out_path: Path) -> None:
                 card["cachedSvgHash"] = card_source_hash(card)
     else:
         # Verify NGSpice executes the netlist cleanly when ngspice is available
-        ngspice = shutil.which("ngspice")
+        ngspice = (
+            shutil.which("ngspice_con") or shutil.which("ngspice")
+            if os.name == "nt"
+            else shutil.which("ngspice") or shutil.which("ngspice_con")
+        )
         if ngspice:
-            lines = [f"* {doc['title']}"]
-            for c in sch.components:
-                if c.is_ground:
-                    continue
-                pins = [c.pin_nets.get(p, "0") for p in c.pin_order]
-                lines.append(f"{c.designator} {' '.join(pins)} {c.value}")
-            for cb in doc.get("codeBlocks", []):
-                if cb.get("enabled", True) and cb.get("kind") == "spice_code":
-                    lines.append(cb.get("code", ""))
-            lines.append(".end")
+            netlist_text = generate_spice_netlist(doc)
             with tempfile.TemporaryDirectory(prefix="qucsse_tut_ng_") as tmp:
                 cir = Path(tmp) / "test.cir"
                 raw = Path(tmp) / "test.raw"
-                cir.write_text("\n".join(lines) + "\n", encoding="utf-8")
-                proc = subprocess.run(
-                    [ngspice, "-b", "-r", str(raw), str(cir)],
-                    capture_output=True,
-                    text=True,
-                    timeout=15,
-                    check=False,
-                )
+                cir.write_text(netlist_text, encoding="utf-8")
+                run_kwargs: Dict[str, Any] = {
+                    "capture_output": True,
+                    "text": True,
+                    "encoding": "utf-8",
+                    "errors": "replace",
+                    "timeout": 15,
+                    "check": False,
+                }
+                if os.name == "nt":
+                    run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                proc = subprocess.run([ngspice, "-b", "-r", str(raw), str(cir)], **run_kwargs)
                 if proc.returncode != 0 or not raw.exists() or raw.stat().st_size == 0:
                     raise RuntimeError(
                         f"NGSpice verification failed for {out_path.name}:\n{proc.stdout}\n{proc.stderr}"
