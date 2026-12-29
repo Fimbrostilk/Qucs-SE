@@ -67,11 +67,19 @@
             "y": 60
         }
     ],
-    "directives": [
-        ".ac dec 20 10 1Meg",
-        ".tran 5u 2m"
+    "codeBlocks": [
+        {
+            "code": ".ac dec 20 10 1Meg\n.tran 5u 2m",
+            "id": "code-spice-dir",
+            "kind": "spice_directives",
+            "placement": "footer",
+            "title": "SPICE Directives",
+            "x": -80,
+            "y": 140
+        }
     ],
     "gridStep": 20,
+    "simulationEngine": "ngspice",
     "labels": [
         {
             "id": "lbl-40226f67",

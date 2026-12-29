@@ -36,6 +36,7 @@ venv/
 *.raw
 *.log
 *.tmp
+qucsse_sim.cir
 
 # OS files
 .DS_Store

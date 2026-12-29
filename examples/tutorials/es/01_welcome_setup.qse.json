@@ -66,8 +66,7 @@
             "designator": "GND1",
             "id": "comp-g1",
             "mirrorX": false,
-            "parameters": {
-            },
+            "parameters": {},
             "rotation": 0,
             "showDesignator": false,
             "showValue": false,
@@ -79,8 +78,7 @@
             "designator": "GND2",
             "id": "comp-g2",
             "mirrorX": false,
-            "parameters": {
-            },
+            "parameters": {},
             "rotation": 0,
             "showDesignator": false,
             "showValue": false,
@@ -225,57 +223,6 @@
             "x2": 40,
             "y1": -80,
             "y2": -60
-        }
-    ],
-    "workspacePlots": [
-        {
-            "id": "fig-e3814f34",
-            "isBodeCoupled": false,
-            "panes": [
-                {
-                    "showLegend": true,
-                    "title": "Operating Point",
-                    "traces": [
-                        {
-                            "color": "#ff4cc9f0",
-                            "expression": "v(out)",
-                            "id": "tr-b2f7fe7e",
-                            "label": "",
-                            "lineStyle": 0,
-                            "lineWidth": 2,
-                            "markerStyle": 0,
-                            "visible": true
-                        }
-                    ],
-                    "yAxis": {
-                        "autoRange": true,
-                        "label": "Voltage",
-                        "logScale": false,
-                        "maxVal": 1,
-                        "minVal": 0,
-                        "showMajorGrid": true,
-                        "showMinorGrid": true,
-                        "unit": "V"
-                    }
-                }
-            ],
-            "plotType": "cartesian",
-            "smithInputIsImpedance": false,
-            "smithZ0": 50,
-            "sourcePlotName": "Operating Point",
-            "themePreset": "system",
-            "title": "Operating Point",
-            "xAxis": {
-                "autoRange": true,
-                "label": "v(in)",
-                "logScale": false,
-                "maxVal": 1,
-                "minVal": 0,
-                "showMajorGrid": true,
-                "showMinorGrid": true,
-                "unit": "V"
-            },
-            "xExpression": ""
         }
     ]
 }
