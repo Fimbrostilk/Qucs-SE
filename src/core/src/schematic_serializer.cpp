@@ -1,6 +1,8 @@
 #include "qucsse/core/schematic_serializer.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -322,7 +324,7 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
             co.value(QStringLiteral("waveformBadge")).toString(QStringLiteral("auto"));
 
         const QJsonObject paramsObj = co.value(QStringLiteral("parameters")).toObject();
-        for (auto it = paramsObj.begin(); it != paramsObj.end(); ++it) {
+        for (auto it = paramsObj.constBegin(); it != paramsObj.constEnd(); ++it) {
             comp.parameters.insert(it.key(), it.value().toString());
         }
         doc.addComponent(std::move(comp));
@@ -378,7 +380,7 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
                                                               : CodeBlockPlacement::Footer;
         cb.order = bo.value(QStringLiteral("order")).toInt(0);
         const QJsonObject wpObj = bo.value(QStringLiteral("wrapperParams")).toObject();
-        for (auto it = wpObj.begin(); it != wpObj.end(); ++it) {
+        for (auto it = wpObj.constBegin(); it != wpObj.constEnd(); ++it) {
             cb.wrapperParams.insert(it.key(), it.value().toString());
         }
         doc.addCodeBlock(std::move(cb));
@@ -411,8 +413,9 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
                     maxY = std::max({maxY, w.start.y(), w.end.y()});
                 }
             }
-            const double snapX = std::round(minX / 20.0) * 20.0;
-            const double snapY = std::round((maxY + 60.0) / 20.0) * 20.0;
+            const double step = static_cast<double>(std::max(5, doc.gridStep()));
+            const double snapX = std::round(minX / step) * step;
+            const double snapY = std::round((maxY + 60.0) / step) * step;
 
             CodeBlockInstance migrated;
             migrated.id = QStringLiteral("code-migrated");
@@ -539,10 +542,15 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonBytes(const QByteA
 bool SchematicSerializer::saveToFile(const SchematicDocument &doc,
                                      const QString &filePath,
                                      QString *errorMessage) {
+    const QFileInfo fi(filePath);
+    if (!fi.absolutePath().isEmpty()) {
+        QDir().mkpath(fi.absolutePath());
+    }
     QFile file(filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         if (errorMessage) {
-            *errorMessage = QStringLiteral("Could not open %1 for writing.").arg(filePath);
+            *errorMessage = QStringLiteral("Could not open %1 for writing: %2")
+                                .arg(filePath, file.errorString());
         }
         return false;
     }
@@ -550,7 +558,8 @@ bool SchematicSerializer::saveToFile(const SchematicDocument &doc,
     const QByteArray bytes = toJsonBytes(doc);
     if (file.write(bytes) != bytes.size()) {
         if (errorMessage) {
-            *errorMessage = QStringLiteral("Failed writing schematic to %1.").arg(filePath);
+            *errorMessage = QStringLiteral("Failed writing schematic to %1: %2")
+                                .arg(filePath, file.errorString());
         }
         return false;
     }
@@ -562,7 +571,8 @@ std::optional<SchematicDocument> SchematicSerializer::loadFromFile(const QString
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         if (errorMessage) {
-            *errorMessage = QStringLiteral("Could not open %1 for reading.").arg(filePath);
+            *errorMessage = QStringLiteral("Could not open %1 for reading: %2")
+                                .arg(filePath, file.errorString());
         }
         return std::nullopt;
     }

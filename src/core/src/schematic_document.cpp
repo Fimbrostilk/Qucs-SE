@@ -6,6 +6,49 @@
 
 namespace qucsse::core {
 
+namespace {
+
+template <typename T>
+T *findById(QList<T> &list, const QString &id) {
+    for (auto &item : list) {
+        if (item.id == id) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+template <typename T>
+const T *findById(const QList<T> &list, const QString &id) {
+    for (const auto &item : list) {
+        if (item.id == id) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+template <typename T>
+void addWithId(QList<T> &list, T item, const QString &prefix) {
+    if (item.id.isEmpty()) {
+        item.id = SchematicDocument::generateId(prefix);
+    }
+    list.push_back(std::move(item));
+}
+
+template <typename T>
+bool removeById(QList<T> &list, const QString &id) {
+    for (qsizetype i = 0; i < list.size(); ++i) {
+        if (list.at(i).id == id) {
+            list.removeAt(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 QString ComponentInstance::value() const {
     return parameters.value(QStringLiteral("value"));
 }
@@ -49,36 +92,20 @@ bool SymbolicCardInstance::hasFreshCachedSvg() const {
 
 SchematicDocument::SchematicDocument(QString title) : m_title(std::move(title)) {}
 
-const QString &SchematicDocument::title() const {
-    return m_title;
-}
+const QString &SchematicDocument::title() const { return m_title; }
+void SchematicDocument::setTitle(const QString &title) { m_title = title; }
 
-void SchematicDocument::setTitle(const QString &title) {
-    m_title = title;
-}
+const QString &SchematicDocument::filePath() const { return m_filePath; }
+void SchematicDocument::setFilePath(const QString &filePath) { m_filePath = filePath; }
 
-const QString &SchematicDocument::filePath() const {
-    return m_filePath;
-}
-
-void SchematicDocument::setFilePath(const QString &filePath) {
-    m_filePath = filePath;
-}
-
-int SchematicDocument::gridStep() const {
-    return m_gridStep;
-}
-
+int SchematicDocument::gridStep() const { return m_gridStep; }
 void SchematicDocument::setGridStep(int step) {
     if (step >= 5) {
         m_gridStep = step;
     }
 }
 
-const QString &SchematicDocument::simulationEngine() const {
-    return m_simulationEngine;
-}
-
+const QString &SchematicDocument::simulationEngine() const { return m_simulationEngine; }
 void SchematicDocument::setSimulationEngine(const QString &engineId) {
     const QString trimmed = engineId.trimmed().toLower();
     if (!trimmed.isEmpty()) {
@@ -86,338 +113,74 @@ void SchematicDocument::setSimulationEngine(const QString &engineId) {
     }
 }
 
-const QString &SchematicDocument::notebookPath() const {
-    return m_notebookPath;
-}
+const QString &SchematicDocument::notebookPath() const { return m_notebookPath; }
+void SchematicDocument::setNotebookPath(const QString &path) { m_notebookPath = path.trimmed(); }
 
-void SchematicDocument::setNotebookPath(const QString &path) {
-    m_notebookPath = path.trimmed();
-}
+// Components
+const QList<ComponentInstance> &SchematicDocument::components() const { return m_components; }
+ComponentInstance *SchematicDocument::findComponent(const QString &id) { return findById(m_components, id); }
+const ComponentInstance *SchematicDocument::findComponent(const QString &id) const { return findById(m_components, id); }
+void SchematicDocument::addComponent(ComponentInstance component) { addWithId(m_components, std::move(component), QStringLiteral("comp")); }
+bool SchematicDocument::removeComponent(const QString &id) { return removeById(m_components, id); }
+void SchematicDocument::clearComponents() { m_components.clear(); }
 
-const QList<ComponentInstance> &SchematicDocument::components() const {
-    return m_components;
-}
+// Wires
+const QList<WireSegment> &SchematicDocument::wires() const { return m_wires; }
+WireSegment *SchematicDocument::findWire(const QString &id) { return findById(m_wires, id); }
+const WireSegment *SchematicDocument::findWire(const QString &id) const { return findById(m_wires, id); }
+void SchematicDocument::addWire(WireSegment wire) { addWithId(m_wires, std::move(wire), QStringLiteral("wire")); }
+bool SchematicDocument::removeWire(const QString &id) { return removeById(m_wires, id); }
+void SchematicDocument::clearWires() { m_wires.clear(); }
 
-ComponentInstance *SchematicDocument::findComponent(const QString &id) {
-    for (auto &comp : m_components) {
-        if (comp.id == id) {
-            return &comp;
-        }
-    }
-    return nullptr;
-}
+// Labels
+const QList<NetLabel> &SchematicDocument::labels() const { return m_labels; }
+NetLabel *SchematicDocument::findLabel(const QString &id) { return findById(m_labels, id); }
+const NetLabel *SchematicDocument::findLabel(const QString &id) const { return findById(m_labels, id); }
+void SchematicDocument::addLabel(NetLabel label) { addWithId(m_labels, std::move(label), QStringLiteral("lbl")); }
+bool SchematicDocument::removeLabel(const QString &id) { return removeById(m_labels, id); }
+void SchematicDocument::clearLabels() { m_labels.clear(); }
 
-const ComponentInstance *SchematicDocument::findComponent(const QString &id) const {
-    for (const auto &comp : m_components) {
-        if (comp.id == id) {
-            return &comp;
-        }
-    }
-    return nullptr;
-}
+// Legacy SPICE directives
+const QStringList &SchematicDocument::spiceDirectives() const { return m_spiceDirectives; }
+void SchematicDocument::setSpiceDirectives(const QStringList &directives) { m_spiceDirectives = directives; }
+void SchematicDocument::addSpiceDirective(const QString &directive) { m_spiceDirectives.push_back(directive); }
+void SchematicDocument::clearSpiceDirectives() { m_spiceDirectives.clear(); }
 
-void SchematicDocument::addComponent(ComponentInstance component) {
-    if (component.id.isEmpty()) {
-        component.id = generateId(QStringLiteral("comp"));
-    }
-    m_components.push_back(std::move(component));
-}
+// Code blocks
+const QList<CodeBlockInstance> &SchematicDocument::codeBlocks() const { return m_codeBlocks; }
+CodeBlockInstance *SchematicDocument::findCodeBlock(const QString &id) { return findById(m_codeBlocks, id); }
+const CodeBlockInstance *SchematicDocument::findCodeBlock(const QString &id) const { return findById(m_codeBlocks, id); }
+void SchematicDocument::addCodeBlock(CodeBlockInstance block) { addWithId(m_codeBlocks, std::move(block), QStringLiteral("code")); }
+bool SchematicDocument::removeCodeBlock(const QString &id) { return removeById(m_codeBlocks, id); }
+void SchematicDocument::clearCodeBlocks() { m_codeBlocks.clear(); }
 
-bool SchematicDocument::removeComponent(const QString &id) {
-    for (int i = 0; i < m_components.size(); ++i) {
-        if (m_components.at(i).id == id) {
-            m_components.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
+// Embedded plots
+const QList<EmbeddedPlotInstance> &SchematicDocument::embeddedPlots() const { return m_embeddedPlots; }
+EmbeddedPlotInstance *SchematicDocument::findEmbeddedPlot(const QString &id) { return findById(m_embeddedPlots, id); }
+const EmbeddedPlotInstance *SchematicDocument::findEmbeddedPlot(const QString &id) const { return findById(m_embeddedPlots, id); }
+void SchematicDocument::addEmbeddedPlot(EmbeddedPlotInstance plot) { addWithId(m_embeddedPlots, std::move(plot), QStringLiteral("eplot")); }
+bool SchematicDocument::removeEmbeddedPlot(const QString &id) { return removeById(m_embeddedPlots, id); }
+void SchematicDocument::clearEmbeddedPlots() { m_embeddedPlots.clear(); }
 
-void SchematicDocument::clearComponents() {
-    m_components.clear();
-}
+// Result tables
+const QList<ResultTableInstance> &SchematicDocument::resultTables() const { return m_resultTables; }
+ResultTableInstance *SchematicDocument::findResultTable(const QString &id) { return findById(m_resultTables, id); }
+const ResultTableInstance *SchematicDocument::findResultTable(const QString &id) const { return findById(m_resultTables, id); }
+void SchematicDocument::addResultTable(ResultTableInstance table) { addWithId(m_resultTables, std::move(table), QStringLiteral("table")); }
+bool SchematicDocument::removeResultTable(const QString &id) { return removeById(m_resultTables, id); }
+void SchematicDocument::clearResultTables() { m_resultTables.clear(); }
 
-const QList<WireSegment> &SchematicDocument::wires() const {
-    return m_wires;
-}
+// Symbolic cards
+const QList<SymbolicCardInstance> &SchematicDocument::symbolicCards() const { return m_symbolicCards; }
+SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) { return findById(m_symbolicCards, id); }
+const SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) const { return findById(m_symbolicCards, id); }
+void SchematicDocument::addSymbolicCard(SymbolicCardInstance card) { addWithId(m_symbolicCards, std::move(card), QStringLiteral("sym")); }
+bool SchematicDocument::removeSymbolicCard(const QString &id) { return removeById(m_symbolicCards, id); }
+void SchematicDocument::clearSymbolicCards() { m_symbolicCards.clear(); }
 
-WireSegment *SchematicDocument::findWire(const QString &id) {
-    for (auto &w : m_wires) {
-        if (w.id == id) {
-            return &w;
-        }
-    }
-    return nullptr;
-}
-
-const WireSegment *SchematicDocument::findWire(const QString &id) const {
-    for (const auto &w : m_wires) {
-        if (w.id == id) {
-            return &w;
-        }
-    }
-    return nullptr;
-}
-
-void SchematicDocument::addWire(WireSegment wire) {
-    if (wire.id.isEmpty()) {
-        wire.id = generateId(QStringLiteral("wire"));
-    }
-    m_wires.push_back(std::move(wire));
-}
-
-bool SchematicDocument::removeWire(const QString &id) {
-    for (int i = 0; i < m_wires.size(); ++i) {
-        if (m_wires.at(i).id == id) {
-            m_wires.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-void SchematicDocument::clearWires() {
-    m_wires.clear();
-}
-
-const QList<NetLabel> &SchematicDocument::labels() const {
-    return m_labels;
-}
-
-NetLabel *SchematicDocument::findLabel(const QString &id) {
-    for (auto &lbl : m_labels) {
-        if (lbl.id == id) {
-            return &lbl;
-        }
-    }
-    return nullptr;
-}
-
-const NetLabel *SchematicDocument::findLabel(const QString &id) const {
-    for (const auto &lbl : m_labels) {
-        if (lbl.id == id) {
-            return &lbl;
-        }
-    }
-    return nullptr;
-}
-
-void SchematicDocument::addLabel(NetLabel label) {
-    if (label.id.isEmpty()) {
-        label.id = generateId(QStringLiteral("lbl"));
-    }
-    m_labels.push_back(std::move(label));
-}
-
-bool SchematicDocument::removeLabel(const QString &id) {
-    for (int i = 0; i < m_labels.size(); ++i) {
-        if (m_labels.at(i).id == id) {
-            m_labels.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-void SchematicDocument::clearLabels() {
-    m_labels.clear();
-}
-
-const QStringList &SchematicDocument::spiceDirectives() const {
-    return m_spiceDirectives;
-}
-
-void SchematicDocument::setSpiceDirectives(const QStringList &directives) {
-    m_spiceDirectives = directives;
-}
-
-void SchematicDocument::addSpiceDirective(const QString &directive) {
-    m_spiceDirectives.push_back(directive);
-}
-
-void SchematicDocument::clearSpiceDirectives() {
-    m_spiceDirectives.clear();
-}
-
-const QList<CodeBlockInstance> &SchematicDocument::codeBlocks() const {
-    return m_codeBlocks;
-}
-
-CodeBlockInstance *SchematicDocument::findCodeBlock(const QString &id) {
-    for (auto &cb : m_codeBlocks) {
-        if (cb.id == id) {
-            return &cb;
-        }
-    }
-    return nullptr;
-}
-
-const CodeBlockInstance *SchematicDocument::findCodeBlock(const QString &id) const {
-    for (const auto &cb : m_codeBlocks) {
-        if (cb.id == id) {
-            return &cb;
-        }
-    }
-    return nullptr;
-}
-
-void SchematicDocument::addCodeBlock(CodeBlockInstance block) {
-    if (block.id.isEmpty()) {
-        block.id = generateId(QStringLiteral("code"));
-    }
-    m_codeBlocks.push_back(std::move(block));
-}
-
-bool SchematicDocument::removeCodeBlock(const QString &id) {
-    for (int i = 0; i < m_codeBlocks.size(); ++i) {
-        if (m_codeBlocks.at(i).id == id) {
-            m_codeBlocks.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-void SchematicDocument::clearCodeBlocks() {
-    m_codeBlocks.clear();
-}
-
-const QList<EmbeddedPlotInstance> &SchematicDocument::embeddedPlots() const {
-    return m_embeddedPlots;
-}
-
-EmbeddedPlotInstance *SchematicDocument::findEmbeddedPlot(const QString &id) {
-    for (auto &ep : m_embeddedPlots) {
-        if (ep.id == id) {
-            return &ep;
-        }
-    }
-    return nullptr;
-}
-
-const EmbeddedPlotInstance *SchematicDocument::findEmbeddedPlot(const QString &id) const {
-    for (const auto &ep : m_embeddedPlots) {
-        if (ep.id == id) {
-            return &ep;
-        }
-    }
-    return nullptr;
-}
-
-void SchematicDocument::addEmbeddedPlot(EmbeddedPlotInstance plot) {
-    if (plot.id.isEmpty()) {
-        plot.id = generateId(QStringLiteral("eplot"));
-    }
-    m_embeddedPlots.push_back(std::move(plot));
-}
-
-bool SchematicDocument::removeEmbeddedPlot(const QString &id) {
-    for (int i = 0; i < m_embeddedPlots.size(); ++i) {
-        if (m_embeddedPlots.at(i).id == id) {
-            m_embeddedPlots.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-void SchematicDocument::clearEmbeddedPlots() {
-    m_embeddedPlots.clear();
-}
-
-const QList<ResultTableInstance> &SchematicDocument::resultTables() const {
-    return m_resultTables;
-}
-
-ResultTableInstance *SchematicDocument::findResultTable(const QString &id) {
-    for (auto &rt : m_resultTables) {
-        if (rt.id == id) {
-            return &rt;
-        }
-    }
-    return nullptr;
-}
-
-const ResultTableInstance *SchematicDocument::findResultTable(const QString &id) const {
-    for (const auto &rt : m_resultTables) {
-        if (rt.id == id) {
-            return &rt;
-        }
-    }
-    return nullptr;
-}
-
-void SchematicDocument::addResultTable(ResultTableInstance table) {
-    if (table.id.isEmpty()) {
-        table.id = generateId(QStringLiteral("table"));
-    }
-    m_resultTables.push_back(std::move(table));
-}
-
-bool SchematicDocument::removeResultTable(const QString &id) {
-    for (int i = 0; i < m_resultTables.size(); ++i) {
-        if (m_resultTables.at(i).id == id) {
-            m_resultTables.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-void SchematicDocument::clearResultTables() {
-    m_resultTables.clear();
-}
-
-const QList<SymbolicCardInstance> &SchematicDocument::symbolicCards() const {
-    return m_symbolicCards;
-}
-
-SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) {
-    for (auto &sc : m_symbolicCards) {
-        if (sc.id == id) {
-            return &sc;
-        }
-    }
-    return nullptr;
-}
-
-const SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) const {
-    for (const auto &sc : m_symbolicCards) {
-        if (sc.id == id) {
-            return &sc;
-        }
-    }
-    return nullptr;
-}
-
-void SchematicDocument::addSymbolicCard(SymbolicCardInstance card) {
-    if (card.id.isEmpty()) {
-        card.id = generateId(QStringLiteral("sym"));
-    }
-    m_symbolicCards.push_back(std::move(card));
-}
-
-bool SchematicDocument::removeSymbolicCard(const QString &id) {
-    for (int i = 0; i < m_symbolicCards.size(); ++i) {
-        if (m_symbolicCards.at(i).id == id) {
-            m_symbolicCards.removeAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
-void SchematicDocument::clearSymbolicCards() {
-    m_symbolicCards.clear();
-}
-
-const QList<QJsonObject> &SchematicDocument::workspacePlots() const {
-    return m_workspacePlots;
-}
-
-void SchematicDocument::setWorkspacePlots(QList<QJsonObject> plots) {
-    m_workspacePlots = std::move(plots);
-}
+// Workspace plots
+const QList<QJsonObject> &SchematicDocument::workspacePlots() const { return m_workspacePlots; }
+void SchematicDocument::setWorkspacePlots(QList<QJsonObject> plots) { m_workspacePlots = std::move(plots); }
 
 QString SchematicDocument::nextDesignator(const QString &prefix) const {
     const QString effectivePrefix = prefix.isEmpty() ? QStringLiteral("X") : prefix;

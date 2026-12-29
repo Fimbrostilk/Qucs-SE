@@ -96,11 +96,11 @@ std::optional<SimulationDataset> RawFileParser::parseBytes(const QByteArray &dat
             const QString line = QString::fromUtf8(rawLine);
             const QString trimmed = line.trimmed();
 
-            if (trimmed == QStringLiteral("Binary:")) {
+            if (trimmed.compare(QStringLiteral("Binary:"), Qt::CaseInsensitive) == 0) {
                 isBinary = true;
                 break;
             }
-            if (trimmed == QStringLiteral("Values:")) {
+            if (trimmed.compare(QStringLiteral("Values:"), Qt::CaseInsensitive) == 0) {
                 isAscii = true;
                 break;
             }
@@ -124,20 +124,20 @@ std::optional<SimulationDataset> RawFileParser::parseBytes(const QByteArray &dat
                 }
             }
 
-            if (line.startsWith(QStringLiteral("Title:"))) {
+            if (line.startsWith(QStringLiteral("Title:"), Qt::CaseInsensitive)) {
                 plot.title = line.mid(6).trimmed();
-            } else if (line.startsWith(QStringLiteral("Date:"))) {
+            } else if (line.startsWith(QStringLiteral("Date:"), Qt::CaseInsensitive)) {
                 plot.date = line.mid(5).trimmed();
-            } else if (line.startsWith(QStringLiteral("Plotname:"))) {
+            } else if (line.startsWith(QStringLiteral("Plotname:"), Qt::CaseInsensitive)) {
                 plot.plotName = line.mid(9).trimmed();
-            } else if (line.startsWith(QStringLiteral("Flags:"))) {
+            } else if (line.startsWith(QStringLiteral("Flags:"), Qt::CaseInsensitive)) {
                 plot.flags = line.mid(6).trimmed();
                 plot.isComplex = plot.flags.contains(QStringLiteral("complex"), Qt::CaseInsensitive);
-            } else if (line.startsWith(QStringLiteral("No. Variables:"))) {
+            } else if (line.startsWith(QStringLiteral("No. Variables:"), Qt::CaseInsensitive)) {
                 numVariables = line.mid(14).trimmed().toInt();
-            } else if (line.startsWith(QStringLiteral("No. Points:"))) {
+            } else if (line.startsWith(QStringLiteral("No. Points:"), Qt::CaseInsensitive)) {
                 numPoints = line.mid(11).trimmed().toInt();
-            } else if (trimmed == QStringLiteral("Variables:")) {
+            } else if (trimmed.compare(QStringLiteral("Variables:"), Qt::CaseInsensitive) == 0) {
                 inVariablesSection = true;
             }
         }
@@ -214,8 +214,14 @@ std::optional<SimulationDataset> RawFileParser::parseBytes(const QByteArray &dat
                             continue;
                         }
                         if (v == 0) {
-                            const QStringList parts = trimmed.simplified().split(QLatin1Char(' '));
-                            token = (parts.size() >= 2) ? parts.at(1) : parts.at(0);
+                            // Strip leading point index ("0\t1.0, 2.0" -> "1.0, 2.0") preserving
+                            // spaces after commas in complex ASCII values.
+                            qsizetype sepIdx = 0;
+                            while (sepIdx < trimmed.size() && !trimmed.at(sepIdx).isSpace()) {
+                                ++sepIdx;
+                            }
+                            const QString rest = trimmed.mid(sepIdx).trimmed();
+                            token = rest.isEmpty() ? trimmed : rest;
                         } else {
                             token = trimmed;
                         }

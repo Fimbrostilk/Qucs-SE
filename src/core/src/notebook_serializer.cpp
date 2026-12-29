@@ -1,6 +1,8 @@
 #include "qucsse/core/notebook_serializer.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -221,8 +223,12 @@ bool NotebookSerializer::saveToFile(const QString &filePath,
                                     const NotebookDocument &doc,
                                     bool stripOutputs,
                                     QString *errorMessage) {
+    const QFileInfo fi(filePath);
+    if (!fi.absolutePath().isEmpty()) {
+        QDir().mkpath(fi.absolutePath());
+    }
     QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         if (errorMessage) {
             *errorMessage =
                 QStringLiteral("Failed to write notebook '%1': %2").arg(filePath, file.errorString());
@@ -233,7 +239,8 @@ bool NotebookSerializer::saveToFile(const QString &filePath,
     if (file.write(bytes) != bytes.size()) {
         if (errorMessage) {
             *errorMessage =
-                QStringLiteral("Incomplete write to notebook '%1'.").arg(filePath);
+                QStringLiteral("Incomplete write to notebook '%1': %2")
+                    .arg(filePath, file.errorString());
         }
         return false;
     }
@@ -243,7 +250,7 @@ bool NotebookSerializer::saveToFile(const QString &filePath,
 std::optional<NotebookDocument> NotebookSerializer::loadFromFile(const QString &filePath,
                                                                  QString *errorMessage) {
     QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    if (!file.open(QIODevice::ReadOnly)) {
         if (errorMessage) {
             *errorMessage =
                 QStringLiteral("Failed to read notebook '%1': %2").arg(filePath, file.errorString());

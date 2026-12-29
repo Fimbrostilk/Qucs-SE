@@ -81,12 +81,12 @@ struct NotebookDocument {
         intro.source = QStringLiteral(
                            "# %1\n\n"
                            "Live objects pre-injected from the active schematic:\n"
-                           "- `sch` — active schematic model (components, parameters, nets)\n"
-                           "- `sim` — latest NGSpice simulation dataset (`sim.ac`, `sim.tran`, `sim.freq`, `sim.time`)\n"
+                           "- `sch` — active schematic model (`sch['R1']`, components, parameters, nets)\n"
+                           "- `sim` — latest NGSpice simulation dataset (`sim.ac`, `sim.tran`, `sim.measurements`)\n"
                            "- `cct`, `cct_sym` — lazy Lcapy circuits (numeric & symbolic)\n"
+                           "- `get_param('R1')` / `set_param('R1', '2.2k')` — read & undoably edit parameters\n"
                            "- `run_sim(overrides={'R1': '2.2k'})` — headless NGSpice parametric sweep\n"
-                           "- `set_param('R1', '2.2k')` — undoable live edit on the active canvas\n"
-                           "- `push_display(title, expr)` / `push_table(title, rows)` — send results to canvas")
+                           "- `push_display(title, expr)` / `push_table(title, rows)` / `push_plot(title, x, ys)` — send results to canvas")
                            .arg(title);
         doc.cells.push_back(std::move(intro));
 

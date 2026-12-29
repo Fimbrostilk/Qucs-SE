@@ -14,7 +14,8 @@ namespace {
 
 // Parses NGSpice `.meas` results (e.g. `zmag = 1.2345e+03`) and `.control` `print` lines
 // (including complex `name = 1.23e+03,-4.56e+02` or `name = (1.23e+03, -4.56e+02)`).
-QList<SimulationMeasurement> parseLogMeasurements(const QString &logText) {
+QList<SimulationMeasurement> parseLogMeasurements(const QString &logText,
+                                                  const QString &engineId) {
     QList<SimulationMeasurement> out;
     static const QRegularExpression complexRe(
         QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_\\.\\(\\)]*)\\s*=\\s*\\(?\\s*"
@@ -23,8 +24,10 @@ QList<SimulationMeasurement> parseLogMeasurements(const QString &logText) {
     static const QRegularExpression realRe(
         QStringLiteral("^\\s*([A-Za-z_][A-Za-z0-9_\\.\\(\\)]*)\\s*=\\s*"
                        "([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)(?:\\s+from=.*)?\\s*$"));
+    static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
 
-    const QStringList lines = logText.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+    const QString sourceTag = engineId.trimmed().isEmpty() ? QStringLiteral("ngspice") : engineId;
+    const QStringList lines = logText.split(lineSplitRe);
     for (const QString &line : lines) {
         const QString trimmed = line.trimmed();
         if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('*')) ||
@@ -48,7 +51,7 @@ QList<SimulationMeasurement> parseLogMeasurements(const QString &logText) {
                 m.isComplex = true;
                 m.complexValue = {re, im};
                 m.realValue = std::abs(m.complexValue);
-                m.source = QStringLiteral("ngspice");
+                m.source = sourceTag;
                 out.push_back(std::move(m));
             }
             continue;
@@ -69,7 +72,7 @@ QList<SimulationMeasurement> parseLogMeasurements(const QString &logText) {
                 m.isComplex = false;
                 m.realValue = val;
                 m.complexValue = {val, 0.0};
-                m.source = QStringLiteral("ngspice");
+                m.source = sourceTag;
                 out.push_back(std::move(m));
             }
         }
@@ -168,6 +171,8 @@ void NgspiceRunner::runNetlistForEngine(const QString &engineId,
         workDir = m_tempDir->path();
     }
 
+    m_activeEngineId = key;
+    m_activeEngineName = info.displayName.isEmpty() ? key : info.displayName;
     m_activeNetlistPath = QDir(workDir).filePath(QStringLiteral("qucsse_sim.cir"));
     m_activeRawPath = QDir(workDir).filePath(QStringLiteral("qucsse_sim.raw"));
     m_accumulatedLog.clear();
@@ -238,12 +243,13 @@ void NgspiceRunner::onProcessFinished(int exitCode, QProcess::ExitStatus exitSta
     if (exitStatus != QProcess::NormalExit || exitCode != 0) {
         res.success = false;
         res.errorMessage =
-            QStringLiteral("NGSpice exited with code %1.").arg(exitCode);
+            QStringLiteral("%1 exited with code %2.").arg(m_activeEngineName).arg(exitCode);
         emit finished(res);
         return;
     }
 
-    const QList<SimulationMeasurement> logMeas = parseLogMeasurements(m_accumulatedLog);
+    const QList<SimulationMeasurement> logMeas =
+        parseLogMeasurements(m_accumulatedLog, m_activeEngineId);
 
     if (QFileInfo::exists(m_activeRawPath) && QFileInfo(m_activeRawPath).size() > 0) {
         QString parseErr;
@@ -268,13 +274,15 @@ void NgspiceRunner::onProcessFinished(int exitCode, QProcess::ExitStatus exitSta
         }
         if (hasControl) {
             res.errorMessage = QStringLiteral(
-                "NGSpice finished with a .control block and wrote no .raw file. "
+                "%1 finished with a .control block and wrote no .raw file. "
                 "For post-simulation math use an Equations block (Simulation → Equations Block), "
-                "or add 'run' and 'write' inside .control.");
+                "or add 'run' and 'write' inside .control.")
+                                   .arg(m_activeEngineName);
         } else {
             res.errorMessage = QStringLiteral(
-                "NGSpice finished with exit code 0, but no .raw data file was produced "
-                "(check analysis directives like .tran or .ac).");
+                "%1 finished with exit code 0, but no .raw data file was produced "
+                "(check analysis directives like .tran or .ac).")
+                                   .arg(m_activeEngineName);
         }
     }
 
@@ -289,7 +297,7 @@ void NgspiceRunner::onProcessError(QProcess::ProcessError error) {
         SimulationRunResult res;
         res.success = false;
         res.logOutput = m_accumulatedLog;
-        res.errorMessage = QStringLiteral("Failed to launch NGSpice process.");
+        res.errorMessage = QStringLiteral("Failed to launch %1 process.").arg(m_activeEngineName);
         emit finished(res);
     }
 }

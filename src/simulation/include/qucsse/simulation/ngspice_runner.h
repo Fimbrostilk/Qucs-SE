@@ -48,6 +48,8 @@ private:
     QMap<QString, QString> m_executableOverrides;
     QProcess *m_process = nullptr;
     std::unique_ptr<QTemporaryDir> m_tempDir;
+    QString m_activeEngineId = QStringLiteral("ngspice");
+    QString m_activeEngineName = QStringLiteral("NGSpice");
     QString m_activeNetlistPath;
     QString m_activeRawPath;
     QString m_accumulatedLog;

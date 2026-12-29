@@ -1,6 +1,5 @@
 #include "qucsse/core/netlist_generator.h"
 
-#include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -60,8 +59,8 @@ public:
     }
 
     void unite(int a, int b) {
-        int ra = find(a);
-        int rb = find(b);
+        const int ra = find(a);
+        const int rb = find(b);
         if (ra != rb) {
             m_parent[static_cast<size_t>(rb)] = ra;
         }
@@ -72,47 +71,21 @@ private:
 };
 
 bool isGroundLabel(const QString &name) {
-    return name == QStringLiteral("0") || name.compare(QStringLiteral("GND"), Qt::CaseInsensitive) == 0;
+    return name == QStringLiteral("0") ||
+           name.compare(QStringLiteral("GND"), Qt::CaseInsensitive) == 0;
 }
 
-} // namespace
+struct ResolvedConnectivity {
+    QMap<QString, QMap<QString, QString>> componentPinNets;
+    QMap<QString, QString> wireNets;
+    QMap<QString, QString> labelNets;
+    QStringList warnings;
+    bool hasGroundReference = false;
+};
 
-NetlistDialect NetlistGenerator::dialectForEngine(const QString &engineId) {
-    const QString id = engineId.trimmed().toLower();
-    if (id == QStringLiteral("xyce")) {
-        return NetlistDialect::Xyce;
-    }
-    if (id == QStringLiteral("spiceopus")) {
-        return NetlistDialect::SpiceOpus;
-    }
-    return NetlistDialect::Ngspice;
-}
-
-bool NetlistGenerator::isSymbolCompatibleWithEngine(const SymbolDefinition &sym,
-                                                    const QString &engineId) {
-    const QString id = engineId.trimmed().toLower();
-    if (id == QStringLiteral("lcapy")) {
-        if (sym.isGround || sym.isPowerRail) {
-            return true;
-        }
-        if (sym.id == QStringLiteral("circuitikz:opamp") ||
-            sym.id == QStringLiteral("circuitikz:opamp_5pin")) {
-            return true;
-        }
-        const QString pfx = sym.circuitikz.lcapyPrefix.trimmed().toUpper();
-        return pfx == QStringLiteral("R") || pfx == QStringLiteral("C") ||
-               pfx == QStringLiteral("L") || pfx == QStringLiteral("V") ||
-               pfx == QStringLiteral("I") || pfx == QStringLiteral("E") ||
-               pfx == QStringLiteral("G") || pfx == QStringLiteral("TF");
-    }
-    // SPICE engines (ngspice, xyce, spiceopus)
-    return sym.isGround || sym.isPowerRail || !sym.spice.lineTemplate.trimmed().isEmpty();
-}
-
-NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
-                                         const SymbolLibrary &library,
-                                         NetlistDialect dialect) {
-    NetlistResult result;
+ResolvedConnectivity resolveConnectivity(const SchematicDocument &doc,
+                                         const SymbolLibrary &library) {
+    ResolvedConnectivity out;
 
     // 1. Collect all unique grid points referenced by wires, pins, and labels.
     QMap<GridPoint, int> pointIndex;
@@ -136,6 +109,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         GridPoint pb;
     };
     QList<WireIndices> wireList;
+    wireList.reserve(doc.wires().size());
     for (const auto &wire : doc.wires()) {
         const GridPoint pa = toGridPoint(wire.start);
         const GridPoint pb = toGridPoint(wire.end);
@@ -163,8 +137,8 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     for (const auto &comp : doc.components()) {
         const SymbolDefinition *sym = library.find(comp.symbolId);
         if (!sym) {
-            result.warnings << QStringLiteral("Unknown symbol '%1' for component '%2'.")
-                                   .arg(comp.symbolId, comp.designator);
+            out.warnings << QStringLiteral("Unknown symbol '%1' for component '%2'.")
+                                .arg(comp.symbolId, comp.designator);
             continue;
         }
         QString railNet;
@@ -220,7 +194,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         }
     }
 
-    // 3. Unite all ground roots and all identically named net labels (global net connectivity).
+    // 3. Unite all ground roots and all identically named net labels (case-insensitive, matching SPICE).
     int firstGroundRoot = -1;
     for (int gp : groundPoints) {
         if (firstGroundRoot < 0) {
@@ -230,14 +204,17 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         }
     }
 
-    QMap<QString, int> labelNameToRoot;
+    QMap<QString, int> labelKeyToRoot;
+    QMap<QString, QString> labelKeyToCanonicalName;
     for (const auto &lr : labelRefs) {
         if (isGroundLabel(lr.name)) {
             continue;
         }
-        const auto it = labelNameToRoot.constFind(lr.name);
-        if (it == labelNameToRoot.constEnd()) {
-            labelNameToRoot.insert(lr.name, uf.find(lr.pointIdx));
+        const QString key = lr.name.toLower();
+        const auto it = labelKeyToRoot.constFind(key);
+        if (it == labelKeyToRoot.constEnd()) {
+            labelKeyToRoot.insert(key, uf.find(lr.pointIdx));
+            labelKeyToCanonicalName.insert(key, lr.name);
         } else {
             uf.unite(it.value(), lr.pointIdx);
         }
@@ -245,7 +222,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
 
     // 4. Determine net names per root.
     QMap<int, GridPoint> rootMinPoint;
-    QMap<int, QSet<QString>> rootLabels;
+    QMap<int, QSet<QString>> rootLabelKeys;
     QSet<int> groundRoots;
 
     for (int i = 0; i < points.size(); ++i) {
@@ -265,28 +242,37 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         if (isGroundLabel(lr.name)) {
             groundRoots.insert(r);
         } else {
-            rootLabels[r].insert(lr.name);
+            rootLabelKeys[r].insert(lr.name.toLower());
         }
     }
 
+    out.hasGroundReference = !groundRoots.isEmpty();
+
     QMap<int, QString> rootToNetName;
+    QSet<QString> usedLowerNetNames;
     QList<QPair<GridPoint, int>> unnamedRoots;
 
     for (auto it = rootMinPoint.cbegin(); it != rootMinPoint.cend(); ++it) {
         const int r = it.key();
         if (groundRoots.contains(r)) {
             rootToNetName.insert(r, QStringLiteral("0"));
+            usedLowerNetNames.insert(QStringLiteral("0"));
             continue;
         }
-        const QSet<QString> labels = rootLabels.value(r);
-        if (!labels.isEmpty()) {
-            QStringList sorted = labels.values();
+        const QSet<QString> labelKeys = rootLabelKeys.value(r);
+        if (!labelKeys.isEmpty()) {
+            QStringList sorted;
+            sorted.reserve(labelKeys.size());
+            for (const QString &k : labelKeys) {
+                sorted.push_back(labelKeyToCanonicalName.value(k, k));
+            }
             std::sort(sorted.begin(), sorted.end());
             if (sorted.size() > 1) {
-                result.warnings << QStringLiteral("Multiple net labels shorted together: %1")
-                                       .arg(sorted.join(QStringLiteral(", ")));
+                out.warnings << QStringLiteral("Multiple net labels shorted together: %1")
+                                    .arg(sorted.join(QStringLiteral(", ")));
             }
             rootToNetName.insert(r, sorted.first());
+            usedLowerNetNames.insert(sorted.first().toLower());
         } else {
             unnamedRoots.push_back({it.value(), r});
         }
@@ -296,28 +282,97 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
               [](const auto &a, const auto &b) { return a.first < b.first; });
     int autoIdx = 1;
     for (const auto &pair : unnamedRoots) {
-        rootToNetName.insert(pair.second,
-                             QStringLiteral("N%1").arg(autoIdx++, 3, 10, QLatin1Char('0')));
+        QString candidate;
+        do {
+            candidate = QStringLiteral("N%1").arg(autoIdx++, 3, 10, QLatin1Char('0'));
+        } while (usedLowerNetNames.contains(candidate.toLower()));
+        usedLowerNetNames.insert(candidate.toLower());
+        rootToNetName.insert(pair.second, candidate);
     }
 
     // Map component pins, wires, and labels to net names.
     for (const auto &pr : pinRefs) {
         const QString net = rootToNetName.value(uf.find(pr.pointIdx), QStringLiteral("NC"));
-        result.componentPinNets[pr.compId].insert(pr.pinName, net);
+        out.componentPinNets[pr.compId].insert(pr.pinName, net);
     }
     for (const auto &w : wireList) {
         const QString net = rootToNetName.value(uf.find(w.a), QStringLiteral("NC"));
-        result.wireNets.insert(w.id, net);
+        out.wireNets.insert(w.id, net);
     }
     for (const auto &lr : labelRefs) {
         if (lr.isSyntheticPowerRail || lr.id.isEmpty()) {
             continue;
         }
         const QString net = rootToNetName.value(uf.find(lr.pointIdx), QStringLiteral("NC"));
-        result.labelNets.insert(lr.id, net);
+        out.labelNets.insert(lr.id, net);
     }
 
-    // 5. Emit SPICE netlist lines.
+    return out;
+}
+
+bool hasActiveSpiceDirective(const QStringList &lines, const QString &directivePrefixLower) {
+    for (const QString &raw : lines) {
+        const QString trimmed = raw.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('*')) ||
+            trimmed.startsWith(QLatin1Char(';'))) {
+            continue;
+        }
+        const QString low = trimmed.toLower();
+        if (low.startsWith(directivePrefixLower) &&
+            (low.size() == directivePrefixLower.size() ||
+             low.at(directivePrefixLower.size()).isSpace())) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+NetlistDialect NetlistGenerator::dialectForEngine(const QString &engineId) {
+    const QString id = engineId.trimmed().toLower();
+    if (id == QStringLiteral("xyce")) {
+        return NetlistDialect::Xyce;
+    }
+    if (id == QStringLiteral("spiceopus")) {
+        return NetlistDialect::SpiceOpus;
+    }
+    return NetlistDialect::Ngspice;
+}
+
+bool NetlistGenerator::isSymbolCompatibleWithEngine(const SymbolDefinition &sym,
+                                                    const QString &engineId) {
+    const QString id = engineId.trimmed().toLower();
+    if (id == QStringLiteral("lcapy")) {
+        if (sym.isGround || sym.isPowerRail) {
+            return true;
+        }
+        if (sym.id == QStringLiteral("circuitikz:opamp") ||
+            sym.id == QStringLiteral("circuitikz:opamp_5pin")) {
+            return true;
+        }
+        const QString pfx = sym.circuitikz.lcapyPrefix.trimmed().toUpper();
+        return pfx == QStringLiteral("R") || pfx == QStringLiteral("C") ||
+               pfx == QStringLiteral("L") || pfx == QStringLiteral("V") ||
+               pfx == QStringLiteral("I") || pfx == QStringLiteral("E") ||
+               pfx == QStringLiteral("G") || pfx == QStringLiteral("TF");
+    }
+    // SPICE engines (ngspice, xyce, spiceopus)
+    return sym.isGround || sym.isPowerRail || !sym.spice.lineTemplate.trimmed().isEmpty();
+}
+
+NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
+                                         const SymbolLibrary &library,
+                                         NetlistDialect dialect) {
+    ResolvedConnectivity conn = resolveConnectivity(doc, library);
+
+    NetlistResult result;
+    result.componentPinNets = std::move(conn.componentPinNets);
+    result.wireNets = std::move(conn.wireNets);
+    result.labelNets = std::move(conn.labelNets);
+    result.warnings = std::move(conn.warnings);
+
+    // Emit SPICE netlist lines.
     const QString dialectLabel = (dialect == NetlistDialect::Xyce)
                                      ? QStringLiteral("Xyce")
                                      : ((dialect == NetlistDialect::SpiceOpus)
@@ -354,12 +409,13 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     std::stable_sort(footerBlocks.begin(), footerBlocks.end(), byOrder);
 
     static const QRegularExpression placeholderRe(QStringLiteral("\\{([^}]+)\\}"));
+    static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
     static const QRegularExpression modelDeclRe(
         QStringLiteral("^\\s*\\.(model|subckt)\\s+(\\S+)"),
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption);
 
     // Collect model/subckt names already defined in user directives or enabled code blocks.
-    QSet<QString> userDefinedModels;
+    QSet<QString> definedModels;
     QString allUserSpice = doc.spiceDirectives().join(QLatin1Char('\n'));
     for (const auto *cb : headerBlocks) {
         allUserSpice += QLatin1Char('\n') + cb->effectiveSpiceCode();
@@ -371,8 +427,8 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
         auto it = modelDeclRe.globalMatch(allUserSpice);
         while (it.hasNext()) {
             const auto m = it.next();
-            userDefinedModels.insert(m.captured(1).toLower() + QLatin1Char(':') +
-                                     m.captured(2).toLower());
+            definedModels.insert(m.captured(1).toLower() + QLatin1Char(':') +
+                                 m.captured(2).toLower());
         }
     }
 
@@ -385,7 +441,7 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
             if (!cb->title.trimmed().isEmpty()) {
                 lines << QStringLiteral("* [%1]").arg(cb->title.trimmed());
             }
-            for (const QString &l : raw.split(QRegularExpression(QStringLiteral("\\r?\\n")))) {
+            for (const QString &l : raw.split(lineSplitRe)) {
                 lines << l;
             }
             lines << QString();
@@ -402,12 +458,12 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
 
     for (const auto &comp : doc.components()) {
         const SymbolDefinition *sym = library.find(comp.symbolId);
-        if (!sym || sym->isGround || sym->spice.lineTemplate.trimmed().isEmpty()) {
+        if (!sym || sym->isGround || sym->isPowerRail || sym->spice.lineTemplate.trimmed().isEmpty()) {
             continue;
         }
 
         const QMap<QString, QString> pinMap = result.componentPinNets.value(comp.id);
-        QString line = sym->spice.lineTemplate;
+        const QString &line = sym->spice.lineTemplate;
 
         QString expanded;
         qsizetype lastPos = 0;
@@ -446,16 +502,17 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
             if (m.hasMatch()) {
                 const QString key =
                     m.captured(1).toLower() + QLatin1Char(':') + m.captured(2).toLower();
-                if (userDefinedModels.contains(key)) {
+                if (definedModels.contains(key)) {
                     continue;
                 }
+                definedModels.insert(key);
             }
             seenAutoModels.insert(trimmedModel);
             autoModels.push_back(trimmedModel);
         }
     }
 
-    if (emittedComponents > 0 && groundRoots.isEmpty()) {
+    if (emittedComponents > 0 && !conn.hasGroundReference) {
         result.warnings << QStringLiteral(
             "No ground reference (node 0) found. Add a Ground symbol or '0' net label.");
     }
@@ -484,23 +541,23 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     }
 
     if (dialect == NetlistDialect::Xyce) {
-        const QString joinedSoFar = lines.join(QLatin1Char('\n'));
-        const bool hasPrint = joinedSoFar.contains(QStringLiteral(".print"), Qt::CaseInsensitive);
-        if (!hasPrint) {
-            if (joinedSoFar.contains(QStringLiteral(".tran"), Qt::CaseInsensitive)) {
+        if (!hasActiveSpiceDirective(lines, QStringLiteral(".print"))) {
+            if (hasActiveSpiceDirective(lines, QStringLiteral(".tran"))) {
                 lines << QStringLiteral(".PRINT TRAN FORMAT=RAW V(*) I(*)");
             }
-            if (joinedSoFar.contains(QStringLiteral(".ac"), Qt::CaseInsensitive)) {
+            if (hasActiveSpiceDirective(lines, QStringLiteral(".ac"))) {
                 lines << QStringLiteral(".PRINT AC FORMAT=RAW V(*) I(*)");
             }
-            if (joinedSoFar.contains(QStringLiteral(".dc"), Qt::CaseInsensitive)) {
+            if (hasActiveSpiceDirective(lines, QStringLiteral(".dc"))) {
                 lines << QStringLiteral(".PRINT DC FORMAT=RAW V(*) I(*)");
             }
         }
     }
 
-    lines << QString();
-    lines << QStringLiteral(".end");
+    if (!hasActiveSpiceDirective(lines, QStringLiteral(".end"))) {
+        lines << QString();
+        lines << QStringLiteral(".end");
+    }
 
     result.netlist = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
     return result;
@@ -510,7 +567,7 @@ QString NetlistGenerator::resolveNetAtPoint(const SchematicDocument &doc,
                                             const SymbolLibrary &library,
                                             const QPointF &scenePos,
                                             double tolerance) {
-    const NetlistResult net = generate(doc, library);
+    const ResolvedConnectivity conn = resolveConnectivity(doc, library);
     const double tolSq = tolerance * tolerance;
 
     auto distSq = [](const QPointF &a, const QPointF &b) {
@@ -522,7 +579,7 @@ QString NetlistGenerator::resolveNetAtPoint(const SchematicDocument &doc,
     // 1. Check net labels first
     for (const auto &lbl : doc.labels()) {
         if (distSq(scenePos, lbl.position) <= tolSq) {
-            return net.labelNets.value(lbl.id);
+            return conn.labelNets.value(lbl.id);
         }
     }
 
@@ -532,7 +589,7 @@ QString NetlistGenerator::resolveNetAtPoint(const SchematicDocument &doc,
         if (!sym) {
             continue;
         }
-        const auto pinMap = net.componentPinNets.value(comp.id);
+        const auto pinMap = conn.componentPinNets.value(comp.id);
         for (const auto &pin : sym->pins) {
             const QPointF sp =
                 transformSymbolPoint(pin.position, comp.position, comp.rotationDeg, comp.mirrorX);
@@ -559,7 +616,7 @@ QString NetlistGenerator::resolveNetAtPoint(const SchematicDocument &doc,
         const double dSq = distSq(scenePos, proj);
         if (dSq <= bestDistSq) {
             bestDistSq = dSq;
-            bestNet = net.wireNets.value(w.id);
+            bestNet = conn.wireNets.value(w.id);
         }
     }
 

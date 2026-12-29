@@ -20,6 +20,14 @@ QString resolveOverrideBinary(const QString &overridePath, const QStringList &ca
     if (fi.isFile() && fi.isExecutable()) {
         return fi.absoluteFilePath();
     }
+#ifdef Q_OS_WIN
+    if (!cleaned.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) {
+        const QFileInfo exeFi(cleaned + QStringLiteral(".exe"));
+        if (exeFi.isFile() && exeFi.isExecutable()) {
+            return exeFi.absoluteFilePath();
+        }
+    }
+#endif
     if (fi.isDir()) {
         const QDir dir(fi.absoluteFilePath());
         for (const QString &bin : candidateBinaries) {
@@ -133,7 +141,15 @@ SimulatorInfo SimulationEngineRegistry::detectCliEngine(const QString &engineId,
     }
     SimulatorInfo fallback;
     fallback.id = key;
-    fallback.displayName = findEngine(key).displayName;
+    for (const auto &spec : allEngines()) {
+        if (spec.id == key) {
+            fallback.displayName = spec.displayName;
+            break;
+        }
+    }
+    if (fallback.displayName.isEmpty()) {
+        fallback.displayName = key.isEmpty() ? QStringLiteral("Unknown") : key;
+    }
     return fallback;
 }
 

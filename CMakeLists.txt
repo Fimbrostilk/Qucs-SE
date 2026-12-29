@@ -1,10 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(QucsSE
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "Modern C++20/Qt6 circuit schematic, SPICE simulation, and symbolic analysis studio"
     LANGUAGES CXX
 )
+set(QUCSSE_VERSION_SUFFIX "-dev")
+set(QUCSSE_DISPLAY_VERSION "${PROJECT_VERSION}${QUCSSE_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,7 +57,17 @@ if(QUCSSE_ENABLE_KF6)
         set(QUCSSE_HAVE_KF6 ON)
         message(STATUS "Qucs-SE: Full KDE Frameworks 6 integration ENABLED (KF6TextEditor + KF6KIO)")
     elseif(QUCSSE_REQUIRE_KF6)
-        message(FATAL_ERROR "Qucs-SE: QUCSSE_REQUIRE_KF6 is ON, but KF6TextEditor and/or KF6KIO were not found.")
+        set(_qucsse_missing_kf6 "")
+        if(QUCSSE_ENABLE_KF6_TEXTEDITOR AND NOT QUCSSE_HAVE_KF6_TEXTEDITOR)
+            list(APPEND _qucsse_missing_kf6 "KF6TextEditor/KF6SyntaxHighlighting")
+        endif()
+        if(QUCSSE_ENABLE_KF6_KIO AND NOT QUCSSE_HAVE_KF6_KIO)
+            list(APPEND _qucsse_missing_kf6 "KF6KIO")
+        endif()
+        if(_qucsse_missing_kf6)
+            string(JOIN ", " _qucsse_missing_str ${_qucsse_missing_kf6})
+            message(FATAL_ERROR "Qucs-SE: QUCSSE_REQUIRE_KF6 is ON, but enabled KF6 package(s) were not found: ${_qucsse_missing_str}.")
+        endif()
     elseif(NOT QUCSSE_HAVE_KF6_TEXTEDITOR AND NOT QUCSSE_HAVE_KF6_KIO)
         message(STATUS "Qucs-SE: KF6TextEditor/KF6KIO not found; building with portable Qt 6 editor & file browser.")
     endif()

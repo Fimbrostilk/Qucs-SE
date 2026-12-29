@@ -12,14 +12,18 @@ namespace qucsse::core {
 namespace {
 
 QString stripInlineComment(const QString &line) {
-    // SPICE comments starting with ';' or '$' (outside quotes)
-    bool inQuote = false;
+    // SPICE comments starting with ';' or '$' (outside matching single/double quotes)
+    QChar quoteChar;
     for (qsizetype i = 0; i < line.size(); ++i) {
         const QChar ch = line.at(i);
-        if (ch == QLatin1Char('"') || ch == QLatin1Char('\'')) {
-            inQuote = !inQuote;
-        } else if (!inQuote && (ch == QLatin1Char(';') || ch == QLatin1Char('$'))) {
-            return line.left(i);
+        if (quoteChar.isNull()) {
+            if (ch == QLatin1Char('"') || ch == QLatin1Char('\'')) {
+                quoteChar = ch;
+            } else if (ch == QLatin1Char(';') || ch == QLatin1Char('$')) {
+                return line.left(i);
+            }
+        } else if (ch == quoteChar) {
+            quoteChar = QChar();
         }
     }
     return line;
@@ -42,7 +46,11 @@ QString sanitizeId(const QString &name) {
 
 QList<SubcktDefinition> SubcktParser::parseText(const QString &spiceText) {
     // 1. Normalize line endings and join SPICE '+' continuation lines.
-    const QStringList rawLines = spiceText.split(QRegularExpression(QStringLiteral("\\r?\\n")));
+    static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
+    static const QRegularExpression wsRe(QStringLiteral("\\s+"));
+    static const QRegularExpression eqSpaceRe(QStringLiteral("\\s*=\\s*"));
+
+    const QStringList rawLines = spiceText.split(lineSplitRe);
     QStringList logicalLines;
     QList<QStringList> rawGroups;
 
@@ -65,19 +73,29 @@ QList<SubcktDefinition> SubcktParser::parseText(const QString &spiceText) {
     }
 
     QList<SubcktDefinition> defs;
-    bool inSubckt = false;
+    int nestingDepth = 0;
     SubcktDefinition current;
     QStringList currentRaw;
-
-    static const QRegularExpression wsRe(QStringLiteral("\\s+"));
 
     for (qsizetype i = 0; i < logicalLines.size(); ++i) {
         const QString &line = logicalLines.at(i);
         const QString lower = line.toLower();
+        const bool isSubcktHeader = lower.startsWith(QStringLiteral(".subckt")) &&
+                                    (line.size() == 7 || line.at(7).isSpace());
+        const bool isEnds = lower.startsWith(QStringLiteral(".ends")) &&
+                            (line.size() == 5 || line.at(5).isSpace());
 
-        if (!inSubckt && lower.startsWith(QStringLiteral(".subckt")) &&
-            (line.size() == 7 || line.at(7).isSpace())) {
-            const QStringList tokens = line.split(wsRe, Qt::SkipEmptyParts);
+        if (isSubcktHeader) {
+            if (nestingDepth > 0) {
+                // Nested .subckt inside the outer definition: track nesting depth and preserve raw text.
+                ++nestingDepth;
+                currentRaw.append(rawGroups.at(i));
+                continue;
+            }
+            // Collapse spaces around '=' so `PARAMS: a = 1` parses as `a=1`.
+            QString normalized = line;
+            normalized.replace(eqSpaceRe, QStringLiteral("="));
+            const QStringList tokens = normalized.split(wsRe, Qt::SkipEmptyParts);
             if (tokens.size() < 2) {
                 continue;
             }
@@ -107,25 +125,26 @@ QList<SubcktDefinition> SubcktParser::parseText(const QString &spiceText) {
                     current.pins.append(tok);
                 }
             }
-            inSubckt = true;
+            nestingDepth = 1;
             continue;
         }
 
-        if (inSubckt) {
+        if (nestingDepth > 0) {
             currentRaw.append(rawGroups.at(i));
-            if (lower.startsWith(QStringLiteral(".ends")) &&
-                (line.size() == 5 || line.at(5).isSpace())) {
-                current.rawText = currentRaw.join(QLatin1Char('\n')).trimmed();
-                defs.append(std::move(current));
-                inSubckt = false;
-                current = SubcktDefinition{};
-                currentRaw.clear();
+            if (isEnds) {
+                --nestingDepth;
+                if (nestingDepth == 0) {
+                    current.rawText = currentRaw.join(QLatin1Char('\n')).trimmed();
+                    defs.append(std::move(current));
+                    current = SubcktDefinition{};
+                    currentRaw.clear();
+                }
             }
         }
     }
 
     // Handle a snippet that omitted .ends
-    if (inSubckt && !current.name.isEmpty()) {
+    if (nestingDepth > 0 && !current.name.isEmpty()) {
         currentRaw.append(QStringLiteral(".ends %1").arg(current.name));
         current.rawText = currentRaw.join(QLatin1Char('\n')).trimmed();
         defs.append(std::move(current));

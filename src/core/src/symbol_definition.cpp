@@ -128,7 +128,7 @@ std::optional<SymbolDefinition> SymbolDefinition::fromJson(const QJsonObject &ob
     sym.spice.prefix = spiceObj.value(QStringLiteral("prefix")).toString();
     sym.spice.lineTemplate = spiceObj.value(QStringLiteral("template")).toString();
     const QJsonObject defaultsObj = spiceObj.value(QStringLiteral("defaultParams")).toObject();
-    for (auto it = defaultsObj.begin(); it != defaultsObj.end(); ++it) {
+    for (auto it = defaultsObj.constBegin(); it != defaultsObj.constEnd(); ++it) {
         sym.spice.defaultParams.insert(it.key(), it.value().toString());
     }
     const QJsonArray modelsArr = spiceObj.value(QStringLiteral("defaultModels")).toArray();

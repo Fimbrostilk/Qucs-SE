@@ -18,7 +18,7 @@ target_include_directories(qucsse_core
 
 target_compile_definitions(qucsse_core
     PRIVATE
-        QUCSSE_VERSION_STR="${PROJECT_VERSION}"
+        QUCSSE_VERSION_STR="${QUCSSE_DISPLAY_VERSION}"
         QUCSSE_SOURCE_SYMBOLS_DIR="${CMAKE_SOURCE_DIR}/symbols"
 )
 
