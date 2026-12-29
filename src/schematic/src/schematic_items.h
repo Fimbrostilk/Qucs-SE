@@ -82,8 +82,6 @@ class ComponentTextGraphicsItem final : public QGraphicsItem {
 public:
     ComponentTextGraphicsItem(const core::ComponentInstance &instance,
                               const core::SymbolDefinition *symbol,
-                              int snapStep = 5,
-                              int groupGridStep = 20,
                               bool ghost = false);
 
     int type() const override { return static_cast<int>(ItemKind::ComponentText); }
@@ -95,17 +93,12 @@ public:
     bool hasVisibleContent() const { return m_hasVisibleContent; }
     const QString &componentId() const { return m_componentId; }
     const QPointF &baseAnchorScenePos() const { return m_baseAnchorScenePos; }
-    const QPointF &dragStartPos() const { return m_dragStartPos; }
-    void rememberDragStart() { m_dragStartPos = pos(); }
     QPointF currentTextOffset() const { return pos() - m_baseAnchorScenePos; }
 
     void syncWithComponentMove(const QPointF &componentDelta);
 
     static QPointF computeDefaultLocalAnchor(const core::ComponentInstance &instance,
                                              const core::SymbolDefinition *symbol);
-
-protected:
-    QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;
 
 private:
     QString m_componentId;
@@ -114,12 +107,8 @@ private:
     QStringList m_annotationLines;
     bool m_hasVisibleContent = false;
     QPointF m_baseAnchorScenePos;
-    QPointF m_dragStartPos;
     QRectF m_textBounds;
-    int m_snapStep = 5;
-    int m_groupGridStep = 20;
     bool m_ghost = false;
-    bool m_syncingFromComponent = false;
 };
 
 class WireGraphicsItem final : public QGraphicsItem {
@@ -231,6 +220,7 @@ class EmbeddedPlotGraphicsItem final : public QGraphicsItem {
 public:
     EmbeddedPlotGraphicsItem(core::EmbeddedPlotInstance instance,
                              const simulation::SimulationDataset *dataset,
+                             const plotting::CalculationContext *context,
                              int gridStep);
 
     int type() const override { return static_cast<int>(ItemKind::EmbeddedPlot); }
@@ -244,7 +234,8 @@ public:
     const QPointF &dragStartPos() const { return m_dragStartPos; }
     void rememberDragStart() { m_dragStartPos = pos(); }
 
-    void refreshDataset(const simulation::SimulationDataset *dataset);
+    void refreshDataset(const simulation::SimulationDataset *dataset,
+                        const plotting::CalculationContext *context = nullptr);
 
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override;

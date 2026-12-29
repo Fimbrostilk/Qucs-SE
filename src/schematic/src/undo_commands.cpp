@@ -132,7 +132,7 @@ void EditSymbolicCardCommand::redo() {
 }
 
 int EditSymbolicCardCommand::id() const {
-    return m_mergeable ? 1006 : -1;
+    return m_mergeable ? static_cast<int>(UndoCommandId::EditSymbolicCard) : -1;
 }
 
 bool EditSymbolicCardCommand::mergeWith(const QUndoCommand *other) {
@@ -162,80 +162,79 @@ DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,
       m_resultTables(std::move(resultTables)), m_symbolicCards(std::move(symbolicCards)) {}
 
 void DeleteItemsCommand::undo() {
-    for (const auto &c : m_components) m_canvas->mutableDocument().addComponent(c);
-    for (const auto &w : m_wires) m_canvas->mutableDocument().addWire(w);
-    for (const auto &l : m_labels) m_canvas->mutableDocument().addLabel(l);
-    for (const auto &ep : m_embeddedPlots) m_canvas->mutableDocument().addEmbeddedPlot(ep);
-    for (const auto &cb : m_codeBlocks) m_canvas->mutableDocument().addCodeBlock(cb);
-    for (const auto &rt : m_resultTables) m_canvas->mutableDocument().addResultTable(rt);
-    for (const auto &sc : m_symbolicCards) m_canvas->mutableDocument().addSymbolicCard(sc);
+    auto &doc = m_canvas->mutableDocument();
+    for (const auto &c : m_components) doc.addComponent(c);
+    for (const auto &w : m_wires) doc.addWire(w);
+    for (const auto &l : m_labels) doc.addLabel(l);
+    for (const auto &ep : m_embeddedPlots) doc.addEmbeddedPlot(ep);
+    for (const auto &cb : m_codeBlocks) doc.addCodeBlock(cb);
+    for (const auto &rt : m_resultTables) doc.addResultTable(rt);
+    for (const auto &sc : m_symbolicCards) doc.addSymbolicCard(sc);
     m_canvas->notifyDocumentMutated();
 }
 
 void DeleteItemsCommand::redo() {
-    for (const auto &c : m_components) m_canvas->mutableDocument().removeComponent(c.id);
-    for (const auto &w : m_wires) m_canvas->mutableDocument().removeWire(w.id);
-    for (const auto &l : m_labels) m_canvas->mutableDocument().removeLabel(l.id);
-    for (const auto &ep : m_embeddedPlots) m_canvas->mutableDocument().removeEmbeddedPlot(ep.id);
-    for (const auto &cb : m_codeBlocks) m_canvas->mutableDocument().removeCodeBlock(cb.id);
-    for (const auto &rt : m_resultTables) m_canvas->mutableDocument().removeResultTable(rt.id);
-    for (const auto &sc : m_symbolicCards) m_canvas->mutableDocument().removeSymbolicCard(sc.id);
+    auto &doc = m_canvas->mutableDocument();
+    for (const auto &c : m_components) doc.removeComponent(c.id);
+    for (const auto &w : m_wires) doc.removeWire(w.id);
+    for (const auto &l : m_labels) doc.removeLabel(l.id);
+    for (const auto &ep : m_embeddedPlots) doc.removeEmbeddedPlot(ep.id);
+    for (const auto &cb : m_codeBlocks) doc.removeCodeBlock(cb.id);
+    for (const auto &rt : m_resultTables) doc.removeResultTable(rt.id);
+    for (const auto &sc : m_symbolicCards) doc.removeSymbolicCard(sc.id);
     m_canvas->notifyDocumentMutated();
 }
 
 MoveItemsCommand::MoveItemsCommand(SchematicCanvas *canvas, QList<Entry> entries)
     : QUndoCommand(QObject::tr("Move Items")), m_canvas(canvas), m_entries(std::move(entries)) {}
 
-void MoveItemsCommand::undo() {
+void MoveItemsCommand::apply(bool isRedo) {
     QSet<QString> ids;
+    auto &doc = m_canvas->mutableDocument();
     for (const auto &e : m_entries) {
         ids.insert(e.id);
+        const QPointF targetPos = isRedo ? e.newPos : e.oldPos;
         switch (e.kind) {
         case TargetKind::Component:
-            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
-                comp->position = e.oldPos;
+            if (auto *comp = doc.findComponent(e.id)) {
+                comp->position = targetPos;
             }
             break;
         case TargetKind::Label:
-            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
-                lbl->position = e.oldPos;
+            if (auto *lbl = doc.findLabel(e.id)) {
+                lbl->position = targetPos;
             }
             break;
         case TargetKind::Wire:
-            if (auto *wire = m_canvas->mutableDocument().findWire(e.id)) {
-                const QPointF delta = e.oldPos - e.newPos;
+            if (auto *wire = doc.findWire(e.id)) {
+                const QPointF delta = isRedo ? (e.newPos - e.oldPos) : (e.oldPos - e.newPos);
                 wire->start += delta;
                 wire->end += delta;
             }
             break;
-        case TargetKind::ComponentText:
-            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
-                comp->textOffset = e.oldPos;
-            }
-            break;
         case TargetKind::LabelTag:
-            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
-                lbl->textOffset = e.oldPos;
+            if (auto *lbl = doc.findLabel(e.id)) {
+                lbl->textOffset = targetPos;
             }
             break;
         case TargetKind::EmbeddedPlot:
-            if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(e.id)) {
-                ep->position = e.oldPos;
+            if (auto *ep = doc.findEmbeddedPlot(e.id)) {
+                ep->position = targetPos;
             }
             break;
         case TargetKind::CodeBlock:
-            if (auto *cb = m_canvas->mutableDocument().findCodeBlock(e.id)) {
-                cb->position = e.oldPos;
+            if (auto *cb = doc.findCodeBlock(e.id)) {
+                cb->position = targetPos;
             }
             break;
         case TargetKind::ResultTable:
-            if (auto *rt = m_canvas->mutableDocument().findResultTable(e.id)) {
-                rt->position = e.oldPos;
+            if (auto *rt = doc.findResultTable(e.id)) {
+                rt->position = targetPos;
             }
             break;
         case TargetKind::SymbolicCard:
-            if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(e.id)) {
-                sc->position = e.oldPos;
+            if (auto *sc = doc.findSymbolicCard(e.id)) {
+                sc->position = targetPos;
             }
             break;
         }
@@ -243,62 +242,8 @@ void MoveItemsCommand::undo() {
     m_canvas->notifyDocumentMutated(ids);
 }
 
-void MoveItemsCommand::redo() {
-    QSet<QString> ids;
-    for (const auto &e : m_entries) {
-        ids.insert(e.id);
-        switch (e.kind) {
-        case TargetKind::Component:
-            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
-                comp->position = e.newPos;
-            }
-            break;
-        case TargetKind::Label:
-            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
-                lbl->position = e.newPos;
-            }
-            break;
-        case TargetKind::Wire:
-            if (auto *wire = m_canvas->mutableDocument().findWire(e.id)) {
-                const QPointF delta = e.newPos - e.oldPos;
-                wire->start += delta;
-                wire->end += delta;
-            }
-            break;
-        case TargetKind::ComponentText:
-            if (auto *comp = m_canvas->mutableDocument().findComponent(e.id)) {
-                comp->textOffset = e.newPos;
-            }
-            break;
-        case TargetKind::LabelTag:
-            if (auto *lbl = m_canvas->mutableDocument().findLabel(e.id)) {
-                lbl->textOffset = e.newPos;
-            }
-            break;
-        case TargetKind::EmbeddedPlot:
-            if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(e.id)) {
-                ep->position = e.newPos;
-            }
-            break;
-        case TargetKind::CodeBlock:
-            if (auto *cb = m_canvas->mutableDocument().findCodeBlock(e.id)) {
-                cb->position = e.newPos;
-            }
-            break;
-        case TargetKind::ResultTable:
-            if (auto *rt = m_canvas->mutableDocument().findResultTable(e.id)) {
-                rt->position = e.newPos;
-            }
-            break;
-        case TargetKind::SymbolicCard:
-            if (auto *sc = m_canvas->mutableDocument().findSymbolicCard(e.id)) {
-                sc->position = e.newPos;
-            }
-            break;
-        }
-    }
-    m_canvas->notifyDocumentMutated(ids);
-}
+void MoveItemsCommand::undo() { apply(false); }
+void MoveItemsCommand::redo() { apply(true); }
 
 MoveComponentTextCommand::MoveComponentTextCommand(SchematicCanvas *canvas,
                                                    QString compId,
@@ -395,7 +340,7 @@ void EditComponentPropertiesCommand::redo() {
 }
 
 int EditComponentPropertiesCommand::id() const {
-    return m_mergeable ? 1001 : -1;
+    return m_mergeable ? static_cast<int>(UndoCommandId::EditComponentProperties) : -1;
 }
 
 bool EditComponentPropertiesCommand::mergeWith(const QUndoCommand *other) {
@@ -435,7 +380,7 @@ void EditCodeBlockCommand::redo() {
 }
 
 int EditCodeBlockCommand::id() const {
-    return m_mergeable ? 1002 : -1;
+    return m_mergeable ? static_cast<int>(UndoCommandId::EditCodeBlock) : -1;
 }
 
 bool EditCodeBlockCommand::mergeWith(const QUndoCommand *other) {
@@ -475,7 +420,7 @@ void EditResultTableCommand::redo() {
 }
 
 int EditResultTableCommand::id() const {
-    return m_mergeable ? 1005 : -1;
+    return m_mergeable ? static_cast<int>(UndoCommandId::EditResultTable) : -1;
 }
 
 bool EditResultTableCommand::mergeWith(const QUndoCommand *other) {
@@ -515,7 +460,7 @@ void EditLabelCommand::redo() {
 }
 
 int EditLabelCommand::id() const {
-    return m_mergeable ? 1003 : -1;
+    return m_mergeable ? static_cast<int>(UndoCommandId::EditLabel) : -1;
 }
 
 bool EditLabelCommand::mergeWith(const QUndoCommand *other) {
@@ -554,7 +499,7 @@ void EditDocumentMetadataCommand::redo() {
 }
 
 int EditDocumentMetadataCommand::id() const {
-    return m_mergeable ? 1004 : -1;
+    return m_mergeable ? static_cast<int>(UndoCommandId::EditDocumentMetadata) : -1;
 }
 
 bool EditDocumentMetadataCommand::mergeWith(const QUndoCommand *other) {

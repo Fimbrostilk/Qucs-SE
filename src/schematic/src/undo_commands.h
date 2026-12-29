@@ -2,13 +2,21 @@
 
 #include "qucsse/core/schematic_document.h"
 
-#include <QMap>
 #include <QPointF>
 #include <QUndoCommand>
 
 namespace qucsse::schematic {
 
 class SchematicCanvas;
+
+enum class UndoCommandId : int {
+    EditComponentProperties = 1001,
+    EditCodeBlock = 1002,
+    EditLabel = 1003,
+    EditDocumentMetadata = 1004,
+    EditResultTable = 1005,
+    EditSymbolicCard = 1006,
+};
 
 class AddComponentCommand final : public QUndoCommand {
 public:
@@ -137,7 +145,6 @@ public:
         Component,
         Label,
         Wire,
-        ComponentText,
         LabelTag,
         EmbeddedPlot,
         CodeBlock,
@@ -157,6 +164,8 @@ public:
     void redo() override;
 
 private:
+    void apply(bool isRedo);
+
     SchematicCanvas *m_canvas = nullptr;
     QList<Entry> m_entries;
 };

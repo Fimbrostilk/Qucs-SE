@@ -193,6 +193,11 @@ private:
     void updateGhostSymbolicCard(const QPointF &scenePos);
     void updateWirePreview(const QPointF &scenePos);
     void refreshCalculatedTables();
+    void updateLiveVarsCards();
+    QPointF suggestItemPosition(const QPointF &emptyFallback,
+                                bool placeBelow = false,
+                                qreal offset = 40.0) const;
+    QSet<QString> currentSelectedIds() const;
     ComponentTextGraphicsItem *findTextItemByComponentId(const QString &compId) const;
     NetLabelTagGraphicsItem *findTagItemByLabelId(const QString &labelId) const;
     void normalizeMultiSelection();
