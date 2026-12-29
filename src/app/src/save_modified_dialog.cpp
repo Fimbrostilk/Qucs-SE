@@ -14,16 +14,16 @@
 namespace qucsse::app {
 
 SaveModifiedDialog::SaveModifiedDialog(const QList<UnsavedSchematicItem> &items, QWidget *parent)
-    : QDialog(parent) {
-    setWindowTitle(tr("Save Modified Schematics — Qucs-SE"));
-    resize(540, 340);
+    : QDialog(parent), m_items(items) {
+    setWindowTitle(tr("Save Modified Documents — Qucs-SE"));
+    resize(560, 340);
 
     auto *root = new QVBoxLayout(this);
     root->setSpacing(10);
 
     auto *header = new QLabel(
-        tr("The following schematics have unsaved changes.\n"
-           "Select the schematics you want to save before closing:"),
+        tr("The following documents have unsaved changes.\n"
+           "Select the documents you want to save before closing:"),
         this);
     header->setWordWrap(true);
     header->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -33,16 +33,24 @@ SaveModifiedDialog::SaveModifiedDialog(const QList<UnsavedSchematicItem> &items,
     m_list->setAlternatingRowColors(true);
     ScrollFadeOverlay::attach(m_list);
 
-    for (const auto &entry : items) {
+    for (int i = 0; i < m_items.size(); ++i) {
+        const auto &entry = m_items.at(i);
         const QString displayName =
             entry.filePath.isEmpty() ? entry.title : QFileInfo(entry.filePath).fileName();
-        const QString subtitle =
-            entry.filePath.isEmpty() ? tr("(unsaved new schematic)") : entry.filePath;
+        const QString kindTag =
+            (entry.kind == UnsavedItemKind::Schematic)
+                ? tr("Schematic")
+                : ((entry.kind == UnsavedItemKind::DockNotebook) ? tr("Notebook Dock")
+                                                                 : tr("Notebook"));
+        const QString unsavedText =
+            (entry.kind == UnsavedItemKind::Schematic) ? tr("(unsaved new schematic)")
+                                                       : tr("(unsaved new notebook)");
+        const QString subtitle = entry.filePath.isEmpty() ? unsavedText : entry.filePath;
         auto *item = new QListWidgetItem(
-            QStringLiteral("%1  —  %2").arg(displayName, subtitle), m_list);
+            QStringLiteral("[%1] %2  —  %3").arg(kindTag, displayName, subtitle), m_list);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(Qt::Checked);
-        item->setData(Qt::UserRole, entry.tabIndex);
+        item->setData(Qt::UserRole, i);
         item->setToolTip(entry.filePath.isEmpty() ? entry.title : entry.filePath);
     }
     root->addWidget(m_list, 1);
@@ -94,12 +102,25 @@ SaveModifiedDialog::SaveModifiedDialog(const QList<UnsavedSchematicItem> &items,
     root->addLayout(btnRow);
 }
 
-QList<int> SaveModifiedDialog::selectedTabIndices() const {
-    QList<int> out;
+QList<UnsavedSchematicItem> SaveModifiedDialog::selectedItems() const {
+    QList<UnsavedSchematicItem> out;
     for (int i = 0; i < m_list->count(); ++i) {
         const QListWidgetItem *item = m_list->item(i);
         if (item && item->checkState() == Qt::Checked) {
-            out.push_back(item->data(Qt::UserRole).toInt());
+            const int idx = item->data(Qt::UserRole).toInt();
+            if (idx >= 0 && idx < m_items.size()) {
+                out.push_back(m_items.at(idx));
+            }
+        }
+    }
+    return out;
+}
+
+QList<int> SaveModifiedDialog::selectedTabIndices() const {
+    QList<int> out;
+    for (const auto &entry : selectedItems()) {
+        if (entry.tabIndex >= 0) {
+            out.push_back(entry.tabIndex);
         }
     }
     return out;

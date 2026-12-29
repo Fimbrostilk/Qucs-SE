@@ -17,8 +17,10 @@ class QAction;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
+class QJsonArray;
 class QJsonObject;
 class QLabel;
+class QMenu;
 class QTabWidget;
 class QToolBar;
 class QUndoGroup;
@@ -64,6 +66,7 @@ private slots:
     void newNotebookTab();
     void openNotebookFile();
     void openNotebookPath(const QString &filePath, bool inDock = false);
+    void openExampleNotebook(const QString &filePath);
     void openOrCreateCircuitNotebook();
     void saveSchematicFile();
     void saveSchematicFileAs();
@@ -112,6 +115,7 @@ private:
     void rebuildMainToolbar();
     void updateWindowTitle();
     void updateTabTitle(schematic::SchematicCanvas *canvas);
+    bool canReuseSoleEmptyTab() const;
     void applyActiveEngineUi(const QString &engineId);
     void updateEngineStatusBadge();
     void executeLcapyScriptFromEditor();
@@ -128,6 +132,7 @@ private:
     void wireNotebookWidget(NotebookWidget *nb);
     void applyNotebookCanvasActions(const QJsonArray &actions);
     void updateNotebookTabTitle(NotebookWidget *nb);
+    bool saveNotebookWidget(NotebookWidget *nb);
     QList<schematic::SchematicCanvas *> allCanvases() const;
     QList<NotebookWidget *> allNotebooks() const;
     bool saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool forceSaveAs);
@@ -138,7 +143,7 @@ private:
 
     QTabWidget *m_canvasTabs = nullptr;
     QUndoGroup *m_undoGroup = nullptr;
-    schematic::SchematicCanvas *m_canvas = nullptr;
+    QPointer<schematic::SchematicCanvas> m_canvas;
     plotting::PlotWorkspace *m_plotWorkspace = nullptr;
     integrations::IFileBrowserHost *m_fileBrowser = nullptr;
     integrations::ITextEditorHost *m_textEditor = nullptr;

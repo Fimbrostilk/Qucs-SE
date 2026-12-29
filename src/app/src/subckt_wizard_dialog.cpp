@@ -1,5 +1,7 @@
 #include "subckt_wizard_dialog.h"
 
+#include "symbol_ui_helpers.h"
+
 #include "qucsse/schematic/symbol_renderer.h"
 
 #include <QCheckBox>
@@ -24,25 +26,6 @@
 #include <algorithm>
 
 namespace qucsse::app {
-
-namespace {
-
-QString sanitizeFileName(const QString &id) {
-    QString out = id;
-    out.replace(QLatin1Char(':'), QLatin1Char('_'));
-    out.replace(QLatin1Char('/'), QLatin1Char('_'));
-    out.replace(QLatin1Char('\\'), QLatin1Char('_'));
-    out.replace(QLatin1Char(' '), QLatin1Char('_'));
-    if (out.isEmpty()) {
-        out = QStringLiteral("custom_subckt");
-    }
-    if (!out.endsWith(QStringLiteral(".sym.json"), Qt::CaseInsensitive)) {
-        out += QStringLiteral(".sym.json");
-    }
-    return out;
-}
-
-} // namespace
 
 SubcktWizardDialog::SubcktWizardDialog(const QString &defaultSaveDir, QWidget *parent)
     : QDialog(parent), m_defaultSaveDir(defaultSaveDir) {
@@ -309,7 +292,9 @@ bool SubcktWizardDialog::saveSymbolToPath(const QString &filePath) {
 
 void SubcktWizardDialog::saveToUserLibrary() {
     QDir().mkpath(m_defaultSaveDir);
-    const QString path = QDir(m_defaultSaveDir).filePath(sanitizeFileName(m_previewSymbol.id));
+    const QString path = QDir(m_defaultSaveDir)
+                             .filePath(sanitizeSymbolFileName(m_previewSymbol.id,
+                                                              QStringLiteral("custom_subckt")));
     if (saveSymbolToPath(path)) {
         accept();
     }
@@ -317,7 +302,9 @@ void SubcktWizardDialog::saveToUserLibrary() {
 
 void SubcktWizardDialog::saveAsFile() {
     QDir().mkpath(m_defaultSaveDir);
-    const QString suggested = QDir(m_defaultSaveDir).filePath(sanitizeFileName(m_previewSymbol.id));
+    const QString suggested =
+        QDir(m_defaultSaveDir)
+            .filePath(sanitizeSymbolFileName(m_previewSymbol.id, QStringLiteral("custom_subckt")));
     QString path = QFileDialog::getSaveFileName(
         this, tr("Save Symbol As"), suggested,
         tr("Qucs-SE Symbol (*.sym.json);;All Files (*)"));

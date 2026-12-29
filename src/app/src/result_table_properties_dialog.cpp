@@ -157,12 +157,12 @@ core::ResultTableInstance ResultTablePropertiesDialog::resultInstance() const {
     core::ResultTableInstance out = m_original;
     const QString t = m_titleEdit->text().trimmed();
     out.title = t.isEmpty() ? QStringLiteral("Calculations") : t;
-    if (m_analysisCombo->currentIndex() == 0) {
-        out.defaultAnalysis.clear();
-    } else if (!m_analysisCombo->currentData().toString().isEmpty()) {
-        out.defaultAnalysis = m_analysisCombo->currentData().toString();
+    const QString typedAnalysis = m_analysisCombo->currentText().trimmed();
+    const int idx = m_analysisCombo->currentIndex();
+    if (idx >= 0 && m_analysisCombo->itemText(idx) == typedAnalysis) {
+        out.defaultAnalysis = m_analysisCombo->itemData(idx).toString();
     } else {
-        out.defaultAnalysis = m_analysisCombo->currentText().trimmed();
+        out.defaultAnalysis = typedAnalysis;
     }
     out.complexFormat =
         static_cast<core::ComplexFormat>(m_complexCombo->currentData().toInt());

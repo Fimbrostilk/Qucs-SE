@@ -8,6 +8,7 @@
 
 class QCheckBox;
 class QComboBox;
+class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -54,13 +55,7 @@ signals:
                                core::CodeBlockPlacement placement);
 
 private slots:
-    void flushComponentEdit();
-    void flushCodeBlockEdit();
-    void flushResultTableEdit();
-    void flushSymbolicCardEdit();
-    void flushTexBlockEdit();
-    void flushLabelEdit();
-    void flushDocumentEdit();
+    void flushPendingEdit();
 
 private:
     enum PageIndex {
@@ -73,6 +68,17 @@ private:
         PageTexBlock = 6,
     };
 
+    enum class PendingEdit {
+        None,
+        Document,
+        Component,
+        CodeBlock,
+        Label,
+        ResultTable,
+        DisplayCard,
+        TexBlock,
+    };
+
     void setupDocumentPage();
     void setupComponentPage();
     void setupCodeBlockPage();
@@ -81,13 +87,8 @@ private:
     void setupDisplayCardPage();
     void setupTexBlockPage();
 
-    void scheduleComponentEdit(bool immediate = false);
-    void scheduleCodeBlockEdit(bool immediate = false);
-    void scheduleResultTableEdit(bool immediate = false);
-    void scheduleDisplayCardEdit(bool immediate = false);
-    void scheduleTexBlockEdit(bool immediate = false);
-    void scheduleLabelEdit(bool immediate = false);
-    void scheduleDocumentEdit(bool immediate = false);
+    void scheduleEdit(PendingEdit kind, bool immediate = false);
+    void updateCodeBlockEditorMode(const QString &kind);
 
     core::ComponentInstance collectComponentState() const;
     core::CodeBlockInstance collectCodeBlockState() const;
@@ -99,6 +100,9 @@ private:
     bool m_selfUpdating = false;
     bool m_showScrollBars = true;
 
+    QTimer *m_debounceTimer = nullptr;
+    PendingEdit m_pendingEdit = PendingEdit::None;
+
     QScrollArea *m_scrollArea = nullptr;
     QStackedWidget *m_stack = nullptr;
 
@@ -106,7 +110,6 @@ private:
     QLineEdit *m_docTitleEdit = nullptr;
     QLabel *m_docSummaryLabel = nullptr;
     QComboBox *m_docNewBlockTplCombo = nullptr;
-    QTimer *m_docTimer = nullptr;
 
     // Component page (full parity with ComponentPropertiesDialog)
     core::ComponentInstance m_activeComponent;
@@ -125,9 +128,8 @@ private:
     QComboBox *m_compBadgeCombo = nullptr;
     QTableWidget *m_compParamsTable = nullptr;
     QLabel *m_compSpiceTemplateLabel = nullptr;
-    QTimer *m_compTimer = nullptr;
 
-    // Code block page (full parity with CodeBlockPropertiesDialog + embedded Kate)
+    // Code block page (full parity with CodeBlockPropertiesDialog + embedded editor)
     core::CodeBlockInstance m_activeCodeBlock;
     QLineEdit *m_cbTitleEdit = nullptr;
     QComboBox *m_cbKindCombo = nullptr;
@@ -135,14 +137,13 @@ private:
     QCheckBox *m_cbEnabledCheck = nullptr;
     QComboBox *m_cbPlacementCombo = nullptr;
     QSpinBox *m_cbOrderSpin = nullptr;
+    QGroupBox *m_cbCodeGroup = nullptr;
     QComboBox *m_cbTemplateCombo = nullptr;
     integrations::ITextEditorHost *m_cbCodeEditor = nullptr;
-    QTimer *m_cbTimer = nullptr;
 
     // Net label page
     QString m_activeLabelId;
     QLineEdit *m_labelNameEdit = nullptr;
-    QTimer *m_labelTimer = nullptr;
 
     // Results Table page (full live parity with ResultTablePropertiesDialog)
     core::ResultTableInstance m_activeResultTable;
@@ -152,7 +153,6 @@ private:
     QSpinBox *m_rtPrecisionSpin = nullptr;
     QSpinBox *m_rtMaxRowsSpin = nullptr;
     QTableWidget *m_rtRowsTable = nullptr;
-    QTimer *m_rtTimer = nullptr;
 
     // Live Display Card page
     core::SymbolicCardInstance m_activeCard;
@@ -166,16 +166,14 @@ private:
     QComboBox *m_dcComplexCombo = nullptr;
     QSpinBox *m_dcPrecisionSpin = nullptr;
     QWidget *m_dcSpiceRowWidget = nullptr;
-    QTimer *m_dcTimer = nullptr;
 
-    // TeX Equation Block page (embedded Kate)
+    // TeX Equation Block page
     QLineEdit *m_texTitleEdit = nullptr;
     QCheckBox *m_texShowFrameCheck = nullptr;
     QCheckBox *m_texAdvancedCheck = nullptr;
     QWidget *m_texPreambleGroup = nullptr;
     integrations::ITextEditorHost *m_texPreambleEditor = nullptr;
     integrations::ITextEditorHost *m_texEditor = nullptr;
-    QTimer *m_texTimer = nullptr;
 };
 
 } // namespace qucsse::app

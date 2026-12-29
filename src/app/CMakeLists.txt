@@ -20,6 +20,8 @@ add_executable(qucs-se
     src/tex_block_dialog.cpp
     src/save_modified_dialog.h
     src/save_modified_dialog.cpp
+    src/preferences_appearance_widgets.h
+    src/preferences_appearance_widgets.cpp
     src/preferences_dialog.h
     src/preferences_dialog.cpp
     src/property_inspector_widget.h
@@ -27,16 +29,24 @@ add_executable(qucs-se
     src/svg_preview_canvas.h
     src/output_panel_widget.h
     src/output_panel_widget.cpp
+    src/notebook_cell_card.h
+    src/notebook_cell_card.cpp
     src/notebook_widget.h
     src/notebook_widget.cpp
     src/circuitikz_export_dialog.h
     src/circuitikz_export_dialog.cpp
     src/subckt_wizard_dialog.h
     src/subckt_wizard_dialog.cpp
+    src/symbol_ui_helpers.h
+    src/symbol_editor_canvas.h
+    src/symbol_editor_canvas.cpp
     src/symbol_editor_dialog.h
     src/symbol_editor_dialog.cpp
     src/main_window.h
     src/main_window.cpp
+    src/main_window_notebooks.cpp
+    src/main_window_simulation.cpp
+    src/main_window_preferences.cpp
     resources/app.qrc
 )
 
@@ -64,7 +74,6 @@ endif()
 
 if(Qt6Svg_FOUND)
     target_link_libraries(qucs-se PRIVATE Qt6::Svg)
-    target_compile_definitions(qucs-se PRIVATE QUCSSE_HAVE_QT_SVG=1)
 endif()
 
 if(WIN32)

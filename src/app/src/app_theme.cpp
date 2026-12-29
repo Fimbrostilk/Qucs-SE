@@ -3,6 +3,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QCoreApplication>
 #include <QFontComboBox>
 #include <QFontDatabase>
 #include <QFontMetrics>
@@ -551,7 +552,8 @@ QList<UiThemeInfo> AppTheme::availableThemes() {
     // Breeze Dark first (default), Breeze Light second, System third, then popular developer themes
     out.push_back({QStringLiteral("breeze-dark"), QStringLiteral("KDE Plasma Breeze Dark"), true});
     out.push_back({QStringLiteral("breeze-light"), QStringLiteral("KDE Plasma Breeze Light"), false});
-    out.push_back({QStringLiteral("system"), QStringLiteral("System (Native OS)"),
+    out.push_back({QStringLiteral("system"),
+                   QCoreApplication::translate("qucsse::app::AppTheme", "System (Native OS)"),
                    g_systemCaptured ? (g_systemPalette.color(QPalette::Window).lightness() < 128)
                                     : false});
     for (const auto &spec : kBuiltInThemes) {
@@ -642,6 +644,12 @@ void AppTheme::applyTheme(const QString &themeId) {
 
     if (norm == QStringLiteral("system")) {
         QStyle *base = QStyleFactory::create(g_systemStyleName);
+        if (!base) {
+            const QStringList keys = QStyleFactory::keys();
+            if (!keys.isEmpty()) {
+                base = QStyleFactory::create(keys.first());
+            }
+        }
         if (base) {
             qApp->setStyle(new QucsThemeStyle(base));
         }
@@ -685,6 +693,7 @@ void AppTheme::applyFont(const QString &family, int pointSize) {
         return;
     }
     const QString resolved = resolveFontFamily(family);
+    const int prevSize = std::max(7, g_currentFontSize);
     const int clampedSize = std::clamp(pointSize, 7, 24);
     g_currentFontFamily = resolved;
     g_currentFontSize = clampedSize;
@@ -692,6 +701,7 @@ void AppTheme::applyFont(const QString &family, int pointSize) {
     const QFont f = buildFont(resolved, clampedSize);
     QApplication::setFont(f);
 
+    const qreal sizeDelta = static_cast<qreal>(clampedSize - prevSize);
     for (QWidget *w : QApplication::allWidgets()) {
         if (!w) {
             continue;
@@ -699,6 +709,9 @@ void AppTheme::applyFont(const QString &family, int pointSize) {
         if (w->testAttribute(Qt::WA_SetFont) && !qobject_cast<QFontComboBox *>(w)) {
             QFont wf = w->font();
             wf.setFamily(resolved);
+            if (sizeDelta != 0.0 && wf.pointSizeF() > 0.0) {
+                wf.setPointSizeF(std::clamp(wf.pointSizeF() + sizeDelta, 7.0, 28.0));
+            }
             wf.setStyleStrategy(QFont::PreferAntialias);
             w->setFont(wf);
         }

@@ -15,9 +15,16 @@
 namespace qucsse::app {
 
 class SvgPreviewCanvas : public QWidget {
+    Q_OBJECT
+
 public:
     explicit SvgPreviewCanvas(QWidget *parent = nullptr) : QWidget(parent) {
         setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
+    }
+
+    void setMaxRenderHeight(int maxHeight) {
+        m_maxRenderHeight = maxHeight;
+        recomputeLayoutSize();
     }
 
     void setFitToWidth(bool fit) {
@@ -87,15 +94,27 @@ private:
                 const int w = std::max(
                     m_targetViewportWidth,
                     static_cast<int>(std::ceil(defSize.width() * m_effectiveScale)) + pad);
-                const int h = std::max(
+                int h = std::max(
                     72, static_cast<int>(std::ceil(defSize.height() * m_effectiveScale)) + pad);
+                if (m_maxRenderHeight > 0 && h > m_maxRenderHeight) {
+                    h = m_maxRenderHeight;
+                    const double maxContentH = static_cast<double>(std::max(24, h - pad));
+                    m_effectiveScale = std::min(m_effectiveScale, maxContentH / defSize.height());
+                }
                 setFixedSize(w, h);
             } else {
                 m_effectiveScale = m_baseScale;
-                const int w = std::max(
+                int w = std::max(
                     120, static_cast<int>(std::ceil(defSize.width() * m_effectiveScale)) + pad);
-                const int h = std::max(
+                int h = std::max(
                     60, static_cast<int>(std::ceil(defSize.height() * m_effectiveScale)) + pad);
+                if (m_maxRenderHeight > 0 && h > m_maxRenderHeight && defSize.height() > 1.0) {
+                    h = m_maxRenderHeight;
+                    const double maxContentH = static_cast<double>(std::max(24, h - pad));
+                    m_effectiveScale = std::min(m_effectiveScale, maxContentH / defSize.height());
+                    w = std::max(
+                        120, static_cast<int>(std::ceil(defSize.width() * m_effectiveScale)) + pad);
+                }
                 setFixedSize(w, h);
             }
             update();
@@ -114,6 +133,7 @@ private:
     bool m_valid = false;
     bool m_fitToWidth = false;
     int m_targetViewportWidth = 0;
+    int m_maxRenderHeight = 0;
     double m_baseScale = 1.35;
     double m_effectiveScale = 1.35;
     QString m_errorMessage;

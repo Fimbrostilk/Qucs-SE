@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QMap>
+#include <QPair>
 #include <QQueue>
 #include <QString>
 #include <QStringList>
@@ -48,11 +49,14 @@ public:
     void setLinkedCircuitTitle(const QString &title);
     void setViModeEnabled(bool enabled);
     void setScrollBarsVisible(bool visible);
+    void syncExternalKernelId(const QString &kernelId);
 
     void newNotebook(const QString &circuitTitle = QString());
     bool loadFromFile(const QString &filePath, QString *errorMessage = nullptr);
     bool saveToFile(const QString &filePath = QString(), QString *errorMessage = nullptr);
     bool saveAsInteractive();
+    bool confirmDiscardIfModified();
+    void clearFilePath();
 
     QString filePath() const { return m_filePath; }
     QString displayTitle() const;
@@ -63,7 +67,9 @@ public:
     bool stripOutputsOnSave() const { return m_stripOutputsOnSave; }
 
 public slots:
-    void insertCellAt(int index, core::NotebookCellType type, const QString &source = QString(),
+    void insertCellAt(int index,
+                      core::NotebookCellType type,
+                      const QString &source = QString(),
                       bool focusEditor = true);
     void runSelectedCell(bool advanceToNext = false, bool insertBelow = false);
     void runAllCells();
@@ -79,6 +85,7 @@ signals:
     void titleChanged(const QString &title);
     void statusMessageRequested(const QString &message);
     void canvasActionsRequested(const QJsonArray &actions);
+    void kernelChanged(const QString &kernelId);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -127,13 +134,14 @@ private:
     bool m_showScrollBars = true;
     int m_selectedIndex = -1;
     qint64 m_lastDPressMs = 0;
+    QString m_lastDPressCellId;
 
     // Async execution tracking
     QString m_activeKernelId = QStringLiteral("builtin");
     quint64 m_activeExecReqId = 0;
     QString m_activeExecCellId;
     QQueue<QString> m_execQueue;
-    QMap<quint64, QString> m_pendingMdSvgReqs;
+    QMap<quint64, QPair<QString, int>> m_pendingMdSvgReqs;
     quint64 m_pendingResetReqId = 0;
     quint64 m_pendingListKernelsReqId = 0;
     quint64 m_pendingSetKernelReqId = 0;

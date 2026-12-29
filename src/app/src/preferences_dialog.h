@@ -76,6 +76,12 @@ signals:
     void preferencesApplied(const qucsse::app::AppPreferences &prefs);
 
 private:
+    QWidget *buildGeneralPage();
+    QWidget *buildSchematicPage();
+    QWidget *buildAppearancePage();
+    QWidget *buildEditorPage(integrations::ITextEditorHost *textEditor);
+    QWidget *buildSimulatorsPage();
+
     void loadFromPreferences(const AppPreferences &prefs);
     void applyAppearanceToWidgets(const schematic::SchematicAppearance &app);
     schematic::SchematicAppearance collectAppearance() const;
@@ -87,6 +93,10 @@ private:
 
     QString m_projectDir;
     bool m_supportsVi = false;
+    bool m_loadingUi = false;
+    bool m_fontUserEdited = false;
+    bool m_probingPython = false;
+    QString m_initialFontFamily;
 
     QListWidget *m_sidebar = nullptr;
     QLabel *m_pageTitleLabel = nullptr;
@@ -146,6 +156,7 @@ private:
     QLabel *m_spiceStatusLabel = nullptr;
     QLineEdit *m_pythonPathEdit = nullptr;
     QLineEdit *m_latexDirEdit = nullptr;
+    QPushButton *m_pyTestBtn = nullptr;
     QLabel *m_pythonStatusLabel = nullptr;
 };
 
