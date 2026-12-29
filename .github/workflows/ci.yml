@@ -16,7 +16,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build build-essential libgl1-mesa-dev libxkbcommon-dev
+          sudo apt-get install -y cmake ninja-build build-essential libgl1-mesa-dev libxkbcommon-dev python3
 
       - name: Install Qt 6.8
         uses: jurplel/install-qt-action@v4
@@ -25,6 +25,7 @@ jobs:
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"
+          modules: "qtsvg"
 
       - name: Configure
         run: cmake --preset portable-qt6 -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
@@ -48,7 +49,7 @@ jobs:
 
       - name: Install Qt 6 and KF6 dependencies
         run: |
-          pacman -Syu --noconfirm cmake qt6-base qt6-svg ktexteditor kio
+          pacman -Syu --noconfirm cmake qt6-base qt6-svg ktexteditor kio python
 
       - name: Configure
         run: cmake --preset linux-kf6
@@ -72,6 +73,7 @@ jobs:
           host: "windows"
           target: "desktop"
           arch: "win64_msvc2022_64"
+          modules: "qtsvg"
 
       - name: Set up MSVC developer environment
         uses: ilammy/msvc-dev-cmd@v1

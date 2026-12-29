@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.3.0)"
+        description: "Release tag (e.g. v0.4.0)"
         required: false
-        default: "v0.3.0"
+        default: "v0.4.0"
 
 permissions:
   contents: write
@@ -28,7 +28,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             VERSION="${GITHUB_REF#refs/tags/}"
           else
-            VERSION="${{ github.event.inputs.tag || 'v0.1.0' }}"
+            VERSION="${{ github.event.inputs.tag || 'v0.4.0' }}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -50,6 +50,7 @@ jobs:
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"
+          modules: "qtsvg"
 
       - name: Configure & Build (Release)
         run: |
@@ -147,7 +148,7 @@ jobs:
             $ver = $env:GITHUB_REF.Substring("refs/tags/".Length)
           } else {
             $ver = "${{ github.event.inputs.tag }}"
-            if (-not $ver) { $ver = "v0.1.0" }
+            if (-not $ver) { $ver = "v0.4.0" }
           }
           "version=$ver" >> $env:GITHUB_OUTPUT
 
@@ -158,6 +159,7 @@ jobs:
           host: "windows"
           target: "desktop"
           arch: "win64_msvc2022_64"
+          modules: "qtsvg"
 
       - name: Set up MSVC developer environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -188,7 +190,7 @@ jobs:
         run: |
           cmake --install build-release
           Copy-Item LICENSE, README.md -Destination "dist/Qucs-SE/"
-          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "dist/Qucs-SE/qucs-se.exe"
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime "dist/Qucs-SE/qucs-se.exe"
 
           # Verify installed binary runs cleanly offscreen
           $env:QT_QPA_PLATFORM = "offscreen"
@@ -243,12 +245,10 @@ jobs:
 
             **Qucs-SE** (*Qucs-S Evolution*) is a clean-room, MIT-licensed C++20 / Qt 6 electronic circuit schematic capture, SPICE simulation, waveform analysis, and symbolic analysis studio.
 
-            ### What's New in v0.3.0
-            - **Built-in Kate-Style Qt 6 Code Editor**: Pure Qt 6 portable code editor featuring multi-language syntax highlighting (**SPICE**, **Python/Lcapy**, **LaTeX/CircuiTikZ**, **Equations**) shared with on-canvas code cards, line-number gutter, current-line & matching-bracket highlights, smart auto-indentation, `Ctrl+/` comment toggling, contextual autocompletion (`Ctrl+Space`), inline **Find & Replace** (`Ctrl+F`/`Ctrl+H` with case/regex), **Go to Line** (`Ctrl+G`), full **VI Input Mode** (`Normal`/`Insert`/`Visual`/`V-Line`, Vim motions/operators, `/` search, `:` Ex commands), and a dedicated Editor Settings dialog.
-            - **Modular KDE Kate (`KF6::TextEditor`) Support on Windows MSYS2 & Linux**: CMake now decouples `KF6::TextEditor` from `KF6::KIO`, enabling native KDE Kate on Windows MSYS2 UCRT64 alongside a runtime **Editor Engine** selector in *Preferences → Editor* (*Auto*, *Built-in Qt 6 Kate-Style*, *KDE Kate*).
-            - **12 Built-in UI Themes (KDE Plasma Breeze Dark Default)**: Ships with **KDE Plasma Breeze Dark** enabled by default, plus *KDE Plasma Breeze Light*, *System (Native OS)*, *Catppuccin Mocha*, *Catppuccin Latte*, *Nord*, *Dracula*, *Gruvbox Dark*, *Tokyo Night*, *One Dark*, *Solarized Dark*, and *Solarized Light*, with live preview in *Preferences → Appearance* and native dark titlebars on Windows 11 (Qt 6.8+).
-            - **Unified Global Typography & Font-Glyph Icons (`0xProto` Default)**: Configure global font family and size in *Preferences → Appearance* — defaults to **0xProto** (`0xProto Nerd Font` when installed) across the entire interface, editors, schematic labels, symbol icons, plots, tables, and dynamically rendered Nerd Font / Unicode UI icons.
-            - **Windows Runtime & Toolchain Hardening**: Automatically prefers `ngspice_con.exe` on Windows so NGSpice detection and batch runs never block on the GUI binary, and skips broken Microsoft Store `WindowsApps\python*.exe` alias stubs while supporting Windows `Scripts\python.exe` virtualenvs.
+            ### Highlights in ${{ github.ref_name }}
+            - **Native Qt `.ipynb` Jupyter Notebooks**: Built-in interactive notebook tabs and side-by-side companion dock executing against Qucs-SE's persistent `qucsse_py` kernel or any installed Jupyter `ipykernel` (ZMQ) with live `sch`, `sim`, `get_param()`, `set_param()` (atomic `Ctrl+Z` undo), `run_sim()`, `push_display()`, `push_table()`, `push_plot()`, streaming output, and Git-clean `.ipynb` export.
+            - **Built-in Kate-Style Qt 6 Code Editor & Optional KDE Kate (`KF6::TextEditor`)**: Multi-language syntax highlighting (**SPICE**, **Python/Lcapy**, **LaTeX/CircuiTikZ**, **Equations**, **Markdown**), VI mode, Find & Replace, autocompletion, and optional native KDE Kate on Linux and Windows MSYS2 UCRT64.
+            - **12 UI Themes & Unified `0xProto` Typography**: Defaults to **KDE Plasma Breeze Dark** + **0xProto** font and dynamic Nerd Font / Unicode icons across the entire studio, with `Qt6::Svg` enabled on all release binaries.
 
             ### Downloads
             - **Linux (`x86_64`)**: `Qucs-SE-${{ github.ref_name }}-x86_64.AppImage` (`chmod +x` and run; optional `ngspice`, Python `lcapy`, and TeX Live/MiKTeX for live TeX compilation).

@@ -23,6 +23,7 @@ flowchart TD
     app --> core
 
     schematic --> plotting
+    schematic --> simulation
     schematic --> core
     schematic --> qtwidgets
 
@@ -48,7 +49,7 @@ flowchart TD
 | `src/simulation` | `qucsse_simulation` | `ISimulatorBackend`, NGSpice discovery/execution, `.raw` waveform parsing, future SPICE backends | `Qt6::Widgets`, `KF6::*` |
 | `src/schematic` | `qucsse_schematic` | Interactive schematic canvas (`QGraphicsView`), grid, pan/zoom, wiring, undo/redo, theme-aware symbol rendering | `KF6::*` |
 | `src/plotting` | `qucsse_plotting` | Engineering plots, logarithmic axes, cursors, math expressions, customizable styling | `KF6::*` |
-| `src/integrations` | `qucsse_integrations` | Abstract host interfaces (`ITextEditorHost`, `IFileBrowserHost`, future Python/Lcapy/Jupyter bridge) with KF6 and portable Qt 6 implementations | — |
+| `src/integrations` | `qucsse_integrations` | Abstract host interfaces (`ITextEditorHost`, `IFileBrowserHost`, `PythonBridge`, `CodeCellEditor`) with KF6 and portable Qt 6 Kate-style implementations | — |
 | `src/app` | `qucs-se` | `MainWindow`, docking layout, menus, toolbars, settings, coordination between modules | Direct `KTextEditor`/`KIO` headers |
 
 ## Design Invariants

@@ -31,6 +31,19 @@
                 "QUCSSE_REQUIRE_KF6": "OFF",
                 "QUCSSE_BUILD_TESTS": "ON"
             }
+        },
+        {
+            "name": "win-ucrt64-kf6",
+            "displayName": "Windows MSYS2 UCRT64 (Qt 6 + KDE Kate)",
+            "description": "Release Ninja build on Windows MSYS2 UCRT64 with optional KF6::TextEditor",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/win-ucrt64-kf6",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "QUCSSE_ENABLE_KF6": "ON",
+                "QUCSSE_REQUIRE_KF6": "OFF",
+                "QUCSSE_BUILD_TESTS": "ON"
+            }
         }
     ],
     "buildPresets": [
@@ -41,6 +54,10 @@
         {
             "name": "portable-qt6",
             "configurePreset": "portable-qt6"
+        },
+        {
+            "name": "win-ucrt64-kf6",
+            "configurePreset": "win-ucrt64-kf6"
         }
     ],
     "testPresets": [
@@ -54,6 +71,13 @@
         {
             "name": "portable-qt6",
             "configurePreset": "portable-qt6",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "win-ucrt64-kf6",
+            "configurePreset": "win-ucrt64-kf6",
             "output": {
                 "outputOnFailure": true
             }

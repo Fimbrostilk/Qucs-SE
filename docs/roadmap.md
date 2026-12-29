@@ -41,10 +41,10 @@ Development follows **vertical slices**: each phase delivers a working, testable
 - [x] SPICE `.subckt` Symbol Wizard (`SubcktParser` + auto DIP/box symbol generator)
 - [x] Configurable user & project-local symbol libraries with palette search filter and live reload
 
-### Phase 3B — Multi-SPICE Simulator Registry & Backends *(Next)*
-- [ ] Unified `ISimulatorRunner` / `SimulatorRegistry` with toolbar & Preferences simulator selector
+### Phase 3B — Multi-SPICE Simulator Registry & Backends *(Partially Complete)*
+- [x] Unified `SimulationEngineRegistry` with toolbar engine selector, Preferences executable overrides, and dialect-aware netlist generation for **NGSpice**, **Xyce**, **SpiceOpus**, and **Lcapy (Symbolic)**
 - [ ] Optional `libngspice` shared-library backend for interactive in-memory simulation
-- [ ] Additional SPICE simulator backends (Xyce, LTspice native/Wine, Generic Custom SPICE) via `ISimulatorBackend`
+- [ ] Additional SPICE simulator backends (LTspice native/Wine, Generic Custom SPICE) via `ISimulatorBackend`
 
 ## Phase 4 — Native Python, Lcapy & Notebook Integration *(Complete)*
 ### Phase 4A — Python Bridge, Lcapy Symbolic Analysis & CircuiTikZ Export *(Complete)*

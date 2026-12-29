@@ -30,6 +30,7 @@ I love Qucs-S; this project is just a hobby to experiment with what Qucs-S would
 - **Cross-platform & bilingual**: Modular build with `-DQUCSSE_ENABLE_KF6=OFF` runs purely on Qt 6 on Windows, macOS, and Linux, while `-DQUCSSE_ENABLE_KF6=ON` enables `KF6::TextEditor` independently of `KF6::KIO` on Windows MSYS2. Full **English** and **Español** interface translations built in.
 - **1:1 CircuiTikZ & custom symbols**: Theme-aware vector symbols aligned 1:1 with CircuiTikZ, plus a built-in **Symbol Editor** and SPICE `.subckt` import wizard.
 - **Modern customizable plotting**: Multi-pane engineering plots (Transient, AC Bode, Polar, Smith Chart, FFT, cursors, math equations, and on-canvas complex Results Tables).
+- **Native Jupyter Notebooks (`.ipynb`)**: Built-in Qt 6 notebook tabs and side-by-side companion dock (no WebEngine / no external JupyterLab server) running against Qucs-SE's persistent `qucsse_py` kernel or any installed Jupyter `ipykernel` (ZMQ) — featuring live `sch` / `sim` / lazy `cct` / `cct_sym`, `get_param()`, atomic undoable `set_param()`, headless `run_sim()`, `push_display()` / `push_table()` / `push_plot()`, streaming output, LaTeX SVG rendering, and Git-clean `.ipynb` export.
 - **Permissive MIT license**: Free to use, study, modify, and integrate anywhere.
 
 ## Screenshots
@@ -76,11 +77,11 @@ Qucs-SE ships with **5 progressive, bilingual (`Español` & `English`) tutorials
 | 04 | **Symbolic Impedance & Diagrams** (`04_lcapy_impedance_diagrams.qse.json`) | Lcapy | `cct` vs `cct_sym`, `show()`, `draw('s-Domain Model', cct_sym.s_model())`, live on-canvas cards, and `Python Variables` |
 | 05 | **Transfer Function H(s) & Thevenin** (`05_lcapy_transfer_thevenin.qse.json`) | Lcapy | Exact rational fractions (`{1/8}`), symbolic `transfer()`, `eval_at(..., omega=4)` (exact/rect/polar/dB), and `thevenin().draw()` |
 
-Files live in [`examples/tutorials/en/`](examples/tutorials/en/) and [`examples/tutorials/es/`](examples/tutorials/es/), alongside the starter circuit [`examples/circuit.qse.json`](examples/circuit.qse.json).
+Files live in [`examples/tutorials/en/`](examples/tutorials/en/) and [`examples/tutorials/es/`](examples/tutorials/es/), alongside starter Jupyter notebooks in [`examples/notebooks/`](examples/notebooks/) and the starter circuit [`examples/circuit.qse.json`](examples/circuit.qse.json).
 
 ## Project Status
 
-**Qucs-SE v0.3.0 (Pre-Release)** — Multi-engine schematic capture & simulation studio featuring a built-in **Kate-style Qt 6 code editor** (multi-language syntax highlighting, VI mode, Find/Replace, autocompletion, and optional native `KF6::TextEditor` on Linux & Windows MSYS2), **12 UI themes** defaulting to **KDE Plasma Breeze Dark**, unified global **0xProto** typography & dynamic font-glyph icons, 1:1 CircuiTikZ vector symbols, NGSpice simulation with interactive multi-pane plotting & complex calculation tables, native Lcapy symbolic analysis with live auto-updating `show()` / `draw()` / `Variables` cards, offline-cached `TeX` blocks, KDE-style Preferences, full **English & Spanish** localization, bundled bilingual tutorials, custom Symbol Editor, and multi-tab schematics.
+**Qucs-SE v0.4.0-dev** — Multi-engine schematic capture, SPICE simulation, symbolic analysis, and native `.ipynb` notebook studio featuring a built-in **Kate-style Qt 6 code editor** (multi-language syntax highlighting including Markdown, VI mode, Find/Replace, autocompletion, and optional native `KF6::TextEditor` on Linux & Windows MSYS2), **12 UI themes** defaulting to **KDE Plasma Breeze Dark**, unified global **0xProto** typography & dynamic font-glyph icons, 1:1 CircuiTikZ vector symbols, NGSpice/Xyce/SpiceOpus simulation with interactive multi-pane plotting & complex calculation tables, native Lcapy symbolic analysis with live auto-updating `show()` / `draw()` / `Variables` cards, offline-cached `TeX` blocks, native Qt `.ipynb` Jupyter Notebooks (`qucsse_py` + `ipykernel`), KDE-style Preferences, full **English & Spanish** localization, bundled bilingual tutorials, custom Symbol Editor, and multi-tab schematics.
 
 See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/architecture.md`](docs/architecture.md) for details.
 

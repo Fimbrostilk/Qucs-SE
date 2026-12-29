@@ -19,15 +19,15 @@
 ```text
 Qucs-SE/
 ├── AGENTS.md                 # This file (always keep concise & current)
-├── CMakeLists.txt            # Root modular CMake configuration (v0.3.0)
-├── CMakePresets.json         # Standard build presets (linux-kf6, portable-qt6)
+├── CMakeLists.txt            # Root modular CMake configuration (v0.4.0-dev)
+├── CMakePresets.json         # Standard build presets (linux-kf6, portable-qt6, win-ucrt64-kf6)
 ├── assets/                   # App icons and README screenshots
 ├── docs/
 │   ├── architecture.md       # Module graph & dependency rules
 │   ├── roadmap.md            # Phased vertical slices
-│   ├── adr/                  # Architecture Decision Records (0001–0013)
+│   ├── adr/                  # Architecture Decision Records (0001–0014)
 │   └── spec/                 # Subsystem specifications
-├── examples/                 # Starter circuits & bilingual interactive tutorials (en/, es/)
+├── examples/                 # Starter circuits, bilingual tutorials (en/, es/) & notebooks (.ipynb)
 ├── src/
 │   ├── core/                 # Pure domain model (NO QtWidgets, NO KF6)
 │   ├── simulation/           # Simulator interfaces & NGSpice/Xyce/SpiceOpus/Lcapy registry (NO QtWidgets)
@@ -46,7 +46,7 @@ Qucs-SE/
 
 - `qucsse_core` -> `Qt6::Core` only. **Forbidden**: `Qt6::Widgets`, `Qt6::Gui`, `KF6::*`.
 - `qucsse_simulation` -> `qucsse_core`, `Qt6::Core`. **Forbidden**: `Qt6::Widgets`, `KF6::*`.
-- `qucsse_schematic` -> `qucsse_core`, `Qt6::Widgets`.
+- `qucsse_schematic` -> `qucsse_core`, `qucsse_simulation`, `qucsse_plotting`, `Qt6::Widgets` (and optionally `Qt6::Svg`).
 - `qucsse_plotting` -> `qucsse_core`, `qucsse_simulation`, `Qt6::Widgets`.
 - `qucsse_integrations` -> `qucsse_core`, `Qt6::Widgets`, and *optionally* `KF6::TextEditor` + `KF6::SyntaxHighlighting` (only inside `#ifdef QUCSSE_HAVE_KF6_TEXTEDITOR`) and `KF6::KIOFileWidgets` + `KF6::KIOGui` (only inside `#ifdef QUCSSE_HAVE_KF6_KIO`).
 - `qucs-se` (app) -> orchestrates all modules; never directly includes `KTextEditor` or `KIO` headers outside `integrations/`.
