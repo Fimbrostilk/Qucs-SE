@@ -122,12 +122,12 @@ struct GlyphEntry {
 // paired with clean Unicode fallbacks for non-Nerd fonts.
 const GlyphEntry *lookupGlyph(const QString &name) {
     static const std::unordered_map<std::string, GlyphEntry> kMap = {
-        {"document-new", {0xF0EEA, 0x002B}},               // file-plus-outline / +
-        {"document-open", {0xF0770, 0x2197}},              // folder-open
-        {"document-open-folder", {0xF0770, 0x2197}},
-        {"folder-open", {0xF0770, 0x25A3}},
-        {"document-save", {0xF0193, 0x2193}},              // content-save
-        {"document-save-as", {0xF0193, 0x21E9}},
+        {"document-new", {0xEA7F, 0x002B}},                // codicon new-file / +
+        {"document-open", {0xEAF7, 0x2197}},               // codicon folder-opened
+        {"document-open-folder", {0xEAF7, 0x2197}},
+        {"folder-open", {0xEAF7, 0x25A3}},
+        {"document-save", {0xEB4B, 0x2193}},               // codicon save
+        {"document-save-as", {0xEB4B, 0x21E9}},
         {"document-close", {0xF0156, 0x00D7}},             // close / ×
         {"document-edit", {0xF0DC8, 0x270E}},              // file-document-edit / ✎
         {"document-export", {0xF0207, 0x21E5}},            // export
@@ -136,20 +136,20 @@ const GlyphEntry *lookupGlyph(const QString &name) {
         {"application-exit", {0xF0206, 0x23FB}},           // exit-to-app
         {"edit-undo", {0xF054C, 0x21B6}},                  // undo / ↶
         {"edit-redo", {0xF044E, 0x21B7}},                  // redo / ↷
-        {"edit-delete", {0xF01B4, 0x2715}},                // delete / ✕
-        {"edit-select", {0xF01A0, 0x25B9}},                // cursor-default
-        {"transform-move", {0xF01A1, 0x2725}},             // cursor-move
+        {"edit-delete", {0xF09E7, 0x2715}},                // delete-outline / ✕
+        {"edit-select", {0xF0485, 0x25B9}},                // select / cursor
+        {"transform-move", {0xEB22, 0x2725}},              // codicon move
         {"object-rotate-right", {0xF0467, 0x21BB}},        // rotate-right / ↻
-        {"object-flip-horizontal", {0xF0A97, 0x21C4}},     // flip-horizontal / ⇄
+        {"object-flip-horizontal", {0xF41A, 0x21C4}},      // octicon mirror / ⇄
         {"configure", {0xF0493, 0x2699}},                  // cog / ⚙
         {"preferences-desktop", {0xF0379, 0x25A6}},        // monitor
         {"preferences-desktop-color", {0xF03D8, 0x25D0}},  // palette
         {"color-management", {0xF03D8, 0x25D0}},
-        {"draw-line", {0xF055D, 0x2571}},                  // vector-polyline
+        {"draw-line", {0xF055E, 0x2571}},                  // vector-line
         {"draw-freehand", {0xF0F49, 0x270E}},              // draw
         {"view-grid", {0xF055D, 0x25A6}},
-        {"tag", {0xF04FB, 0x2316}},                        // tag-outline
-        {"code-context", {0xF0169, 0x2774}},               // code-braces
+        {"tag", {0xF0316, 0x2316}},                        // label-outline
+        {"code-context", {0xEAC4, 0x2774}},                // codicon code
         {"text-x-script", {0xF022E, 0x2261}},              // file-code
         {"kate", {0xF03EB, 0x270E}},                       // pencil
         {"accessories-text-editor", {0xF03EB, 0x270E}},
@@ -160,13 +160,13 @@ const GlyphEntry *lookupGlyph(const QString &name) {
         {"view-preview", {0xF0208, 0x25C9}},               // eye
         {"view-refresh", {0xF0450, 0x21BB}},               // refresh / ↻
         {"view-split-top-bottom", {0xF0BCB, 0x229F}},      // view-split-horizontal
-        {"crosshairs", {0xF01A4, 0x2316}},                 // crosshairs / ⌖
-        {"zoom-in", {0xF034A, 0x002B}},                    // magnify-plus / +
-        {"zoom-out", {0xF034B, 0x2212}},                   // magnify-minus / −
+        {"crosshairs", {0xF095B, 0x2316}},                 // probe / target / ⌖
+        {"zoom-in", {0xEB81, 0x002B}},                     // codicon zoom-in / +
+        {"zoom-out", {0xEB82, 0x2212}},                    // codicon zoom-out / −
         {"zoom-original", {0xF1276, 0x25CE}},              // magnify-scan
         {"zoom-fit-best", {0xF0EF5, 0x2922}},              // fit-to-page-outline
-        {"media-playback-start", {0xF040A, 0x25B6}},       // play / ▶
-        {"media-playback-stop", {0xF04DB, 0x25A0}},        // stop / ■
+        {"media-playback-start", {0xEB2C, 0x25B6}},        // codicon play / ▶
+        {"media-playback-stop", {0xEAD7, 0x25A0}},         // codicon debug-stop / ■
         {"system-run", {0xF0493, 0x2699}},                 // cog
         {"utilities-terminal", {0xF0169, 0x003E}},
         {"help-contents", {0xF00BE, 0x25A4}},              // book-open-variant
