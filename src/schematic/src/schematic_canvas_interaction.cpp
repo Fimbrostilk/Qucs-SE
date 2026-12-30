@@ -1120,6 +1120,10 @@ void SchematicCanvas::keyPressEvent(QKeyEvent *event) {
             startPlaceLabel();
             event->accept();
             return;
+        case Qt::Key_G:
+            startPlaceComponent(QStringLiteral("circuitikz:ground"));
+            event->accept();
+            return;
         case Qt::Key_K:
             startMoveTextMode();
             event->accept();

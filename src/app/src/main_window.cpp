@@ -645,6 +645,12 @@ void MainWindow::setupMenusAndToolbars() {
                                                 m_canvas->startPlaceLabel();
                                             }
                                         });
+    schMenu->addAction(AppTheme::icon(QStringLiteral("draw-connector")),
+                       tr("Place &Ground (G)"), this, [this]() {
+                           if (m_canvas) {
+                               m_canvas->startPlaceComponent(QStringLiteral("circuitikz:ground"));
+                           }
+                       });
     auto *codeBlockAct = schMenu->addAction(
         AppTheme::icon(QStringLiteral("code-context")), tr("Place Simulator &Code Block"), this,
         [this]() {

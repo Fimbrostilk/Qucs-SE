@@ -1343,384 +1343,389 @@ Desmárcalo para editar manualmente antes de ejecutar (F5).</translation>
         <translation>Colocar &amp;etiqueta de nodo (L)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="649" />
+        <location filename="../src/app/src/main_window.cpp" line="655" />
         <source>Place Simulator &amp;Code Block</source>
         <translation>Colocar bloque de &amp;código del simulador</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="663" />
+        <location filename="../src/app/src/main_window.cpp" line="669" />
         <source>Place &amp;Results Display Block</source>
         <translation>Colocar bloque de &amp;resultados</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="671" />
+        <location filename="../src/app/src/main_window.cpp" line="677" />
         <source>Results Display</source>
         <translation>Bloque de resultados</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="956" />
+        <location filename="../src/app/src/main_window.cpp" line="962" />
         <source>Added v(%1) to active plot.</source>
         <translation>Se añadió v(%1) a la gráfica activa.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="959" />
+        <location filename="../src/app/src/main_window.cpp" line="965" />
         <source>Open a plot tab in Plot Workspace (+ Plot) after F5 to probe v(%1).</source>
         <translation>Abre una pestaña de gráfica en Plot Workspace (+ Gráfica) tras F5 para sondar v(%1).</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="967" />
+        <location filename="../src/app/src/main_window.cpp" line="973" />
         <source>Added i(%1) to active plot.</source>
         <translation>Se añadió i(%1) a la gráfica activa.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="971" />
+        <location filename="../src/app/src/main_window.cpp" line="977" />
         <source>Open a plot tab in Plot Workspace (+ Plot) with current vector i(%1).</source>
         <translation>Abre una pestaña de gráfica en Plot Workspace (+ Gráfica) con el vector de corriente i(%1).</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="674" />
+        <location filename="../src/app/src/main_window.cpp" line="680" />
         <source>&amp;Probe Net / Current (P)</source>
         <translation>&amp;Sondar nodo / corriente (P)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="680" />
+        <location filename="../src/app/src/main_window.cpp" line="649" />
+        <source>Place &amp;Ground (G)</source>
+        <translation>Colocar &amp;referencia / tierra (G)</translation>
+    </message>
+    <message>
+        <location filename="../src/app/src/main_window.cpp" line="686" />
         <source>Load Starter RC Low-Pass Filter</source>
         <translation>Cargar filtro RC pasa-bajas inicial</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="684" />
+        <location filename="../src/app/src/main_window.cpp" line="690" />
         <source>&amp;View</source>
         <translation>&amp;Ver</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="686" />
+        <location filename="../src/app/src/main_window.cpp" line="692" />
         <source>Zoom &amp;In</source>
         <translation>&amp;Acercar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="698" />
+        <location filename="../src/app/src/main_window.cpp" line="704" />
         <source>Zoom &amp;Out</source>
         <translation>A&amp;lejar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="709" />
+        <location filename="../src/app/src/main_window.cpp" line="715" />
         <source>&amp;Reset View</source>
         <translation>&amp;Restablecer vista</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="717" />
+        <location filename="../src/app/src/main_window.cpp" line="723" />
         <source>Netlist &amp;&amp; Editor</source>
         <translation>Netlist y editor</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="726" />
+        <location filename="../src/app/src/main_window.cpp" line="732" />
         <source>&amp;Main Toolbar</source>
         <translation>Barra de herramientas &amp;principal</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="729" />
+        <location filename="../src/app/src/main_window.cpp" line="735" />
         <source>&amp;Simulation</source>
         <translation>&amp;Simulación</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="731" />
+        <location filename="../src/app/src/main_window.cpp" line="737" />
         <source>&amp;Run Simulation</source>
         <translation>&amp;Ejecutar simulación</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="736" />
+        <location filename="../src/app/src/main_window.cpp" line="742" />
         <source>&amp;Stop Simulation</source>
         <translation>&amp;Detener simulación</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="742" />
+        <location filename="../src/app/src/main_window.cpp" line="748" />
         <source>Simulation &amp;Engine</source>
         <translation>&amp;Motor de simulación</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="750" />
+        <location filename="../src/app/src/main_window.cpp" line="756" />
         <source>Re&amp;generate Netlist / Script</source>
         <translation>Re&amp;generar netlist / script</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="752" />
+        <location filename="../src/app/src/main_window.cpp" line="758" />
         <source>Check &amp;Simulators</source>
         <translation>Comprobar &amp;simuladores</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="756" />
+        <location filename="../src/app/src/main_window.cpp" line="762" />
         <source>&amp;Tools</source>
         <translation>&amp;Herramientas</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="757" />
+        <location filename="../src/app/src/main_window.cpp" line="763" />
         <source>&amp;Symbol Editor...</source>
         <translation>Editor de &amp;símbolos...</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="760" />
+        <location filename="../src/app/src/main_window.cpp" line="766" />
         <source>Import SPICE &amp;.subckt Symbol Wizard...</source>
         <translation>Asistente de importación SPICE &amp;.subckt...</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="766" />
+        <location filename="../src/app/src/main_window.cpp" line="772" />
         <source>Add &amp;TeX...</source>
         <translation>Añadir &amp;TeX...</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="772" />
+        <location filename="../src/app/src/main_window.cpp" line="778" />
         <source>Export LaTeX / &amp;CircuiTikZ...</source>
         <translation>Exportar LaTeX / &amp;CircuiTikZ...</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="775" />
+        <location filename="../src/app/src/main_window.cpp" line="781" />
         <source>Open / Create Circuit &amp;Notebook (.ipynb)...</source>
         <translation>Abrir / crear &amp;cuaderno del circuito (.ipynb)...</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="779" />
+        <location filename="../src/app/src/main_window.cpp" line="785" />
         <source>&amp;Reload Symbol Libraries</source>
         <translation>&amp;Recargar bibliotecas de símbolos</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="783" />
+        <location filename="../src/app/src/main_window.cpp" line="789" />
         <source>&amp;Help</source>
         <translation>A&amp;yuda</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="786" />
+        <location filename="../src/app/src/main_window.cpp" line="792" />
         <source>&amp;Tutorials &amp;&amp; Examples</source>
         <translation>&amp;Tutoriales y ejemplos</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="789" />
+        <location filename="../src/app/src/main_window.cpp" line="795" />
         <source>&amp;About Qucs-SE</source>
         <translation>&amp;Acerca de Qucs-SE</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="793" />
+        <location filename="../src/app/src/main_window.cpp" line="799" />
         <source>Main</source>
         <translation>Principal</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="798" />
+        <location filename="../src/app/src/main_window.cpp" line="804" />
         <source>Select the simulation engine for the active schematic</source>
         <translation>Seleccionar el motor de simulación para el esquemático activo</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="831" />
+        <location filename="../src/app/src/main_window.cpp" line="837" />
         <source>File (New / Open / Save)</source>
         <translation>Archivo (Nuevo / Abrir / Guardar)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="832" />
+        <location filename="../src/app/src/main_window.cpp" line="838" />
         <source>Undo / Redo</source>
         <translation>Deshacer / Rehacer</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="833" />
+        <location filename="../src/app/src/main_window.cpp" line="839" />
         <source>Schematic Tools</source>
         <translation>Herramientas de esquemático</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="834" />
+        <location filename="../src/app/src/main_window.cpp" line="840" />
         <source>Zoom Controls</source>
         <translation>Controles de zoom</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="835" />
+        <location filename="../src/app/src/main_window.cpp" line="841" />
         <source>Simulation Controls</source>
         <translation>Controles de simulación</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="845" />
-        <location filename="../src/app/src/main_window.cpp" line="997" />
+        <location filename="../src/app/src/main_window.cpp" line="851" />
+        <location filename="../src/app/src/main_window.cpp" line="1003" />
         <source>Mode: Select</source>
         <translation>Modo: Seleccionar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="848" />
+        <location filename="../src/app/src/main_window.cpp" line="854" />
         <source>NGSpice</source>
         <translation>NGSpice</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="849" />
+        <location filename="../src/app/src/main_window.cpp" line="855" />
         <source>X: 0  Y: 0</source>
         <translation>X: 0  Y: 0</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="850" />
+        <location filename="../src/app/src/main_window.cpp" line="856" />
         <source>100%</source>
         <translation>100%</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="900" />
+        <location filename="../src/app/src/main_window.cpp" line="906" />
         <source>X: %1  Y: %2</source>
         <translation>X: %1  Y: %2</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="906" />
-        <location filename="../src/app/src/main_window.cpp" line="994" />
+        <location filename="../src/app/src/main_window.cpp" line="912" />
+        <location filename="../src/app/src/main_window.cpp" line="1000" />
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1055" />
-        <location filename="../src/app/src/main_window.cpp" line="1373" />
-        <location filename="../src/app/src/main_window.cpp" line="1410" />
+        <location filename="../src/app/src/main_window.cpp" line="1061" />
+        <location filename="../src/app/src/main_window.cpp" line="1379" />
+        <location filename="../src/app/src/main_window.cpp" line="1416" />
         <source>Untitled Circuit</source>
         <translation>Circuito sin título</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1056" />
+        <location filename="../src/app/src/main_window.cpp" line="1062" />
         <source>Opened new empty schematic tab.</source>
         <translation>Se abrió una nueva pestaña de esquemático vacía.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1061" />
+        <location filename="../src/app/src/main_window.cpp" line="1067" />
         <source>Open Schematic</source>
         <translation>Abrir esquemático</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1062" />
+        <location filename="../src/app/src/main_window.cpp" line="1068" />
         <source>Qucs-SE Schematic (*.qse.json);;JSON Files (*.json);;All Files (*)</source>
         <translation>Esquemático Qucs-SE (*.qse.json);;Archivos JSON (*.json);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1077" />
+        <location filename="../src/app/src/main_window.cpp" line="1083" />
         <source>Switched to %1</source>
         <translation>Cambiado a %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1085" />
+        <location filename="../src/app/src/main_window.cpp" line="1091" />
         <source>Open Schematic Failed</source>
         <translation>Error al abrir esquemático</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1112" />
+        <location filename="../src/app/src/main_window.cpp" line="1118" />
         <source>Loaded schematic %1</source>
         <translation>Esquemático cargado: %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1142" />
+        <location filename="../src/app/src/main_window.cpp" line="1148" />
         <source>(No examples directory found)</source>
         <translation>(No se encontró la carpeta de ejemplos)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1179" />
+        <location filename="../src/app/src/main_window.cpp" line="1185" />
         <source>Español (Tutoriales)</source>
         <translation>Español (Tutoriales)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1185" />
+        <location filename="../src/app/src/main_window.cpp" line="1191" />
         <source>English (Tutorials)</source>
         <translation>English (Tutorials)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1195" />
+        <location filename="../src/app/src/main_window.cpp" line="1201" />
         <source>Jupyter Notebooks (.ipynb)</source>
         <translation>Cuadernos Jupyter (.ipynb)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1217" />
+        <location filename="../src/app/src/main_window.cpp" line="1223" />
         <source>(No example schematics found)</source>
         <translation>(No se encontraron esquemáticos de ejemplo)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1226" />
+        <location filename="../src/app/src/main_window.cpp" line="1232" />
         <source>Open Tutorial Failed</source>
         <translation>Error al abrir tutorial</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1258" />
+        <location filename="../src/app/src/main_window.cpp" line="1264" />
         <source>Opened '%1' — press F5 to simulate, or Ctrl+S to save your own copy.</source>
         <translation>Se abrió «%1» — presiona F5 para simular o Ctrl+S para guardar tu propia copia.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1274" />
+        <location filename="../src/app/src/main_window.cpp" line="1280" />
         <source>Save Schematic As</source>
         <translation>Guardar esquemático como</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1275" />
+        <location filename="../src/app/src/main_window.cpp" line="1281" />
         <source>Qucs-SE Schematic (*.qse.json);;All Files (*)</source>
         <translation>Esquemático Qucs-SE (*.qse.json);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1309" />
+        <location filename="../src/app/src/main_window.cpp" line="1315" />
         <source>Save Schematic Failed</source>
         <translation>Error al guardar esquemático</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1325" />
+        <location filename="../src/app/src/main_window.cpp" line="1331" />
         <source>Saved schematic to %1</source>
         <translation>Esquemático guardado en %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1359" />
-        <location filename="../src/app/src/main_window.cpp" line="1389" />
+        <location filename="../src/app/src/main_window.cpp" line="1365" />
+        <location filename="../src/app/src/main_window.cpp" line="1395" />
         <source>Unsaved Changes</source>
         <translation>Cambios sin guardar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1360" />
+        <location filename="../src/app/src/main_window.cpp" line="1366" />
         <source>Notebook '%1' has unsaved changes.
 Do you want to save them before closing?</source>
         <translation>El cuaderno '%1' tiene cambios sin guardar.
 ¿Deseas guardarlos antes de cerrar?</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1390" />
+        <location filename="../src/app/src/main_window.cpp" line="1396" />
         <source>Schematic '%1' has unsaved changes.
 Do you want to save them before closing?</source>
         <translation>El esquemático «%1» tiene cambios sin guardar.
 ¿Deseas guardarlos antes de cerrar?</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1476" />
+        <location filename="../src/app/src/main_window.cpp" line="1482" />
         <source>Open Project Folder</source>
         <translation>Abrir carpeta de proyecto</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1481" />
+        <location filename="../src/app/src/main_window.cpp" line="1487" />
         <source>Project folder: %1</source>
         <translation>Carpeta de proyecto: %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1487" />
+        <location filename="../src/app/src/main_window.cpp" line="1493" />
         <source>Open File in Editor</source>
         <translation>Abrir archivo en el editor</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1488" />
+        <location filename="../src/app/src/main_window.cpp" line="1494" />
         <source>SPICE &amp; Text Files (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;All Files (*)</source>
         <translation>Archivos SPICE y de texto (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1501" />
-        <location filename="../src/app/src/main_window.cpp" line="1517" />
+        <location filename="../src/app/src/main_window.cpp" line="1507" />
+        <location filename="../src/app/src/main_window.cpp" line="1523" />
         <source>Saved %1</source>
         <translation>Guardado %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1503" />
-        <location filename="../src/app/src/main_window.cpp" line="1519" />
+        <location filename="../src/app/src/main_window.cpp" line="1509" />
+        <location filename="../src/app/src/main_window.cpp" line="1525" />
         <source>Save Failed</source>
         <translation>Error al guardar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1504" />
-        <location filename="../src/app/src/main_window.cpp" line="1520" />
+        <location filename="../src/app/src/main_window.cpp" line="1510" />
+        <location filename="../src/app/src/main_window.cpp" line="1526" />
         <source>Could not save file: %1</source>
         <translation>No se pudo guardar el archivo: %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1510" />
+        <location filename="../src/app/src/main_window.cpp" line="1516" />
         <source>Save Editor File As</source>
         <translation>Guardar archivo del editor como</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1512" />
+        <location filename="../src/app/src/main_window.cpp" line="1518" />
         <source>SPICE Netlist (*.cir *.sp *.spice);;All Files (*)</source>
         <translation>Netlist SPICE (*.cir *.sp *.spice);;Todos los archivos (*)</translation>
     </message>
@@ -1890,42 +1895,42 @@ Do you want to save them before closing?</source>
         <translation>Se cargaron %1 símbolos (%2 avisos).</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1586" />
+        <location filename="../src/app/src/main_window.cpp" line="1592" />
         <source>Display block updated. Press F5 to refresh live Lcapy output.</source>
         <translation>Bloque de visualización actualizado. Presiona F5 para refrescar la salida en vivo de Lcapy.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1598" />
+        <location filename="../src/app/src/main_window.cpp" line="1604" />
         <source>TeX</source>
         <translation>TeX</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1613" />
+        <location filename="../src/app/src/main_window.cpp" line="1619" />
         <source>Added TeX block.</source>
         <translation>Bloque TeX añadido.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1626" />
+        <location filename="../src/app/src/main_window.cpp" line="1632" />
         <source>Edit Net Label</source>
         <translation>Editar etiqueta de nodo</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1626" />
+        <location filename="../src/app/src/main_window.cpp" line="1632" />
         <source>Net name (e.g. in, out, vcc, 0):</source>
         <translation>Nombre del nodo (p. ej. in, out, vcc, 0):</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1639" />
+        <location filename="../src/app/src/main_window.cpp" line="1645" />
         <source>About %1</source>
         <translation>Acerca de %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1646" />
+        <location filename="../src/app/src/main_window.cpp" line="1652" />
         <source>&lt;h3&gt;%1 %2&lt;/h3&gt;&lt;p&gt;Modern, clean-room electronic schematic, SPICE simulation, and symbolic analysis studio.&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; MIT&lt;/p&gt;&lt;p&gt;&lt;b&gt;Loaded Symbols:&lt;/b&gt; %3&lt;/p&gt;&lt;p&gt;&lt;b&gt;Active Backends:&lt;/b&gt;&lt;br&gt;• Text Editor: %4&lt;br&gt;• File Browser: %5&lt;br&gt;• NGSpice: %6&lt;br&gt;• Python / Lcapy: %7&lt;/p&gt;</source>
         <translation>&lt;h3&gt;%1 %2&lt;/h3&gt;&lt;p&gt;Entorno moderno de captura esquemática electrónica, simulación SPICE y análisis simbólico.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licencia:&lt;/b&gt; MIT&lt;/p&gt;&lt;p&gt;&lt;b&gt;Símbolos cargados:&lt;/b&gt; %3&lt;/p&gt;&lt;p&gt;&lt;b&gt;Motores activos:&lt;/b&gt;&lt;br&gt;• Editor de texto: %4&lt;br&gt;• Explorador de archivos: %5&lt;br&gt;• NGSpice: %6&lt;br&gt;• Python / Lcapy: %7&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1658" />
+        <location filename="../src/app/src/main_window.cpp" line="1664" />
         <source>Not detected</source>
         <translation>No detectado</translation>
     </message>
