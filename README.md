@@ -17,19 +17,19 @@ I love Qucs-S; this project is just a hobby to experiment with what Qucs-S would
 
 ## Vision & Goals
 
-- **NGSpice-first & transparent**: Xschem-inspired clarity with plain-text `.qse.json` schematics, explicit SPICE templates/directives, on-canvas code blocks, and live netlist editing.
+- **NGSpice-first, KISS & transparent**: Xschem-inspired clarity with plain-text `.qse.json` schematics, 100% transparent `.control ... .endc` execution (zero hidden command injection, auto-loading any `write <file>` `.raw` outputs), minimalist `SPICE Code Block` / `Lcapy Script` + resizable `Results Display` blocks, and live netlist editing.
 - **Unified multi-engine simulation**: Switch seamlessly between **NGSpice**, **Lcapy (Symbolic)**, **Xyce**, and **SpiceOpus** — palettes, editors, and dynamic output panels adapt automatically to the active engine.
-- **Live on-canvas display & TeX blocks**:
-  - Dynamic **Live Display** blocks (`show()`, `draw()`/`s_model()`, and cross-simulator `Live Variables`) refresh automatically on every `F5`.
-  - Built-in **TeX** blocks (with embedded **Kate** in `LaTeX` mode + optional custom preamble in *Advanced Mode*) embed compressed, theme-adaptive SVGs inside `.qse.json` so tutorials and notes remain readable offline without TeX Live or MiKTeX.
+- **Unified resizable `Results Display` & offline TeX blocks**:
+  - Single resizable **`Results Display`** card supporting `Raw Simulator Output` (with optional substring filter), `Variables & .meas`, and `Lcapy show()` / `draw()` — refreshing automatically on every `F5`.
+  - Built-in **TeX** blocks (with embedded **Kate** / Qt 6 LaTeX editor + optional custom preamble in *Advanced Mode*) embed compressed, theme-adaptive vector SVGs inside `.qse.json` so tutorials and notes remain readable offline without TeX Live or MiKTeX.
 - **Themes, unified typography & KDE desktop integration**:
   - Built-in **12-theme engine** defaulting to **KDE Plasma Breeze Dark**, plus *Breeze Light*, *System (Native OS)*, *Catppuccin Mocha/Latte*, *Nord*, *Dracula*, *Gruvbox Dark*, *Tokyo Night*, *One Dark*, and *Solarized Dark/Light* — with live preview in *Preferences → Appearance* and per-element schematic color customization.
   - **Unified global font** configurable from *Preferences → Appearance* (defaulting to **0xProto** / **0xProto Nerd Font** across the entire UI, editors, schematic labels, symbol icons, plots, and dynamic font-glyph UI icons).
-  - **Built-in Kate-style Qt 6 Code Editor** on Windows, macOS, and portable Linux: multi-language syntax highlighting (**SPICE**, **Python/Lcapy**, **LaTeX/CircuiTikZ**, **Equations**), line numbers, matching brackets, auto-indent, `Ctrl+/` comments, contextual autocompletion (`Ctrl+Space`), inline **Find & Replace** (`Ctrl+F`/`Ctrl+H`), **Go to Line** (`Ctrl+G`), full **VI Input Mode**, and editor settings.
+  - **Built-in Kate-style Qt 6 Code Editor** on Windows, macOS, and portable Linux: multi-language syntax highlighting (**SPICE**, **Python/Lcapy**, **LaTeX/CircuiTikZ**, **Markdown**), line numbers, matching brackets, auto-indent, `Ctrl+/` comments, contextual autocompletion (`Ctrl+Space`), inline **Find & Replace** (`Ctrl+F`/`Ctrl+H`), **Go to Line** (`Ctrl+G`), full **VI Input Mode**, and editor settings.
   - Optional native **KDE Kate** (`KF6::TextEditor`, available on Linux and Windows MSYS2 UCRT64 with a runtime engine selector in *Preferences → Editor*) and **Dolphin / KIO** (`KF6::KIO`) on Linux.
 - **Cross-platform & bilingual**: Modular build with `-DQUCSSE_ENABLE_KF6=OFF` runs purely on Qt 6 on Windows, macOS, and Linux, while `-DQUCSSE_ENABLE_KF6=ON` enables `KF6::TextEditor` independently of `KF6::KIO` on Windows MSYS2. Full **English** and **Español** interface translations built in.
 - **1:1 CircuiTikZ & custom symbols**: Theme-aware vector symbols aligned 1:1 with CircuiTikZ, plus a built-in **Symbol Editor** and SPICE `.subckt` import wizard.
-- **Modern customizable plotting**: Multi-pane engineering plots (Transient, AC Bode, Polar, Smith Chart, FFT, cursors, math equations, and on-canvas complex Results Tables).
+- **100% Manual Qucs-S-style plotting**: On-demand empty plots (`Cartesian`, `Polar`, `Smith`, `FFT`), stacked multi-pane figures with **independent per-pane `Source`, X axis (`X Axis`, `X Label`, `X Range`, `Log X`), and zoom/pan**, persistent draggable **`PlotMarker`** callouts (editable both in Plot Workspace and directly on embedded schematic plots with Undo/Redo), cursors (`C1`/`C2`), optional `Stats` strip, and SVG/PDF/PNG/CSV export.
 - **Native Jupyter Notebooks (`.ipynb`)**: Built-in Qt 6 notebook tabs and side-by-side companion dock (no WebEngine / no external JupyterLab server) running against Qucs-SE's persistent `qucsse_py` kernel or any installed Jupyter `ipykernel` (ZMQ) — featuring live `sch` / `sim` / lazy `cct` / `cct_sym`, `get_param()`, atomic undoable `set_param()`, headless `run_sim()`, `push_display()` / `push_table()` / `push_plot()`, streaming output, LaTeX SVG rendering, and Git-clean `.ipynb` export.
 - **Permissive MIT license**: Free to use, study, modify, and integrate anywhere.
 
@@ -40,9 +40,9 @@ I love Qucs-S; this project is just a hobby to experiment with what Qucs-S would
   <img src="assets/screenshots/lcapy-symbolic.png" alt="Qucs-SE Lcapy Symbolic Analysis, Live s-Domain Model & Python Variables" width="100%">
 </p>
 
-### Interactive Plot Workspace, Complex Equations & Results Tables
+### Interactive Plot Workspace, Independent Stacked Panes & Persistent Markers
 <p align="center">
-  <img src="assets/screenshots/plot-workspace.png" alt="Qucs-SE Plot Workspace with Multi-Trace Waveforms and Complex Impedance Calculations" width="100%">
+  <img src="assets/screenshots/plot-workspace.png" alt="Qucs-SE Plot Workspace with Multi-Pane Waveforms and Persistent Markers" width="100%">
 </p>
 
 ### KDE-Style Preferences, CircuiTikZ Export & Embedded Kate TeX Editor
@@ -71,17 +71,17 @@ Qucs-SE ships with **5 progressive, bilingual (`Español` & `English`) tutorials
 
 | # | Tutorial | Engine | Topics Covered |
 | --- | --- | --- | --- |
-| 01 | **Welcome & Initial Setup** (`01_welcome_setup.qse.json`) | NGSpice | Shortcuts (`W`, `L`, `R`, `M`, `K`, `F5`), configuring NGSpice, Python/Lcapy & LaTeX in *Preferences → Simulators*, voltage divider `.op` test |
-| 02 | **RC Low-Pass Filter** (`02_ngspice_rc_filter.qse.json`) | NGSpice | `.tran` & `.ac` simulation blocks, embedded on-canvas waveform plot, `Plot Workspace`, and interactive `Probe (P)` |
-| 03 | **Equations & Complex Impedance** (`03_ngspice_impedance_calc.qse.json`) | NGSpice | Shunt-resistor AC impedance measurement, post-simulation `Equations (fx)`, Polar/Rectangular `Results Table (Σ)`, and `Live Variables` |
-| 04 | **Symbolic Impedance & Diagrams** (`04_lcapy_impedance_diagrams.qse.json`) | Lcapy | `cct` vs `cct_sym`, `show()`, `draw('s-Domain Model', cct_sym.s_model())`, live on-canvas cards, and `Python Variables` |
+| 01 | **Welcome & Initial Setup** (`01_welcome_setup.qse.json`) | NGSpice | KISS palette, shortcuts (`W`, `G`, `L`, `R`, `M`, `K`, `P`, `F5`), configuring NGSpice, Python/Lcapy & LaTeX in *Preferences → Simulators*, voltage divider `.op` + `Results Display` |
+| 02 | **RC Low-Pass Filter** (`02_ngspice_rc_filter.qse.json`) | NGSpice | `.tran` & `.ac` directives, embedded stacked Transient+AC plot with independent X axes & draggable `fc (-3 dB)` marker, manual `Plot Workspace`, and `Probe (P)` |
+| 03 | **Calculations & Complex Impedance** (`03_ngspice_impedance_calc.qse.json`) | NGSpice | Shunt-resistor AC impedance via transparent NGSpice `.control` (`ac`/`let`/`print`/`write`/`tran`) + resizable `Results Display` (`Variables & .meas` and `Raw Output`) |
+| 04 | **Symbolic Impedance & Diagrams** (`04_lcapy_impedance_diagrams.qse.json`) | Lcapy | Series RLC branch with `cct` vs `cct_sym`, `show()`, `draw('s-Domain Model', cct_sym.s_model())`, resizable `Results Display` cards, and `Python Variables` |
 | 05 | **Transfer Function H(s) & Thevenin** (`05_lcapy_transfer_thevenin.qse.json`) | Lcapy | Exact rational fractions (`{1/8}`), symbolic `transfer()`, `eval_at(..., omega=4)` (exact/rect/polar/dB), and `thevenin().draw()` |
 
-Files live in [`examples/tutorials/en/`](examples/tutorials/en/) and [`examples/tutorials/es/`](examples/tutorials/es/), alongside starter Jupyter notebooks in [`examples/notebooks/`](examples/notebooks/) and the starter circuit [`examples/circuit.qse.json`](examples/circuit.qse.json).
+Files live in [`examples/tutorials/en/`](examples/tutorials/en/) and [`examples/tutorials/es/`](examples/tutorials/es/), alongside starter Jupyter notebooks in [`examples/notebooks/`](examples/notebooks/) and the default RLC starter circuit [`examples/circuit.qse.json`](examples/circuit.qse.json).
 
 ## Project Status
 
-**Qucs-SE v0.4.0-dev** — Multi-engine schematic capture, SPICE simulation, symbolic analysis, and native `.ipynb` notebook studio featuring a built-in **Kate-style Qt 6 code editor** (multi-language syntax highlighting including Markdown, VI mode, Find/Replace, autocompletion, and optional native `KF6::TextEditor` on Linux & Windows MSYS2), **12 UI themes** defaulting to **KDE Plasma Breeze Dark**, unified global **0xProto** typography & dynamic font-glyph icons, 1:1 CircuiTikZ vector symbols, NGSpice/Xyce/SpiceOpus simulation with interactive multi-pane plotting & complex calculation tables, native Lcapy symbolic analysis with live auto-updating `show()` / `draw()` / `Variables` cards, offline-cached `TeX` blocks, native Qt `.ipynb` Jupyter Notebooks (`qucsse_py` + `ipykernel`), KDE-style Preferences, full **English & Spanish** localization, bundled bilingual tutorials, custom Symbol Editor, and multi-tab schematics.
+**Qucs-SE v0.4.0** — Clean-room, KISS-focused multi-engine schematic capture, SPICE simulation, symbolic analysis, and native `.ipynb` notebook studio featuring a built-in **Kate-style Qt 6 code editor** (multi-language syntax highlighting, VI mode, Find/Replace, autocompletion, and optional native `KF6::TextEditor` on Linux & Windows MSYS2), **12 UI themes** defaulting to **KDE Plasma Breeze Dark**, unified global **0xProto** typography & optically centered dynamic font-glyph icons, 1:1 CircuiTikZ vector symbols, transparent NGSpice `.control` execution with unified resizable **`Results Display`** cards (`Raw Output` / `Variables & .meas` / `Lcapy`), **100% manual Qucs-S-style `Plot Workspace`** with per-pane independent `Source`/X-axis & persistent draggable markers, native Lcapy symbolic analysis, offline-cached `TeX` blocks, native Qt `.ipynb` Jupyter Notebooks (`qucsse_py` + `ipykernel`), KDE-style Preferences, full **English & Spanish** localization, bundled bilingual tutorials, custom Symbol Editor, and multi-tab schematics.
 
 See [`docs/roadmap.md`](docs/roadmap.md) and [`docs/architecture.md`](docs/architecture.md) for details.
 

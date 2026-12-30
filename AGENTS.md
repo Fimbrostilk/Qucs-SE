@@ -19,7 +19,7 @@
 ```text
 Qucs-SE/
 ├── AGENTS.md                 # This file (always keep concise & current)
-├── CMakeLists.txt            # Root modular CMake configuration (v0.4.0-dev)
+├── CMakeLists.txt            # Root modular CMake configuration (v0.4.0)
 ├── CMakePresets.json         # Standard build presets (linux-kf6, portable-qt6, win-ucrt64-kf6)
 ├── assets/                   # App icons and README screenshots
 ├── docs/

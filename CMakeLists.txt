@@ -5,7 +5,7 @@ project(QucsSE
     DESCRIPTION "Modern C++20/Qt6 circuit schematic, SPICE simulation, and symbolic analysis studio"
     LANGUAGES CXX
 )
-set(QUCSSE_VERSION_SUFFIX "-dev")
+set(QUCSSE_VERSION_SUFFIX "")
 set(QUCSSE_DISPLAY_VERSION "${PROJECT_VERSION}${QUCSSE_VERSION_SUFFIX}")
 
 set(CMAKE_CXX_STANDARD 20)
