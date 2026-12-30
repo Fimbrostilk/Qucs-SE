@@ -135,6 +135,50 @@ void collectMovedEntry(QGraphicsItem *item, QList<MoveItemsCommand::Entry> &move
     }
 }
 
+QPointF itemCenterInScene(const QGraphicsItem *item) {
+    if (!item) {
+        return {};
+    }
+    switch (static_cast<ItemKind>(item->type())) {
+    case ItemKind::Component:
+    case ItemKind::NetLabel:
+        return item->pos();
+    case ItemKind::Wire:
+    case ItemKind::NetLabelTag:
+    case ItemKind::EmbeddedPlot:
+    case ItemKind::CodeBlock:
+    case ItemKind::SymbolicCard:
+    case ItemKind::ComponentText:
+    case ItemKind::Junction:
+        return item->mapToScene(item->boundingRect().center());
+    }
+    return item->mapToScene(item->boundingRect().center());
+}
+
+bool selectionCenterInScene(const QList<QGraphicsItem *> &selected, QPointF &outCenter) {
+    QList<const QGraphicsItem *> movable;
+    movable.reserve(selected.size());
+    for (const QGraphicsItem *item : selected) {
+        const auto kind = static_cast<ItemKind>(item->type());
+        if (kind != ItemKind::Junction && kind != ItemKind::ComponentText) {
+            movable.push_back(item);
+        }
+    }
+    if (movable.isEmpty()) {
+        return false;
+    }
+    if (movable.size() == 1) {
+        outCenter = itemCenterInScene(movable.first());
+        return true;
+    }
+    QRectF bounds;
+    for (const QGraphicsItem *item : movable) {
+        bounds |= item->sceneBoundingRect();
+    }
+    outCenter = bounds.center();
+    return true;
+}
+
 } // namespace
 
 bool SchematicCanvas::viewportEvent(QEvent *event) {
@@ -853,7 +897,12 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
         }
         if (m_trackingMove) {
             m_hasCrosshairPos = true;
-            m_crosshairScenePos = snapped;
+            QPointF centerPos = snapped;
+            if (selectionCenterInScene(scene()->selectedItems(), centerPos)) {
+                m_crosshairScenePos = centerPos;
+            } else {
+                m_crosshairScenePos = snapped;
+            }
             viewport()->update();
         }
     }
@@ -915,11 +964,19 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
     } else if (m_mode == EditorMode::MoveText) {
         if (m_movingCompTextItem) {
             m_movingCompTextItem->setPos(snapToStep(scenePos, kTextSnapStep));
+            m_crosshairScenePos = itemCenterInScene(m_movingCompTextItem);
         } else if (m_movingLabelTagItem) {
             m_movingLabelTagItem->setPos(snapToStep(scenePos, kTextSnapStep));
+            m_crosshairScenePos = itemCenterInScene(m_movingLabelTagItem);
         }
     } else {
         QGraphicsView::mouseMoveEvent(event);
+        if (m_mode == EditorMode::Select && m_trackingMove) {
+            QPointF centerPos;
+            if (selectionCenterInScene(scene()->selectedItems(), centerPos)) {
+                m_crosshairScenePos = centerPos;
+            }
+        }
         if (m_mode == EditorMode::Select && !m_trackingMove) {
             Qt::CursorShape hoverCursor = Qt::ArrowCursor;
             bool hasHoverCursor = false;

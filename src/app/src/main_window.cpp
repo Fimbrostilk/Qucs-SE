@@ -1263,7 +1263,8 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
     if (!canvas) {
         return false;
     }
-    QString path = canvas->document().filePath();
+    const QString prevPath = canvas->document().filePath();
+    QString path = prevPath;
     if (forceSaveAs || path.isEmpty()) {
         const QString baseName =
             path.isEmpty() ? QStringLiteral("circuit.qse.json") : QFileInfo(path).fileName();
@@ -1281,11 +1282,30 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
         path = filePath;
     }
 
+    // When saving under a new filename (first save or Save As to a different file), keep the
+    // document title in sync so the auto-generated SPICE netlist header matches the new filename.
+    const QString prevTitle = canvas->document().title();
+    const bool pathChanged = (path != prevPath);
+    if (pathChanged) {
+        QString newTitle = QFileInfo(path).fileName();
+        if (newTitle.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
+            newTitle.chop(9);
+        } else {
+            newTitle = QFileInfo(path).completeBaseName();
+        }
+        if (!newTitle.trimmed().isEmpty()) {
+            canvas->mutableDocument().setTitle(newTitle.trimmed());
+        }
+    }
+
     if (canvas == m_canvas) {
         canvas->mutableDocument().setWorkspacePlots(m_plotWorkspace->exportWorkspaceFigures());
     }
     QString err;
     if (!core::SchematicSerializer::saveToFile(canvas->document(), path, &err)) {
+        if (pathChanged) {
+            canvas->mutableDocument().setTitle(prevTitle);
+        }
         QMessageBox::warning(this, tr("Save Schematic Failed"), err);
         return false;
     }
@@ -1294,6 +1314,13 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
     updateTabTitle(canvas);
     if (canvas == m_canvas) {
         updateWindowTitle();
+        if (pathChanged) {
+            syncNetlistToEditor();
+            refreshInspector();
+            for (auto *nb : allNotebooks()) {
+                nb->setLinkedCircuitTitle(m_canvas->document().title());
+            }
+        }
     }
     statusBar()->showMessage(tr("Saved schematic to %1").arg(path), 3000);
     return true;
