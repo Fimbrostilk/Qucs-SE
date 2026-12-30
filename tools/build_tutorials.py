@@ -136,16 +136,14 @@ def make_tex_card(
     y: float,
     lang: str,
     width_cm: float = 9.4,
+    width: float | None = None,
+    height: float | None = None,
 ) -> Dict[str, Any]:
-    preamble = (
-        "\\usepackage{amsmath,amssymb}\n"
-        "\\usepackage[T1]{fontenc}\n"
-        "\\usepackage[utf8]{inputenc}\n"
-    )
+    preamble = "\\usepackage{amsmath,amssymb}\n"
     if lang == "es":
         preamble += "\\usepackage[spanish, es-nodecimaldot, shorthands=off]{babel}\n"
     wrapped = f"\\begin{{minipage}}{{{width_cm}cm}}\n\\small\n{tex_body.strip()}\n\\end{{minipage}}"
-    return {
+    card: Dict[str, Any] = {
         "id": cid,
         "title": title,
         "analysisType": "tex_block",
@@ -161,6 +159,10 @@ def make_tex_card(
         "x": x,
         "y": y,
     }
+    if width is not None and height is not None:
+        card["width"] = width
+        card["height"] = height
+    return card
 
 
 def make_live_card(
@@ -173,6 +175,8 @@ def make_live_card(
     variables_text: str = "",
     complex_format: str = "both",
     precision: int = 4,
+    width: float | None = None,
+    height: float | None = None,
 ) -> Dict[str, Any]:
     card: Dict[str, Any] = {
         "id": cid,
@@ -194,6 +198,9 @@ def make_live_card(
     if analysis_type == "live_vars":
         card["complexFormat"] = complex_format
         card["precision"] = precision
+    if width is not None and height is not None:
+        card["width"] = width
+        card["height"] = height
     return card
 
 
@@ -238,8 +245,8 @@ $\bullet$ \texttt{P}: probe \quad $\bullet$ \texttt{F5}: simulate \quad $\bullet
     )
 
     tex_try = (
-        r"""\textbf{Prueba rápida (Divisor de voltaje):}\\
-Con \textbf{NGSpice} seleccionado en la barra superior, presiona \texttt{F5}. El voltaje esperado en el nodo \texttt{out} es:
+        r"""\textbf{Prueba rápida (Divisor de tensión):}\\
+Con \textbf{NGSpice} seleccionado en la barra superior, presiona \texttt{F5}. La tensión esperada en el nodo \texttt{out} es:
 \[
 V_{\mathrm{out}} = V_1 \cdot \frac{R_2}{R_1 + R_2} = 10 \cdot \frac{1\,\mathrm{k}\Omega}{2\,\mathrm{k}\Omega} = 5\,\mathrm{V}
 \]
@@ -259,23 +266,23 @@ Check the result in the resizable \texttt{Results Display} card or in \texttt{Vi
         "gridStep": 20,
         "simulationEngine": "ngspice",
         "components": [
-            make_comp("comp-v1", "V1", "circuitikz:vsource", -80, -20, "DC 10", 0, False, (-85, 0)),
-            make_comp("comp-r1", "R1", "circuitikz:R", -20, -80, "1k", 0, False, (0, -15)),
-            make_comp("comp-r2", "R2", "circuitikz:R", 40, -20, "1k", 90, False, (-7.4, 0)),
-            make_comp("comp-g1", "GND1", "circuitikz:ground", -80, 40, "", 0, False, None, False, False),
-            make_comp("comp-g2", "GND2", "circuitikz:ground", 40, 40, "", 0, False, None, False, False),
+            make_comp("comp-v1", "V1", "circuitikz:vsource", -360, -200, "DC 10", 0, False, (-75, 10)),
+            make_comp("comp-r1", "R1", "circuitikz:R", -300, -260, "1k", 0, False, (0, -15)),
+            make_comp("comp-r2", "R2", "circuitikz:R", -240, -200, "1k", 90, False, (-7.4, 0)),
+            make_comp("comp-g1", "GND1", "circuitikz:ground", -360, -140, "", 0, False, None, False, False),
+            make_comp("comp-g2", "GND2", "circuitikz:ground", -240, -140, "", 0, False, None, False, False),
         ],
         "wires": [
-            make_wire("w1", -80, -60, -80, -80),
-            make_wire("w2", -80, -80, -60, -80),
-            make_wire("w3", 20, -80, 40, -80),
-            make_wire("w4", 40, -80, 40, -60),
-            make_wire("w5", -80, 20, -80, 40),
-            make_wire("w6", 40, 20, 40, 40),
+            make_wire("w1", -360, -240, -360, -260),
+            make_wire("w2", -360, -260, -340, -260),
+            make_wire("w3", -260, -260, -240, -260),
+            make_wire("w4", -240, -260, -240, -240),
+            make_wire("w5", -360, -160, -360, -140),
+            make_wire("w6", -240, -160, -240, -140),
         ],
         "labels": [
-            make_label("lbl-in", "in", -80, -80, -24, -18),
-            make_label("lbl-out", "out", 40, -80, 24, -18),
+            make_label("lbl-in", "in", -360, -260, -24, -18),
+            make_label("lbl-out", "out", -240, -260, 24, -18),
         ],
         "codeBlocks": [
             make_code_block(
@@ -283,8 +290,8 @@ Check the result in the resizable \texttt{Results Display} card or in \texttt{Vi
                 "Operating Point" if not es else "Punto de Operación",
                 "spice_code",
                 ".op",
-                -280,
-                120,
+                -520,
+                -80,
                 0,
             )
         ],
@@ -295,39 +302,45 @@ Check the result in the resizable \texttt{Results Display} card or in \texttt{Vi
                     "Voltajes (F5)" if es else "Voltages (F5)",
                     "live_vars",
                     -280,
-                    200,
-                    variables_text="V_in = op.v(in)\nV_out = op.v(out)",
+                    -80,
+                    variables_text="v(out)\nv(in)",
                     complex_format="rect",
                     precision=4,
                 ),
-                "summaryText": "V_in = 10 V\nV_out = 5 V",
+                "summaryText": "v(out) = 5 V\nv(in) = 10 V",
             },
             make_tex_card(
                 "tex-welcome",
                 "1. Bienvenida" if es else "1. Welcome",
                 tex_welcome,
-                180,
+                20,
                 -280,
                 lang,
                 9.8,
+                width=560,
+                height=280,
             ),
             make_tex_card(
                 "tex-setup",
                 "2. Configuración" if es else "2. Tool Setup",
                 tex_setup,
-                180,
-                -100,
+                20,
+                20,
                 lang,
                 9.8,
+                width=560,
+                height=260,
             ),
             make_tex_card(
                 "tex-try",
                 "3. Prueba rápida" if es else "3. Quick Test",
                 tex_try,
-                180,
-                100,
+                -560,
+                40,
                 lang,
                 9.8,
+                width=560,
+                height=240,
             ),
         ],
     }
@@ -485,8 +498,8 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
                 "paneIndex": 1,
                 "traceIndex": 0,
                 "xValue": 1591.55,
-                "offsetX": 36.0,
-                "offsetY": -28.0,
+                "offsetX": -145.0,
+                "offsetY": 43.0,
                 "customLabel": "fc (-3 dB)",
             }
         ],
@@ -498,23 +511,23 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
         "gridStep": 20,
         "simulationEngine": "ngspice",
         "components": [
-            make_comp("comp-v1", "V1", "circuitikz:vsource", -100, -20, "DC 0 AC 1 SIN(0 5 1k)", 0, False, (-130, 5)),
-            make_comp("comp-r1", "R1", "circuitikz:R", -40, -80, "1k", 0, False, (0, -18)),
-            make_comp("comp-c1", "C1", "circuitikz:C", 20, -20, "100n", 90, False, (-5.8, 0)),
-            make_comp("comp-g1", "GND1", "circuitikz:ground", -100, 40, "", 0, False, None, False, False),
-            make_comp("comp-g2", "GND2", "circuitikz:ground", 20, 40, "", 0, False, None, False, False),
+            make_comp("comp-v1", "V1", "circuitikz:vsource", -240, -40, "DC 0 AC 1 SIN(0 5 1k)", 0, False, (-130, 5)),
+            make_comp("comp-r1", "R1", "circuitikz:R", -180, -100, "1k", 0, False, (0, -18)),
+            make_comp("comp-c1", "C1", "circuitikz:C", -120, -40, "100n", 90, False, (-5.8, 0)),
+            make_comp("comp-g1", "GND1", "circuitikz:ground", -240, 20, "", 0, False, None, False, False),
+            make_comp("comp-g2", "GND2", "circuitikz:ground", -120, 20, "", 0, False, None, False, False),
         ],
         "wires": [
-            make_wire("w1", -100, -60, -100, -80),
-            make_wire("w2", -100, -80, -80, -80),
-            make_wire("w3", 0, -80, 20, -80),
-            make_wire("w4", 20, -80, 20, -60),
-            make_wire("w5", -100, 20, -100, 40),
-            make_wire("w6", 20, 20, 20, 40),
+            make_wire("w1", -240, -80, -240, -100),
+            make_wire("w2", -240, -100, -220, -100),
+            make_wire("w3", -140, -100, -120, -100),
+            make_wire("w4", -120, -100, -120, -80),
+            make_wire("w5", -240, 0, -240, 20),
+            make_wire("w6", -120, 0, -120, 20),
         ],
         "labels": [
-            make_label("lbl-in", "in", -100, -80, -24, -18),
-            make_label("lbl-out", "out", 20, -80, 24, -18),
+            make_label("lbl-in", "in", -240, -100, -24, -18),
+            make_label("lbl-out", "out", -120, -100, 24, -18),
         ],
         "codeBlocks": [
             make_code_block(
@@ -522,16 +535,16 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
                 "Simulaciones" if es else "Simulations",
                 "spice_code",
                 ".tran 5u 3m\n.ac dec 20 10 100k",
-                -140,
-                120,
+                -280,
+                -240,
                 0,
             )
         ],
         "embeddedPlots": [
             {
                 "id": "eplot-tran",
-                "x": 160,
-                "y": -40,
+                "x": 0,
+                "y": -80,
                 "width": 440.0,
                 "height": 340.0,
                 "figure": tran_figure,
@@ -542,8 +555,8 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
                 "tex-theory",
                 "Teoría — Filtro RC" if es else "Theory — RC Filter",
                 tex_theory,
-                160,
-                -200,
+                0,
+                -240,
                 lang,
                 10.0,
             ),
@@ -551,10 +564,12 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
                 "tex-steps",
                 "Pasos — Simular" if es else "Steps — Simulate",
                 tex_steps,
-                -200,
-                220,
+                -340,
+                80,
                 lang,
                 8.4,
+                width=310,
+                height=180,
             ),
         ],
     }
@@ -592,43 +607,43 @@ Compute variables directly inside a native \textbf{SPICE Code} block (\texttt{.c
         "gridStep": 20,
         "simulationEngine": "ngspice",
         "components": [
-            make_comp("comp-v1", "V1", "circuitikz:vsource", -160, -20, "DC 0 AC 2.5 SIN(0 2.5 5k)", 0, False, (-145, 10)),
-            make_comp("comp-r1", "R1", "circuitikz:R", -40, -60, "4.7k", 90, False, (-7.4, 0)),
-            make_comp("comp-c1", "C1", "circuitikz:C", -40, 40, "0.1u", 90, False, (-0.8, 0)),
-            make_comp("comp-r2", "R2", "circuitikz:R", 60, -60, "2.2k", 90, False, (-2.4, 0)),
-            make_comp("comp-c2", "C2", "circuitikz:C", 60, 40, "0.01u", 90, False, (-0.8, 0)),
-            make_comp("comp-r3", "R3", "circuitikz:R", -100, 100, "100", 0, False, (0, -18)),
-            make_comp("comp-g1", "GND1", "circuitikz:ground", -160, 120, "", 0, False, None, False, False),
+            make_comp("comp-v1", "V1", "circuitikz:vsource", -260, -120, "DC 0 AC 2.5 SIN(0 2.5 5k)", 0, False, (-145, 10)),
+            make_comp("comp-r1", "R1", "circuitikz:R", -140, -160, "4.7k", 90, False, (-7.4, 0)),
+            make_comp("comp-c1", "C1", "circuitikz:C", -140, -60, "0.1u", 90, False, (-0.8, 0)),
+            make_comp("comp-r2", "R2", "circuitikz:R", -40, -160, "2.2k", 90, False, (-2.4, 0)),
+            make_comp("comp-c2", "C2", "circuitikz:C", -40, -60, "0.01u", 90, False, (-0.8, 0)),
+            make_comp("comp-r3", "R3", "circuitikz:R", -200, 0, "100", 0, False, (0, -18)),
+            make_comp("comp-g1", "GND1", "circuitikz:ground", -260, 20, "", 0, False, None, False, False),
         ],
         "wires": [
             # Top rail from V1+ to R1 and R2
-            make_wire("w1", -160, -60, -160, -120),
-            make_wire("w2", -160, -120, 60, -120),
-            make_wire("w3", -40, -120, -40, -100),
-            make_wire("w4", 60, -120, 60, -100),
+            make_wire("w1", -260, -160, -260, -220),
+            make_wire("w2", -260, -220, -40, -220),
+            make_wire("w3", -140, -220, -140, -200),
+            make_wire("w4", -40, -220, -40, -200),
             # Series connections R1-C1 and R2-C2
-            make_wire("w5", -40, -20, -40, 0),
-            make_wire("w6", 60, -20, 60, 0),
+            make_wire("w5", -140, -120, -140, -100),
+            make_wire("w6", -40, -120, -40, -100),
             # Bottom rail joining C1, C2 -> ch2 -> R3 -> GND
-            make_wire("w7", -40, 80, -40, 100),
-            make_wire("w8", 60, 80, 60, 100),
-            make_wire("w9", -60, 100, 60, 100),
-            make_wire("w10", -160, 20, -160, 100),
-            make_wire("w11", -160, 100, -140, 100),
-            make_wire("w12", -160, 100, -160, 120),
+            make_wire("w7", -140, -20, -140, 0),
+            make_wire("w8", -40, -20, -40, 0),
+            make_wire("w9", -160, 0, -40, 0),
+            make_wire("w10", -260, -80, -260, 0),
+            make_wire("w11", -260, 0, -240, 0),
+            make_wire("w12", -260, 0, -260, 20),
         ],
         "labels": [
-            make_label("lbl-ch1", "ch1", -160, -120, -24, -18),
-            make_label("lbl-ch2", "ch2", -40, 100, 18, 22),
+            make_label("lbl-ch1", "ch1", -260, -220, -24, -18),
+            make_label("lbl-ch2", "ch2", -140, 0, 18, 22),
         ],
         "codeBlocks": [
             make_code_block(
                 "code-sim",
                 "Control NGSpice e Impedancia" if es else "NGSpice Control & Impedance",
                 "spice_code",
-                ".control\nac lin 1 5k 5k\nlet i_tot = v(ch2) / 100\nlet z_eq = (v(ch1) - v(ch2)) / i_tot\nprint i_tot z_eq\nwrite qucsse_sim.raw\ntran 1u 600u\nset appendwrite\nwrite qucsse_sim.raw\n.endc",
-                160,
-                -140,
+                ".control\nac lin 1 5k 5k\nlet i_tot = v(ch2) / 100\nlet z_eq = (v(ch1) - v(ch2)) / i_tot\nprint i_tot z_eq\nwrite qucsse_sim.raw\n\nset appendwrite\ntran 1u 600u\nwrite qucsse_sim.raw\n.endc",
+                60,
+                -240,
                 0,
             ),
         ],
@@ -638,30 +653,39 @@ Compute variables directly inside a native \textbf{SPICE Code} block (\texttt{.c
                     "live-imp",
                     "Impedancia a 5 kHz (F5)" if es else "Impedance @ 5 kHz (F5)",
                     "live_vars",
-                    160,
-                    100,
+                    60,
+                    20,
                     variables_text="i_tot\nz_eq",
                     complex_format="both",
                     precision=4,
+                    width=340,
+                    height=100,
                 ),
-                "summaryText": "i_tot = 1.061 m ∠ 32.32°  (896.8 u + j567.3 u)\nz_eq = 2.356k ∠ -32.32°  (1.991k - j1.259k)",
+                "summaryText": "i_tot = 1.024m ∠ 31.06°  (877.4u + j528.5u)\nz_eq = 2.356k ∠ -32.32°  (1.991k - j1.259k)",
             },
-            make_live_card(
-                "live-raw-imp",
-                "Salida Cruda NGSpice (F5)" if es else "Raw NGSpice Output (F5)",
-                "live_raw",
-                160,
-                220,
-                target_filter="z_eq",
-            ),
+            {
+                **make_live_card(
+                    "live-raw-imp",
+                    "Salida Cruda NGSpice (F5)" if es else "Raw NGSpice Output (F5)",
+                    "live_raw",
+                    60,
+                    140,
+                    target_filter="z_eq",
+                    width=340,
+                    height=80,
+                ),
+                "summaryText": "z_eq = 1.990816e+03,-1.25945e+03",
+            },
             make_tex_card(
                 "tex-imp",
                 "Cálculos e Impedancia" if es else "Calculations & Impedance",
                 tex_theory,
-                -240,
-                200,
+                -320,
+                80,
                 lang,
                 9.2,
+                width=340,
+                height=160,
             ),
         ],
     }
@@ -678,7 +702,7 @@ def build_tutorial_04(lang: str) -> Dict[str, Any]:
         else "04 — Lcapy: Impedance & Diagrams"
     )
     script = (
-        "# cct usa los valores exactos; cct_sym usa símbolos (R1, R2, C1).\n"
+        "# cct usa los valores exactos; cct_sym usa símbolos (R1, L1, C1).\n"
         "# En View -> Netlist & Editor puedes ver el script completo.\n"
         "Z_sym = cct_sym.impedance('a1', 'b1')(s).simplify()\n"
         "Z_num = cct.impedance('a1', 'b1')(s).simplify()\n"
@@ -686,7 +710,7 @@ def build_tutorial_04(lang: str) -> Dict[str, Any]:
         "show('Z_num(s)', Z_num)\n"
         "draw('s-Domain Model', cct_sym.s_model())"
         if es
-        else "# cct uses exact values; cct_sym uses symbolic names (R1, R2, C1).\n"
+        else "# cct uses exact values; cct_sym uses symbolic names (R1, L1, C1).\n"
         "# Open View -> Netlist & Editor to inspect the generated script.\n"
         "Z_sym = cct_sym.impedance('a1', 'b1')(s).simplify()\n"
         "Z_num = cct.impedance('a1', 'b1')(s).simplify()\n"
@@ -716,8 +740,8 @@ def build_tutorial_04(lang: str) -> Dict[str, Any]:
         "simulationEngine": "lcapy",
         "components": [
             make_comp("comp-r1", "R1", "circuitikz:R", -140, -100, "1k", 0, False, (0, -18)),
-            make_comp("comp-r2", "R2", "circuitikz:R", -40, -100, "2.5k", 0, False, (0, -18)),
-            make_comp("comp-c1", "C1", "circuitikz:C", 60, -100, "1u", 0, False, (0, -22)),
+            make_comp("comp-l1", "L1", "circuitikz:L", -40, -100, "1m", 0, False, (0, -15)),
+            make_comp("comp-c1", "C1", "circuitikz:C", 60, -100, "1m", 0, False, (0, -22)),
         ],
         "wires": [
             make_wire("w1", -200, -100, -180, -100),
