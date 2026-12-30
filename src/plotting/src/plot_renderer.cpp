@@ -561,7 +561,8 @@ void drawPaneAxesAndLabels(QPainter *painter,
         painter->setPen(colors.text);
         painter->translate(targetRect.left() + 13.0, pr.center().y());
         painter->rotate(-90.0);
-        painter->drawText(QRectF(-pr.height() / 2.0, -9.0, pr.height(), 18.0), Qt::AlignCenter,
+        const qreal yLabelSpan = std::max<qreal>(pr.height(), 160.0);
+        painter->drawText(QRectF(-yLabelSpan / 2.0, -9.0, yLabelSpan, 18.0), Qt::AlignCenter,
                           yTitle);
         painter->restore();
     }

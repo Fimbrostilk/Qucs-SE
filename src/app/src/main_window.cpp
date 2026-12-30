@@ -1288,19 +1288,28 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
         path = filePath;
     }
 
-    // When saving under a new filename (first save or Save As to a different file), keep the
-    // document title in sync so the auto-generated SPICE netlist header matches the new filename.
+    // Keep the document title (used in the auto-generated SPICE netlist header) in sync with
+    // the filename on Save As, first save, or when saving over a file that still carries a
+    // default starter title ("Untitled" / "RC Low-Pass Filter").
     const QString prevTitle = canvas->document().title();
     const bool pathChanged = (path != prevPath);
-    if (pathChanged) {
+    const bool hasDefaultTitle =
+        prevTitle.trimmed().isEmpty() ||
+        prevTitle.compare(QStringLiteral("Untitled"), Qt::CaseInsensitive) == 0 ||
+        prevTitle.compare(QStringLiteral("RC Low-Pass Filter"), Qt::CaseInsensitive) == 0;
+    const bool shouldSyncTitle = forceSaveAs || pathChanged || hasDefaultTitle;
+    bool titleChanged = false;
+    if (shouldSyncTitle) {
         QString newTitle = QFileInfo(path).fileName();
         if (newTitle.endsWith(QStringLiteral(".qse.json"), Qt::CaseInsensitive)) {
             newTitle.chop(9);
         } else {
             newTitle = QFileInfo(path).completeBaseName();
         }
-        if (!newTitle.trimmed().isEmpty()) {
-            canvas->mutableDocument().setTitle(newTitle.trimmed());
+        newTitle = newTitle.trimmed();
+        if (!newTitle.isEmpty() && newTitle != prevTitle) {
+            canvas->mutableDocument().setTitle(newTitle);
+            titleChanged = true;
         }
     }
 
@@ -1309,7 +1318,7 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
     }
     QString err;
     if (!core::SchematicSerializer::saveToFile(canvas->document(), path, &err)) {
-        if (pathChanged) {
+        if (titleChanged) {
             canvas->mutableDocument().setTitle(prevTitle);
         }
         QMessageBox::warning(this, tr("Save Schematic Failed"), err);
@@ -1320,7 +1329,7 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
     updateTabTitle(canvas);
     if (canvas == m_canvas) {
         updateWindowTitle();
-        if (pathChanged) {
+        if (titleChanged || pathChanged) {
             syncNetlistToEditor();
             refreshInspector();
             for (auto *nb : allNotebooks()) {
