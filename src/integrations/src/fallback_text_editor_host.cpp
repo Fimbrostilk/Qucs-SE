@@ -793,7 +793,7 @@ void FallbackTextEditorHost::executeViCommand(const QString &rawCommand) {
                 auto it = re.globalMatch(line);
                 while (it.hasNext()) {
                     const auto m = it.next();
-                    if (m.capturedLength() == 0) {
+                    if (m.capturedStart() < lastIdx) {
                         continue;
                     }
                     newLine += line.mid(lastIdx, m.capturedStart() - lastIdx);
@@ -804,7 +804,7 @@ void FallbackTextEditorHost::executeViCommand(const QString &rawCommand) {
                 newLine += line.mid(lastIdx);
             } else {
                 const auto m = re.match(line);
-                if (m.hasMatch() && m.capturedLength() > 0) {
+                if (m.hasMatch()) {
                     newLine = line.left(m.capturedStart()) + replacement + line.mid(m.capturedEnd());
                     lineReplacements = 1;
                 }

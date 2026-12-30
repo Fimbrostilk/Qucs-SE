@@ -29,6 +29,15 @@ target_link_libraries(test_plotting
 )
 add_test(NAME qucsse_test_plotting COMMAND test_plotting)
 
+add_executable(test_schematic test_schematic.cpp)
+target_link_libraries(test_schematic
+    PRIVATE
+        qucsse::schematic
+        Qt6::Test
+        qucsse_warnings
+)
+add_test(NAME qucsse_test_schematic COMMAND test_schematic)
+
 add_executable(test_integrations test_integrations.cpp)
 target_link_libraries(test_integrations
     PRIVATE

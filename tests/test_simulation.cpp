@@ -4,6 +4,7 @@
 #include "qucsse/simulation/ngspice_backend.h"
 #include "qucsse/simulation/ngspice_runner.h"
 #include "qucsse/simulation/raw_file_parser.h"
+#include "qucsse/simulation/simulation_engine.h"
 
 #include <QSignalSpy>
 #include <QtEndian>
@@ -249,6 +250,56 @@ private slots:
         // At Vin=1V (last sweep point), V(out) should be very close to -10.0 V
         QVERIFY2(std::abs(vout->realValues.last() + 10.0) < 0.05,
                  qPrintable(QStringLiteral("Expected -10V, got %1").arg(vout->realValues.last())));
+    }
+
+    void acAliasDoesNotMatchDcTransferCharacteristicAndAsciiComplexSpacing() {
+        const QByteArray raw =
+            "TITLE: * dc + ac test\n"
+            "PLOTNAME: DC transfer characteristic\n"
+            "FLAGS: real\n"
+            "NO. VARIABLES: 2\n"
+            "NO. POINTS: 1\n"
+            "VARIABLES:\n"
+            "\t0\tv-sweep\tvoltage\n"
+            "\t1\tv(out)\tvoltage\n"
+            "VALUES:\n"
+            "0\t1.0\n"
+            "\t0.5\n"
+            "Title: * ac complex\n"
+            "Plotname: AC Analysis\n"
+            "Flags: complex\n"
+            "No. Variables: 2\n"
+            "No. Points: 1\n"
+            "Variables:\n"
+            "\t0\tfrequency\tfrequency\n"
+            "\t1\tv(out)\tvoltage\n"
+            "Values:\n"
+            "0\t1.000e+03, 0.000e+00\n"
+            "\t5.000e-01, -5.000e-01\n";
+
+        QString err;
+        const auto ds = qucsse::simulation::RawFileParser::parseBytes(raw, &err);
+        QVERIFY2(ds.has_value(), qPrintable(err));
+        QCOMPARE(ds->plots.size(), 2);
+
+        const auto *dcPlot = ds->findPlotByAlias(QStringLiteral("dc"));
+        const auto *acPlot = ds->findPlotByAlias(QStringLiteral("ac"));
+        QVERIFY(dcPlot != nullptr);
+        QVERIFY(acPlot != nullptr);
+        QCOMPARE(dcPlot->plotName, QStringLiteral("DC transfer characteristic"));
+        QCOMPARE(acPlot->plotName, QStringLiteral("AC Analysis"));
+
+        const auto *vout = acPlot->findVector(QStringLiteral("v(out)"));
+        QVERIFY(vout != nullptr);
+        QCOMPARE(vout->pointCount(), 1);
+        QVERIFY(std::abs(vout->complexValues.first().real() - 0.5) < 1e-12);
+        QVERIFY(std::abs(vout->complexValues.first().imag() + 0.5) < 1e-12);
+
+        // Unknown CLI engine returns unavailable with its own id instead of NGSpice
+        const auto unk =
+            qucsse::simulation::SimulationEngineRegistry::detectCliEngine(QStringLiteral("unknown"));
+        QVERIFY(!unk.available);
+        QCOMPARE(unk.id, QStringLiteral("unknown"));
     }
 };
 

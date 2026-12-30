@@ -239,21 +239,28 @@ QString CalculationEngine::toLatexTabular(const EvaluatedResultTable &table,
     if (cols == 0) {
         return {};
     }
-    auto escTex = [](QString s) {
-        s.replace(QStringLiteral("\\"), QStringLiteral("\\textbackslash{}"));
-        s.replace(QStringLiteral("{"), QStringLiteral("\\{"));
-        s.replace(QStringLiteral("}"), QStringLiteral("\\}"));
-        s.replace(QStringLiteral("_"), QStringLiteral("\\_"));
-        s.replace(QStringLiteral("%"), QStringLiteral("\\%"));
-        s.replace(QStringLiteral("&"), QStringLiteral("\\&"));
-        s.replace(QStringLiteral("#"), QStringLiteral("\\#"));
-        s.replace(QStringLiteral("$"), QStringLiteral("\\$"));
-        s.replace(QStringLiteral("^"), QStringLiteral("\\textasciicircum{}"));
-        s.replace(QStringLiteral("~"), QStringLiteral("\\textasciitilde{}"));
-        s.replace(QStringLiteral("∠"), QStringLiteral("$\\angle$"));
-        s.replace(QStringLiteral("°"), QStringLiteral("$^\\circ$"));
-        s.replace(QStringLiteral("Ω"), QStringLiteral("$\\Omega$"));
-        return s;
+    auto escTex = [](const QString &s) {
+        QString out;
+        out.reserve(s.size() + 16);
+        for (const QChar ch : s) {
+            switch (ch.unicode()) {
+            case '\\': out += QStringLiteral("\\textbackslash{}"); break;
+            case '{':  out += QStringLiteral("\\{"); break;
+            case '}':  out += QStringLiteral("\\}"); break;
+            case '_':  out += QStringLiteral("\\_"); break;
+            case '%':  out += QStringLiteral("\\%"); break;
+            case '&':  out += QStringLiteral("\\&"); break;
+            case '#':  out += QStringLiteral("\\#"); break;
+            case '$':  out += QStringLiteral("\\$"); break;
+            case '^':  out += QStringLiteral("\\textasciicircum{}"); break;
+            case '~':  out += QStringLiteral("\\textasciitilde{}"); break;
+            case 0x2220: out += QStringLiteral("$\\angle$"); break; // ∠
+            case 0x00B0: out += QStringLiteral("$^\\circ$"); break; // °
+            case 0x03A9: out += QStringLiteral("$\\Omega$"); break; // Ω
+            default:   out += ch; break;
+            }
+        }
+        return out;
     };
     QString colSpec = QStringLiteral("l");
     for (int i = 1; i < cols; ++i) colSpec += QStringLiteral("r");

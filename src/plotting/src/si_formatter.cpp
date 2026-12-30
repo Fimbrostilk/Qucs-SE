@@ -50,18 +50,20 @@ QString SiFormatter::format(double value, const QString &unit, int precision) {
     }
 
     const double absVal = std::abs(value);
-    for (const auto &p : kPrefixes) {
-        if (absVal >= p.scale * 0.999999) {
-            const double scaled = value / p.scale;
-            const QString num = trimTrailingZeros(QString::number(scaled, 'g', precision));
-            const QString pref = QString::fromLatin1(p.symbol);
-            if (pref.isEmpty() && unit.isEmpty()) {
-                return num;
+    if (absVal < 1e15) {
+        for (const auto &p : kPrefixes) {
+            if (absVal >= p.scale * 0.999999) {
+                const double scaled = value / p.scale;
+                const QString num = trimTrailingZeros(QString::number(scaled, 'g', precision));
+                const QString pref = QString::fromLatin1(p.symbol);
+                if (pref.isEmpty() && unit.isEmpty()) {
+                    return num;
+                }
+                if (unit.isEmpty()) {
+                    return QStringLiteral("%1%2").arg(num, pref);
+                }
+                return QStringLiteral("%1 %2%3").arg(num, pref, unit);
             }
-            if (unit.isEmpty()) {
-                return QStringLiteral("%1%2").arg(num, pref);
-            }
-            return QStringLiteral("%1 %2%3").arg(num, pref, unit);
         }
     }
 

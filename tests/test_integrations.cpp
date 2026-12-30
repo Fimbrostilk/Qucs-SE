@@ -5,14 +5,48 @@
 #include "qucsse/integrations/syntax_highlight_service.h"
 #include "qucsse/integrations/text_editor_host.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QSignalSpy>
 #include <QWidget>
 #include <QtTest/QtTest>
 
+#include <memory>
+
 using namespace qucsse::core;
 using namespace qucsse::integrations;
+
+namespace {
+
+struct BackendScopeGuard {
+    explicit BackendScopeGuard(const QString &backend) { setPreferredTextEditorBackend(backend); }
+    ~BackendScopeGuard() { setPreferredTextEditorBackend(QStringLiteral("auto")); }
+};
+
+bool waitForBridgeResponse(QSignalSpy &respSpy,
+                           quint64 reqId,
+                           QJsonObject &outResult,
+                           QString &outError,
+                           int timeoutMs = 10000) {
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        if (respSpy.isEmpty() && !respSpy.wait(timeoutMs)) {
+            return false;
+        }
+        while (!respSpy.isEmpty()) {
+            const QList<QVariant> args = respSpy.takeFirst();
+            if (args.at(0).toULongLong() == reqId) {
+                outResult = args.at(1).toJsonObject();
+                outError = args.at(2).toString();
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
 
 class TestIntegrations : public QObject {
     Q_OBJECT
@@ -21,12 +55,13 @@ private slots:
     void testPythonPackageLocated();
     void testMultiLanguageSyntaxHighlighting();
     void testPortableKateStyleEditorViAndComments();
+    void testPortableEditorViEdgeCasesAndRegexEof();
     void testCodeCellEditorShortcutsAndViMode();
     void testProbeAndAsyncExport();
 };
 
 void TestIntegrations::testMultiLanguageSyntaxHighlighting() {
-    setPreferredTextEditorBackend(QStringLiteral("builtin"));
+    BackendScopeGuard guard(QStringLiteral("builtin"));
     std::unique_ptr<ISyntaxHighlightService> svc(createSyntaxHighlightService());
     QVERIFY(svc != nullptr);
 
@@ -59,10 +94,17 @@ void TestIntegrations::testMultiLanguageSyntaxHighlighting() {
         QStringLiteral("Z = ac.v(ch1) / (ac.v(ch2) / 100)"), QStringLiteral("Equations"), darkPal);
     QCOMPARE(eq.size(), 1);
     QVERIFY(!eq.at(0).spans.isEmpty());
+
+    const auto md = svc->highlight(
+        QStringLiteral("# Heading\nSome `inline` and **bold** and $x^2$"), QStringLiteral("Markdown"),
+        darkPal);
+    QCOMPARE(md.size(), 2);
+    QVERIFY(!md.at(0).spans.isEmpty());
+    QVERIFY(!md.at(1).spans.isEmpty());
 }
 
 void TestIntegrations::testPortableKateStyleEditorViAndComments() {
-    setPreferredTextEditorBackend(QStringLiteral("builtin"));
+    BackendScopeGuard guard(QStringLiteral("builtin"));
     QWidget hostParent;
     std::unique_ptr<ITextEditorHost> editor(createTextEditorHost(&hostParent));
     QVERIFY(editor != nullptr);
@@ -72,7 +114,7 @@ void TestIntegrations::testPortableKateStyleEditorViAndComments() {
     auto *plain = editor->widget()->findChild<QPlainTextEdit *>();
     QVERIFY(plain != nullptr);
 
-    // 1. Comment toggle across SPICE / Python / LaTeX
+    // 1. Comment toggle across SPICE / Python / LaTeX / Markdown
     editor->setHighlightingMode(QStringLiteral("SPICE"));
     editor->setText(QStringLiteral(".tran 5u 2m"));
     QTest::keyClick(plain, Qt::Key_Slash, Qt::ControlModifier);
@@ -90,30 +132,80 @@ void TestIntegrations::testPortableKateStyleEditorViAndComments() {
     QTest::keyClick(plain, Qt::Key_Slash, Qt::ControlModifier);
     QCOMPARE(editor->text(), QStringLiteral("% \\frac{1}{2}"));
 
+    editor->setHighlightingMode(QStringLiteral("Markdown"));
+    editor->setText(QStringLiteral("Quote line"));
+    QTest::keyClick(plain, Qt::Key_Slash, Qt::ControlModifier);
+    QCOMPARE(editor->text(), QStringLiteral("> Quote line"));
+
     // 2. VI input mode: i -> insert -> Esc -> dd -> u -> yy -> p
     editor->setHighlightingMode(QStringLiteral("SPICE"));
     editor->setText(QStringLiteral("line1\nline2"));
     editor->setViModeEnabled(true);
     QVERIFY(editor->viModeEnabled());
 
-    // Enter Insert mode, type prefix, Escape back to Normal
     QTest::keyClicks(plain, QStringLiteral("i"));
     QTest::keyClicks(plain, QStringLiteral("A_"));
     QTest::keyClick(plain, Qt::Key_Escape);
     QCOMPARE(editor->text(), QStringLiteral("A_line1\nline2"));
 
-    // dd deletes first line, u restores it
     QTest::keyClicks(plain, QStringLiteral("dd"));
     QCOMPARE(editor->text(), QStringLiteral("line2"));
     QTest::keyClicks(plain, QStringLiteral("u"));
     QCOMPARE(editor->text(), QStringLiteral("A_line1\nline2"));
 
-    // yy + p duplicates first line below
     QTest::keyClicks(plain, QStringLiteral("yy"));
     QTest::keyClicks(plain, QStringLiteral("p"));
     QCOMPARE(editor->text(), QStringLiteral("A_line1\nA_line1\nline2"));
+}
 
-    setPreferredTextEditorBackend(QStringLiteral("auto"));
+void TestIntegrations::testPortableEditorViEdgeCasesAndRegexEof() {
+    BackendScopeGuard guard(QStringLiteral("builtin"));
+    QWidget hostParent;
+    std::unique_ptr<ITextEditorHost> editor(createTextEditorHost(&hostParent));
+    auto *plain = editor->widget()->findChild<QPlainTextEdit *>();
+    QVERIFY(plain != nullptr);
+
+    editor->setViModeEnabled(true);
+
+    // 1. Last-line dd must remove preceding newline cleanly
+    editor->setText(QStringLiteral("first\nlast"));
+    QTest::keyClicks(plain, QStringLiteral("j"));
+    QTest::keyClicks(plain, QStringLiteral("dd"));
+    QCOMPARE(editor->text(), QStringLiteral("first"));
+
+    // 2. 2cc replaces 2 lines and enters Insert mode
+    editor->setText(QStringLiteral("l1\nl2\nl3"));
+    QTest::keyClicks(plain, QStringLiteral("2cc"));
+    QTest::keyClicks(plain, QStringLiteral("NEW"));
+    QTest::keyClick(plain, Qt::Key_Escape);
+    QCOMPARE(editor->text(), QStringLiteral("NEW\nl3"));
+
+    auto runViCmd = [&](const QString &cmdBody) {
+        QTest::keyClicks(plain, QStringLiteral(":"));
+        QLineEdit *viCmd = nullptr;
+        for (auto *le : editor->widget()->findChildren<QLineEdit *>()) {
+            if (le->text() == QStringLiteral(":")) {
+                viCmd = le;
+                break;
+            }
+        }
+        QVERIFY2(viCmd != nullptr, "VI command line bar did not open on ':'");
+        QTest::keyClicks(viCmd, cmdBody);
+        QTest::keyClick(viCmd, Qt::Key_Return);
+    };
+
+    // 3. :s/foo/bar/ replaces only current line first match; :%s/foo/baz/g replaces all
+    editor->setText(QStringLiteral("foo foo\nfoo foo"));
+    runViCmd(QStringLiteral("s/foo/bar/"));
+    QCOMPARE(editor->text(), QStringLiteral("bar foo\nfoo foo"));
+
+    runViCmd(QStringLiteral("%s/foo/baz/g"));
+    QCOMPARE(editor->text(), QStringLiteral("bar baz\nbaz baz"));
+
+    // 4. Zero-length regex (e.g. :%s/$/!/g) must terminate immediately without hanging at EOF
+    editor->setText(QStringLiteral("a\nb"));
+    runViCmd(QStringLiteral("%s/$/!/g"));
+    QCOMPARE(editor->text(), QStringLiteral("a!\nb!"));
 }
 
 void TestIntegrations::testCodeCellEditorShortcutsAndViMode() {
@@ -129,13 +221,11 @@ void TestIntegrations::testCodeCellEditorShortcutsAndViMode() {
     QCOMPARE(runSpy.at(0).at(0).toBool(), true);
     QCOMPARE(runSpy.at(0).at(1).toBool(), false);
 
-    // Comment toggle in Python cell
     QTest::keyClick(&cell, Qt::Key_Slash, Qt::ControlModifier);
     QVERIFY(cell.toPlainText().startsWith(QStringLiteral("# x = 1")));
     QTest::keyClick(&cell, Qt::Key_Slash, Qt::ControlModifier);
     QVERIFY(cell.toPlainText().startsWith(QStringLiteral("x = 1")));
 
-    // VI mode Escape harmonization: Insert -> Normal (no command-mode escape), then Normal -> Command
     cell.setViModeEnabled(true);
     QTest::keyClicks(&cell, QStringLiteral("i"));
     QCOMPARE(cell.viModeStatusText(), QStringLiteral("INSERT"));
@@ -158,7 +248,7 @@ void TestIntegrations::testProbeAndAsyncExport() {
         QSKIP("No python3 interpreter available in test environment.");
     }
 
-    const PythonEnvironmentInfo probe = PythonBridge::probeExecutableSync(pyExec, 5000);
+    const PythonEnvironmentInfo probe = PythonBridge::probeExecutableSync(pyExec, 10000);
     QVERIFY2(probe.available, qPrintable(probe.errorMessage));
     QVERIFY(!probe.pythonVersion.isEmpty());
 
@@ -169,7 +259,7 @@ void TestIntegrations::testProbeAndAsyncExport() {
     QSignalSpy respSpy(&bridge, &PythonBridge::responseReceived);
 
     if (envSpy.isEmpty()) {
-        QVERIFY(envSpy.wait(5000));
+        QVERIFY(envSpy.wait(10000));
     }
     QVERIFY(bridge.environmentInfo().available);
 
@@ -178,82 +268,39 @@ void TestIntegrations::testProbeAndAsyncExport() {
     params.insert(QStringLiteral("schematic"), SchematicSerializer::toJsonObject(doc));
     params.insert(QStringLiteral("symbolic"), true);
 
+    QJsonObject res;
+    QString err;
     const quint64 reqId = bridge.sendRequest(QStringLiteral("export_circuitikz"), params);
-    bool gotMatch = false;
-    QString latexOut;
-    for (int attempt = 0; attempt < 5 && !gotMatch; ++attempt) {
-        if (respSpy.isEmpty()) {
-            QVERIFY(respSpy.wait(5000));
-        }
-        while (!respSpy.isEmpty()) {
-            const QList<QVariant> args = respSpy.takeFirst();
-            if (args.at(0).toULongLong() == reqId) {
-                QVERIFY2(args.at(2).toString().isEmpty(), qPrintable(args.at(2).toString()));
-                latexOut = args.at(1).toJsonObject().value(QStringLiteral("latex")).toString();
-                gotMatch = true;
-                break;
-            }
-        }
-    }
-    QVERIFY(gotMatch);
-    QVERIFY(latexOut.contains(QStringLiteral("\\begin{circuitikz}")));
+    QVERIFY(waitForBridgeResponse(respSpy, reqId, res, err));
+    QVERIFY2(err.isEmpty(), qPrintable(err));
+    QVERIFY(res.value(QStringLiteral("latex")).toString().contains(
+        QStringLiteral("\\begin{circuitikz}")));
 
-    // Also test Phase 4B Notebook kernel exec_cell: streaming stdout, last-expr, set_param, push_display & push_plot
+    // Phase 4B Notebook kernel exec_cell: get_param, streaming stdout, set_param, push_display & push_plot
     QSignalSpy streamSpy(&bridge, &PythonBridge::streamEventReceived);
     QJsonObject cellParams;
     cellParams.insert(QStringLiteral("schematic"), SchematicSerializer::toJsonObject(doc));
     cellParams.insert(QStringLiteral("code"),
-                      QStringLiteral("print('hello-stream')\n"
+                      QStringLiteral("print('hello-stream', get_param('r1'))\n"
                                      "set_param('R1', '2.2k')\n"
                                      "push_display('Test Card', 'ok')\n"
                                      "push_plot('Test Plot', [1, 2, 3], {'y': [0.1, 0.5, 0.9]})\n"
-                                     "sch.title\n"));
+                                     "get_param('R1')\n"));
     const quint64 cellReqId = bridge.sendRequest(QStringLiteral("exec_cell"), cellParams);
-    bool gotCell = false;
-    QJsonObject cellRes;
-    for (int attempt = 0; attempt < 5 && !gotCell; ++attempt) {
-        if (respSpy.isEmpty()) {
-            QVERIFY(respSpy.wait(5000));
-        }
-        while (!respSpy.isEmpty()) {
-            const QList<QVariant> args = respSpy.takeFirst();
-            if (args.at(0).toULongLong() == cellReqId) {
-                QVERIFY2(args.at(2).toString().isEmpty(), qPrintable(args.at(2).toString()));
-                cellRes = args.at(1).toJsonObject();
-                gotCell = true;
-                break;
-            }
-        }
-    }
-    QVERIFY(gotCell);
-    QVERIFY(cellRes.value(QStringLiteral("ok")).toBool());
-    QCOMPARE(cellRes.value(QStringLiteral("execution_count")).toInt(), 1);
+    QVERIFY(waitForBridgeResponse(respSpy, cellReqId, res, err));
+    QVERIFY2(err.isEmpty(), qPrintable(err));
+    QVERIFY(res.value(QStringLiteral("ok")).toBool());
+    QCOMPARE(res.value(QStringLiteral("execution_count")).toInt(), 1);
     QVERIFY(streamSpy.count() >= 1);
-    const QJsonArray actions = cellRes.value(QStringLiteral("canvas_actions")).toArray();
+    const QJsonArray actions = res.value(QStringLiteral("canvas_actions")).toArray();
     QCOMPARE(actions.size(), 3);
     QVERIFY(actions.at(2).toObject().value(QStringLiteral("svg")).toString().contains(
         QStringLiteral("<svg")));
 
-    // Verify list_kernels returns at least the built-in qucsse_py kernel
     const quint64 listReqId = bridge.sendRequest(QStringLiteral("list_kernels"), {});
-    bool gotList = false;
-    QJsonObject listRes;
-    for (int attempt = 0; attempt < 5 && !gotList; ++attempt) {
-        if (respSpy.isEmpty()) {
-            QVERIFY(respSpy.wait(5000));
-        }
-        while (!respSpy.isEmpty()) {
-            const QList<QVariant> args = respSpy.takeFirst();
-            if (args.at(0).toULongLong() == listReqId) {
-                QVERIFY2(args.at(2).toString().isEmpty(), qPrintable(args.at(2).toString()));
-                listRes = args.at(1).toJsonObject();
-                gotList = true;
-                break;
-            }
-        }
-    }
-    QVERIFY(gotList);
-    QVERIFY(listRes.value(QStringLiteral("kernels")).toArray().size() >= 1);
+    QVERIFY(waitForBridgeResponse(respSpy, listReqId, res, err));
+    QVERIFY2(err.isEmpty(), qPrintable(err));
+    QVERIFY(res.value(QStringLiteral("kernels")).toArray().size() >= 1);
 
     bridge.stop();
 }

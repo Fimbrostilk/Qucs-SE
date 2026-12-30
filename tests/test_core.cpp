@@ -603,6 +603,100 @@ private slots:
         QVERIFY2(strippedLoaded.has_value(), qPrintable(err));
         QCOMPARE(strippedLoaded->cells.at(1).executionCount, -1);
         QVERIFY(strippedLoaded->cells.at(1).outputs.isEmpty());
+
+        // execute_result, error, raw cell, string-vs-array source, <4 rejection, LF save
+        const QByteArray mixedNb = R"({
+            "nbformat": 4, "nbformat_minor": 5, "metadata": {},
+            "cells": [
+                {"cell_type": "raw", "id": "r1", "metadata": {}, "source": "raw string"},
+                {"cell_type": "code", "id": "c1", "metadata": {}, "execution_count": 2,
+                 "source": ["a = 1\n", "a\n"],
+                 "outputs": [
+                     {"output_type": "execute_result", "execution_count": 2,
+                      "data": {"text/plain": "1"}, "metadata": {}},
+                     {"output_type": "error", "ename": "ValueError", "evalue": "bad",
+                      "traceback": ["line1", "line2"]}
+                 ]}
+            ]
+        })";
+        const auto parsedMixed = qucsse::core::NotebookSerializer::fromJsonBytes(mixedNb, &err);
+        QVERIFY2(parsedMixed.has_value(), qPrintable(err));
+        QCOMPARE(parsedMixed->cells.size(), 2);
+        QCOMPARE(parsedMixed->cells.at(0).cellType, qucsse::core::NotebookCellType::Raw);
+        QCOMPARE(parsedMixed->cells.at(0).source, QStringLiteral("raw string"));
+        QCOMPARE(parsedMixed->cells.at(1).outputs.size(), 2);
+        QCOMPARE(parsedMixed->cells.at(1).outputs.at(0).outputType, QStringLiteral("execute_result"));
+        QCOMPARE(parsedMixed->cells.at(1).outputs.at(1).errorName, QStringLiteral("ValueError"));
+
+        const QByteArray oldNb = R"({"nbformat": 3, "cells": []})";
+        QVERIFY(!qucsse::core::NotebookSerializer::fromJsonBytes(oldNb, &err).has_value());
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString savedPath = tmp.filePath(QStringLiteral("sub/lf_test.ipynb"));
+        QVERIFY2(qucsse::core::NotebookSerializer::saveToFile(savedPath, *parsedMixed, false, &err),
+                 qPrintable(err));
+        QFile f(savedPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray diskBytes = f.readAll();
+        QVERIFY(!diskBytes.contains('\r'));
+    }
+
+    void netlistGeneratorEdgeCasesAndSubcktNesting() {
+        qucsse::core::SymbolLibrary lib;
+        QVERIFY(lib.loadDefaultSearchPaths() >= 33);
+
+        // 1. N001 user label collision, case-insensitive global labels, no double .end, Xyce comment
+        qucsse::core::SchematicDocument doc(QStringLiteral("Edge Cases"));
+        qucsse::core::ComponentInstance r1;
+        r1.id = QStringLiteral("r1");
+        r1.designator = QStringLiteral("R1");
+        r1.symbolId = QStringLiteral("circuitikz:R");
+        r1.position = QPointF(0, 0); // pins (-40, 0) and (40, 0)
+        r1.parameters = {{QStringLiteral("value"), QStringLiteral("1k")}};
+        doc.addComponent(r1);
+
+        qucsse::core::ComponentInstance r2;
+        r2.id = QStringLiteral("r2");
+        r2.designator = QStringLiteral("R2");
+        r2.symbolId = QStringLiteral("circuitikz:R");
+        r2.position = QPointF(200, 0); // pins (160, 0) and (240, 0)
+        r2.parameters = {{QStringLiteral("value"), QStringLiteral("2k")}};
+        doc.addComponent(r2);
+
+        // User explicitly labels (-40,0) as N001 -> unnamed net (40,0) must skip N001 and become N002!
+        doc.addLabel({QStringLiteral("l1"), QStringLiteral("N001"), QPointF(-40, 0)});
+        // Case-insensitive global labels: 'Vin' at (160,0) and 'vin' at (240,0) must merge
+        doc.addLabel({QStringLiteral("l2"), QStringLiteral("Vin"), QPointF(160, 0)});
+        doc.addLabel({QStringLiteral("l3"), QStringLiteral("vin"), QPointF(240, 0)});
+
+        qucsse::core::CodeBlockInstance cb;
+        cb.id = QStringLiteral("cb1");
+        cb.code = QStringLiteral("* .tran 1u 1m\n.op\n.end");
+        doc.addCodeBlock(cb);
+
+        const auto xyce =
+            qucsse::core::NetlistGenerator::generate(doc, lib, qucsse::core::NetlistDialect::Xyce);
+        QVERIFY(xyce.netlist.contains(QStringLiteral("R1 N001 N002 1k")));
+        QVERIFY(!xyce.netlist.contains(QStringLiteral(".PRINT TRAN")));
+        QCOMPARE(xyce.netlist.count(QStringLiteral(".end"), Qt::CaseInsensitive), 1);
+        // R2 pins both merged onto same net ('Vin' or 'vin')
+        QVERIFY(xyce.netlist.contains(QStringLiteral("R2 Vin Vin 2k")) ||
+                xyce.netlist.contains(QStringLiteral("R2 vin vin 2k")));
+
+        // 2. Nested .subckt, mixed quotes, and spaces around '=' in PARAMS:
+        const QString nested = QStringLiteral(
+            ".subckt OUTER a b PARAMS: gain = 10 ; inline comment 'ok'\n"
+            ".subckt INNER x y\n"
+            "R1 x y 1k\n"
+            ".ends INNER\n"
+            "X1 a b INNER\n"
+            ".ends OUTER\n");
+        const auto defs = qucsse::core::SubcktParser::parseText(nested);
+        QCOMPARE(defs.size(), 1);
+        QCOMPARE(defs.first().name, QStringLiteral("OUTER"));
+        QCOMPARE(defs.first().defaultParams.value(QStringLiteral("gain")), QStringLiteral("10"));
+        QVERIFY(defs.first().rawText.contains(QStringLiteral(".ends OUTER")));
     }
 };
 

@@ -335,6 +335,79 @@ private slots:
         QVERIFY(qucsse::plotting::CalculationEngine::toLatexTabular(evalTbl, tbl.title)
                     .contains(QStringLiteral("\\begin{tabular}")));
     }
+
+    void spiceSuffixesComplexMathInterpolationAndEscaping() {
+        // 1. SiFormatter scientific notation (>=1e15 and dB path) must not strip trailing zero in exponent
+        const QString big = qucsse::plotting::SiFormatter::format(1.5e20, QString(), 4);
+        QVERIFY2(big.contains(QStringLiteral("e+20")) || big.contains(QStringLiteral("E+20")),
+                 qPrintable(big));
+        const QString bigDb =
+            qucsse::plotting::SiFormatter::format(1.5e10, QStringLiteral("dB"), 4);
+        QVERIFY2(bigDb.contains(QStringLiteral("e+10")) || bigDb.contains(QStringLiteral("E+10")),
+                 qPrintable(bigDb));
+
+        // 2. Unified SPICE SI suffixes (1M = 1e-3, 1Meg = 1e6, 10µ = 1e-5) + v(out, gnd) + complex exp
+        const auto tran = makeSyntheticTransientPlot();
+        const auto mVal = qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("1M"));
+        const auto megVal =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("1Meg"));
+        const auto microVal =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("10µ"));
+        QVERIFY(mVal.valid && std::abs(mVal.y.first() - 1e-3) < 1e-12);
+        QVERIFY(megVal.valid && std::abs(megVal.y.first() - 1e6) < 1e-6);
+        QVERIFY(microVal.valid && std::abs(microVal.y.first() - 1e-5) < 1e-12);
+
+        const auto vgnd =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("v(in, gnd)"));
+        QVERIFY2(vgnd.valid, qPrintable(vgnd.error));
+        QCOMPARE(vgnd.y.first(), 5.0);
+
+        const auto euler =
+            qucsse::plotting::ExpressionEngine::evaluate(tran, QStringLiteral("exp(j*pi)"));
+        QVERIFY2(euler.valid && euler.isComplex, qPrintable(euler.error));
+        QVERIFY(std::abs(euler.complexY.first().real() + 1.0) < 1e-9);
+        QVERIFY(std::abs(euler.complexY.first().imag()) < 1e-9);
+
+        // 3. Linear interpolation in at() and non-uniform trapezoidal mean()
+        qucsse::simulation::SimulationPlot nonUni;
+        nonUni.plotName = QStringLiteral("Transient Analysis");
+        qucsse::simulation::SimulationVector xV{QStringLiteral("time"), QStringLiteral("time"),
+                                                false, {0.0, 1.0, 3.0}, {}};
+        qucsse::simulation::SimulationVector yV{QStringLiteral("v(a)"), QStringLiteral("voltage"),
+                                                false, {0.0, 2.0, 2.0}, {}};
+        nonUni.vectors = {xV, yV};
+        const auto atMid =
+            qucsse::plotting::ExpressionEngine::evaluate(nonUni, QStringLiteral("at(v(a), 0.5)"));
+        QVERIFY2(atMid.valid, qPrintable(atMid.error));
+        QVERIFY(std::abs(atMid.y.first() - 1.0) < 1e-9);
+
+        // Area under (0,0)-(1,2)-(3,2) is 1 + 4 = 5 over span 3 -> trapezoidal mean = 5/3
+        const auto avgTr =
+            qucsse::plotting::ExpressionEngine::evaluate(nonUni, QStringLiteral("mean(v(a))"));
+        QVERIFY2(avgTr.valid, qPrintable(avgTr.error));
+        QVERIFY(std::abs(avgTr.y.first() - (5.0 / 3.0)) < 1e-9);
+
+        // 4. Descending X sweep sampling in TraceMeasurements::sampleAtX
+        qucsse::plotting::EvaluatedTrace desc;
+        desc.valid = true;
+        desc.x = {10.0, 5.0, 0.0};
+        desc.y = {20.0, 10.0, 0.0};
+        double sampled = 0.0;
+        QVERIFY(qucsse::plotting::TraceMeasurements::sampleAtX(desc, 7.5, sampled));
+        QVERIFY(std::abs(sampled - 15.0) < 1e-9);
+
+        // 5. LaTeX special character escaping in toLatexTabular
+        qucsse::plotting::EvaluatedResultTable et;
+        et.columnHeaders = {QStringLiteral("A#1"), QStringLiteral("B$2")};
+        et.rows = {{QStringLiteral("x^2"), QStringLiteral("a~b\\c")}};
+        const QString tex =
+            qucsse::plotting::CalculationEngine::toLatexTabular(et, QStringLiteral("T_1 & 50%"));
+        QVERIFY(tex.contains(QStringLiteral("\\#")));
+        QVERIFY(tex.contains(QStringLiteral("\\$")));
+        QVERIFY(tex.contains(QStringLiteral("\\textasciicircum{}")));
+        QVERIFY(tex.contains(QStringLiteral("\\textasciitilde{}")));
+        QVERIFY(tex.contains(QStringLiteral("\\textbackslash{}")));
+    }
 };
 
 QTEST_MAIN(PlottingTest)
