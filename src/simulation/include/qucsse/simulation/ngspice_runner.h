@@ -3,10 +3,12 @@
 #include "qucsse/simulation/ngspice_backend.h"
 #include "qucsse/simulation/simulation_dataset.h"
 
+#include <QDateTime>
 #include <QMap>
 #include <QObject>
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include <memory>
@@ -52,6 +54,8 @@ private:
     QString m_activeEngineName = QStringLiteral("NGSpice");
     QString m_activeNetlistPath;
     QString m_activeRawPath;
+    QStringList m_expectedWriteRawPaths;
+    QDateTime m_runStartTime;
     QString m_accumulatedLog;
     bool m_aborted = false;
 };

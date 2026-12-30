@@ -6,6 +6,7 @@
 #include <QGesture>
 #include <QGestureEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace qucsse::plotting {
 
@@ -84,6 +86,184 @@ void PlotCanvasWidget::setCursorsEnabled(bool enabled) {
     }
     update();
     emitMetrics();
+}
+
+void PlotCanvasWidget::setMarkerPlacementMode(bool enabled) {
+    if (m_markerPlacementMode == enabled) {
+        return;
+    }
+    m_markerPlacementMode = enabled;
+    if (enabled) {
+        setCursor(Qt::CrossCursor);
+    } else {
+        unsetCursor();
+    }
+    emit markerPlacementModeChanged(enabled);
+}
+
+int PlotCanvasWidget::hitTestMarkerAnchor(const QPointF &pos) const {
+    for (int i = static_cast<int>(m_lastLayout.markerHits.size()) - 1; i >= 0; --i) {
+        const auto &h = m_lastLayout.markerHits.at(i);
+        const QPointF d = pos - h.anchorPos;
+        if (d.x() * d.x() + d.y() * d.y() <= 10.0 * 10.0) {
+            return h.markerIndex;
+        }
+    }
+    return -1;
+}
+
+int PlotCanvasWidget::hitTestMarkerBox(const QPointF &pos) const {
+    for (int i = static_cast<int>(m_lastLayout.markerHits.size()) - 1; i >= 0; --i) {
+        const auto &h = m_lastLayout.markerHits.at(i);
+        if (h.boxRect.adjusted(-2.0, -2.0, 2.0, 2.0).contains(pos)) {
+            return h.markerIndex;
+        }
+    }
+    return -1;
+}
+
+bool PlotCanvasWidget::findNearestTraceSample(const QPointF &pos,
+                                              int &outPane,
+                                              int &outTrace,
+                                              double &outX) const {
+    if (isCircularPlotType(m_config.plotType)) {
+        if (m_config.panes.isEmpty() || m_evaluated.panes.isEmpty() ||
+            m_lastLayout.polarRadius <= 0.0) {
+            return false;
+        }
+        const bool isSmith = (m_config.plotType == PlotType::Smith);
+        const double scale = isSmith ? 1.0 : std::max(1e-18, m_lastLayout.polarMaxMag);
+        const auto &pCfg = m_config.panes.first();
+        const auto &pEval = m_evaluated.panes.first();
+        double bestDist2 = std::numeric_limits<double>::max();
+        bool found = false;
+        for (int t = 0; t < pCfg.traces.size() && t < pEval.traces.size(); ++t) {
+            if (!pCfg.traces.at(t).visible || !pEval.traces.at(t).valid) {
+                continue;
+            }
+            const auto &tr = pEval.traces.at(t);
+            const qsizetype n = tr.isComplex ? tr.complexY.size() : tr.y.size();
+            for (qsizetype i = 0; i < n && i < tr.x.size(); ++i) {
+                std::complex<double> val =
+                    tr.isComplex ? tr.complexY.at(i) : std::complex<double>(tr.y.at(i), 0.0);
+                if (!std::isfinite(val.real()) || !std::isfinite(val.imag())) {
+                    continue;
+                }
+                if (isSmith && m_config.smithInputIsImpedance) {
+                    const std::complex<double> z0(std::max(1e-6, m_config.smithZ0), 0.0);
+                    const std::complex<double> denom = val + z0;
+                    if (std::abs(denom) < 1e-18) {
+                        continue;
+                    }
+                    val = (val - z0) / denom;
+                }
+                const QPointF pt(m_lastLayout.polarCenter.x() + m_lastLayout.polarRadius * (val.real() / scale),
+                                 m_lastLayout.polarCenter.y() - m_lastLayout.polarRadius * (val.imag() / scale));
+                const QPointF d = pt - pos;
+                const double d2 = d.x() * d.x() + d.y() * d.y();
+                if (d2 < bestDist2) {
+                    bestDist2 = d2;
+                    outPane = 0;
+                    outTrace = t;
+                    outX = tr.x.at(i);
+                    found = true;
+                }
+            }
+        }
+        return found;
+    }
+
+    const int paneIdx = m_lastLayout.paneAtY(pos.y());
+    if (paneIdx < 0 || paneIdx >= m_lastLayout.paneRects.size() ||
+        paneIdx >= m_config.panes.size() || paneIdx >= m_evaluated.panes.size()) {
+        return false;
+    }
+    const QRectF &pr = m_lastLayout.paneRects.at(paneIdx);
+    const double clampedSx = std::clamp(pos.x(), pr.left(), pr.right());
+    const double dataX = m_lastLayout.screenToDataX(clampedSx, pr);
+
+    const auto &pCfg = m_config.panes.at(paneIdx);
+    const auto &pEval = m_evaluated.panes.at(paneIdx);
+    double bestDy = std::numeric_limits<double>::max();
+    int bestTrace = -1;
+    for (int t = 0; t < pCfg.traces.size() && t < pEval.traces.size(); ++t) {
+        if (!pCfg.traces.at(t).visible || !pEval.traces.at(t).valid) {
+            continue;
+        }
+        double yVal = 0.0;
+        if (!TraceMeasurements::sampleAtX(pEval.traces.at(t), dataX, yVal) || !std::isfinite(yVal)) {
+            continue;
+        }
+        if (m_lastLayout.yLogs.at(paneIdx) && yVal <= 0.0) {
+            continue;
+        }
+        const qreal sy = m_lastLayout.dataToScreenY(yVal, paneIdx);
+        const double dy = std::abs(sy - pos.y());
+        if (dy < bestDy) {
+            bestDy = dy;
+            bestTrace = t;
+        }
+    }
+    if (bestTrace < 0) {
+        return false;
+    }
+    outPane = paneIdx;
+    outTrace = bestTrace;
+    outX = dataX;
+    return true;
+}
+
+bool PlotCanvasWidget::addMarkerAtScreenPos(const QPointF &pos) {
+    int p = 0;
+    int t = 0;
+    double xVal = 0.0;
+    if (!findNearestTraceSample(pos, p, t, xVal)) {
+        return false;
+    }
+
+    PlotMarker mk;
+    mk.id = PlotFigureConfig::generateId(QStringLiteral("mk"));
+    mk.paneIndex = p;
+    mk.traceIndex = t;
+    mk.xValue = xVal;
+    // Alternate offset slightly so multiple nearby markers don't stack identically
+    const int n = static_cast<int>(m_config.markers.size());
+    mk.labelOffset = QPointF((n % 2 == 0) ? 26.0 : -118.0, -34.0 - (n % 3) * 18.0);
+    m_cursors.selectedMarkerId = mk.id;
+    m_config.markers.push_back(std::move(mk));
+    update();
+    emit markersModified();
+    return true;
+}
+
+void PlotCanvasWidget::removeMarkerById(const QString &markerId) {
+    for (int i = 0; i < m_config.markers.size(); ++i) {
+        if (m_config.markers.at(i).id == markerId) {
+            m_config.markers.removeAt(i);
+            if (m_cursors.selectedMarkerId == markerId) {
+                m_cursors.selectedMarkerId.clear();
+            }
+            update();
+            emit markersModified();
+            return;
+        }
+    }
+}
+
+void PlotCanvasWidget::removeSelectedMarker() {
+    if (!m_cursors.selectedMarkerId.isEmpty()) {
+        removeMarkerById(m_cursors.selectedMarkerId);
+    }
+}
+
+void PlotCanvasWidget::clearMarkers() {
+    if (m_config.markers.isEmpty()) {
+        return;
+    }
+    m_config.markers.clear();
+    m_cursors.selectedMarkerId.clear();
+    update();
+    emit markersModified();
 }
 
 void PlotCanvasWidget::setActiveTrace(int paneIndex, int traceIndex) {
@@ -275,12 +455,91 @@ void PlotCanvasWidget::zoomAtPoint(const QPointF &pos, double scaleFactor) {
     emitMetrics();
 }
 
+void PlotCanvasWidget::showPlotContextMenu(const QPointF &localPos, const QPoint &globalPos) {
+    QMenu menu(this);
+    const int hitBox = hitTestMarkerBox(localPos);
+    const int hitAnchor = hitTestMarkerAnchor(localPos);
+    const int hitMk = (hitBox >= 0) ? hitBox : hitAnchor;
+
+    if (hitMk >= 0 && hitMk < m_config.markers.size()) {
+        const QString mkId = m_config.markers.at(hitMk).id;
+        menu.addAction(tr("Delete Marker"), this, [this, mkId]() { removeMarkerById(mkId); });
+        menu.addSeparator();
+    }
+
+    int p = 0, t = 0;
+    double xVal = 0.0;
+    if (findNearestTraceSample(localPos, p, t, xVal)) {
+        menu.addAction(tr("Add Marker Here"), this,
+                       [this, localPos]() { addMarkerAtScreenPos(localPos); });
+    }
+    if (!m_config.markers.isEmpty()) {
+        menu.addAction(tr("Clear All Markers"), this, &PlotCanvasWidget::clearMarkers);
+    }
+    if (!isCircularPlotType(m_config.plotType)) {
+        menu.addSeparator();
+        menu.addAction(tr("Fit / Autoscale (F)"), this, &PlotCanvasWidget::autoscaleAll);
+    }
+    if (!menu.isEmpty()) {
+        menu.exec(globalPos);
+    }
+}
+
 void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
+    const QPointF pos = event->position();
+    m_dragStartPos = pos;
+    m_dragCurrentPos = pos;
+    m_rightClickPending = false;
+
+    if (event->button() == Qt::LeftButton) {
+        if (m_markerPlacementMode) {
+            if (addMarkerAtScreenPos(pos)) {
+                if (!(event->modifiers() & Qt::ShiftModifier)) {
+                    setMarkerPlacementMode(false);
+                }
+            }
+            return;
+        }
+
+        // Hit-test persistent Qucs-S marker anchor or callout box first (works on all plot types)
+        const int hitAnchor = hitTestMarkerAnchor(pos);
+        if (hitAnchor >= 0 && hitAnchor < m_config.markers.size()) {
+            m_dragAction = DragAction::MarkerAnchor;
+            m_dragMarkerIndex = hitAnchor;
+            m_cursors.selectedMarkerId = m_config.markers.at(hitAnchor).id;
+            setCursor(Qt::SizeHorCursor);
+            update();
+            return;
+        }
+        const int hitBox = hitTestMarkerBox(pos);
+        if (hitBox >= 0 && hitBox < m_config.markers.size()) {
+            m_dragAction = DragAction::MarkerBox;
+            m_dragMarkerIndex = hitBox;
+            m_dragMarkerStartOffset = m_config.markers.at(hitBox).labelOffset;
+            m_cursors.selectedMarkerId = m_config.markers.at(hitBox).id;
+            setCursor(Qt::ClosedHandCursor);
+            update();
+            return;
+        }
+
+        if (!m_cursors.selectedMarkerId.isEmpty()) {
+            m_cursors.selectedMarkerId.clear();
+            update();
+        }
+    }
+
     if (isCircularPlotType(m_config.plotType)) {
+        if (event->button() == Qt::RightButton) {
+            showPlotContextMenu(pos, event->globalPosition().toPoint());
+        }
         return;
     }
-    const int paneIdx = m_lastLayout.paneAtY(event->position().y());
+
+    const int paneIdx = m_lastLayout.paneAtY(pos.y());
     if (paneIdx < 0 || paneIdx >= m_lastLayout.paneRects.size()) {
+        if (event->button() == Qt::RightButton) {
+            showPlotContextMenu(pos, event->globalPosition().toPoint());
+        }
         return;
     }
 
@@ -293,15 +552,13 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
 
     const QRectF &pr = m_lastLayout.paneRects.at(paneIdx);
     m_dragPaneIndex = paneIdx;
-    m_dragStartPos = event->position();
-    m_dragCurrentPos = event->position();
 
     if (event->button() == Qt::LeftButton) {
         if (m_cursors.enabled) {
             const qreal sx1 = m_lastLayout.dataToScreenX(m_cursors.x1, pr);
             const qreal sx2 = m_lastLayout.dataToScreenX(m_cursors.x2, pr);
-            const qreal d1 = std::abs(event->position().x() - sx1);
-            const qreal d2 = std::abs(event->position().x() - sx2);
+            const qreal d1 = std::abs(pos.x() - sx1);
+            const qreal d2 = std::abs(pos.x() - sx2);
             if (d1 <= 10.0 && d1 <= d2) {
                 m_dragAction = DragAction::Cursor1;
                 setCursor(Qt::SizeHorCursor);
@@ -316,6 +573,9 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
         m_dragAction = DragAction::BoxZoom;
         setCursor(Qt::CrossCursor);
     } else if (event->button() == Qt::RightButton || event->button() == Qt::MiddleButton) {
+        if (event->button() == Qt::RightButton) {
+            m_rightClickPending = true;
+        }
         m_dragAction = DragAction::Pan;
         m_panStartXMin = m_lastLayout.xMin;
         m_panStartXMax = m_lastLayout.xMax;
@@ -326,33 +586,74 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
 }
 
 void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
-    if (isCircularPlotType(m_config.plotType)) {
-        return;
-    }
+    const QPointF pos = event->position();
+
     if (m_dragAction == DragAction::None) {
-        if (m_cursors.enabled && !m_lastLayout.paneRects.isEmpty()) {
+        if (m_markerPlacementMode) {
+            setCursor(Qt::CrossCursor);
+            return;
+        }
+        if (hitTestMarkerAnchor(pos) >= 0) {
+            setCursor(Qt::SizeHorCursor);
+            return;
+        }
+        if (hitTestMarkerBox(pos) >= 0) {
+            setCursor(Qt::OpenHandCursor);
+            return;
+        }
+        if (!isCircularPlotType(m_config.plotType) && m_cursors.enabled &&
+            !m_lastLayout.paneRects.isEmpty()) {
             const QRectF &pr = m_lastLayout.paneRects.first();
-            const qreal d1 =
-                std::abs(event->position().x() - m_lastLayout.dataToScreenX(m_cursors.x1, pr));
-            const qreal d2 =
-                std::abs(event->position().x() - m_lastLayout.dataToScreenX(m_cursors.x2, pr));
+            const qreal d1 = std::abs(pos.x() - m_lastLayout.dataToScreenX(m_cursors.x1, pr));
+            const qreal d2 = std::abs(pos.x() - m_lastLayout.dataToScreenX(m_cursors.x2, pr));
             if (d1 <= 9.0 || d2 <= 9.0) {
                 setCursor(Qt::SizeHorCursor);
-            } else {
-                unsetCursor();
+                return;
             }
+        }
+        unsetCursor();
+        return;
+    }
+
+    m_dragCurrentPos = pos;
+
+    if (m_dragAction == DragAction::MarkerBox && m_dragMarkerIndex >= 0 &&
+        m_dragMarkerIndex < m_config.markers.size()) {
+        m_config.markers[m_dragMarkerIndex].labelOffset =
+            m_dragMarkerStartOffset + (pos - m_dragStartPos);
+        update();
+        return;
+    }
+
+    if (m_dragAction == DragAction::MarkerAnchor && m_dragMarkerIndex >= 0 &&
+        m_dragMarkerIndex < m_config.markers.size()) {
+        auto &mk = m_config.markers[m_dragMarkerIndex];
+        if (isCircularPlotType(m_config.plotType)) {
+            int p = 0, t = 0;
+            double xVal = mk.xValue;
+            if (findNearestTraceSample(pos, p, t, xVal)) {
+                mk.xValue = xVal;
+                update();
+            }
+        } else if (mk.paneIndex >= 0 && mk.paneIndex < m_lastLayout.paneRects.size()) {
+            const QRectF &pr = m_lastLayout.paneRects.at(mk.paneIndex);
+            const double clampedX = std::clamp(pos.x(), pr.left(), pr.right());
+            mk.xValue = m_lastLayout.screenToDataX(clampedX, pr);
+            update();
         }
         return;
     }
 
-    m_dragCurrentPos = event->position();
+    if (isCircularPlotType(m_config.plotType)) {
+        return;
+    }
     if (m_dragPaneIndex < 0 || m_dragPaneIndex >= m_lastLayout.paneRects.size()) {
         return;
     }
     const QRectF &pr = m_lastLayout.paneRects.at(m_dragPaneIndex);
 
     if (m_dragAction == DragAction::Cursor1 || m_dragAction == DragAction::Cursor2) {
-        const double clampedX = std::clamp(event->position().x(), pr.left(), pr.right());
+        const double clampedX = std::clamp(pos.x(), pr.left(), pr.right());
         const double dataX = m_lastLayout.screenToDataX(clampedX, pr);
         if (m_dragAction == DragAction::Cursor1) {
             m_cursors.x1 = dataX;
@@ -370,9 +671,14 @@ void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
     }
 
     if (m_dragAction == DragAction::Pan) {
-        const double dxFrac = (event->position().x() - m_dragStartPos.x()) / std::max(1.0, pr.width());
-        const double dyFrac =
-            (event->position().y() - m_dragStartPos.y()) / std::max(1.0, pr.height());
+        if ((pos - m_dragStartPos).manhattanLength() >= 5.0) {
+            m_rightClickPending = false;
+        } else if (m_rightClickPending) {
+            return;
+        }
+
+        const double dxFrac = (pos.x() - m_dragStartPos.x()) / std::max(1.0, pr.width());
+        const double dyFrac = (pos.y() - m_dragStartPos.y()) / std::max(1.0, pr.height());
 
         m_config.xAxis.autoRange = false;
         if (m_lastLayout.xLog) {
@@ -408,8 +714,14 @@ void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void PlotCanvasWidget::mouseReleaseEvent(QMouseEvent *event) {
-    if (m_dragAction == DragAction::BoxZoom && m_dragPaneIndex >= 0 &&
-        m_dragPaneIndex < m_lastLayout.paneRects.size()) {
+    const bool openMenu =
+        m_rightClickPending && (event->position() - m_dragStartPos).manhattanLength() < 5.0;
+    m_rightClickPending = false;
+
+    if (m_dragAction == DragAction::MarkerBox || m_dragAction == DragAction::MarkerAnchor) {
+        emit markersModified();
+    } else if (m_dragAction == DragAction::BoxZoom && m_dragPaneIndex >= 0 &&
+               m_dragPaneIndex < m_lastLayout.paneRects.size()) {
         const QRectF sel = QRectF(m_dragStartPos, event->position()).normalized();
         const QRectF &pr = m_lastLayout.paneRects.at(m_dragPaneIndex);
         if (sel.width() >= 10.0 && sel.height() >= 10.0) {
@@ -437,12 +749,19 @@ void PlotCanvasWidget::mouseReleaseEvent(QMouseEvent *event) {
     }
 
     m_dragAction = DragAction::None;
-    unsetCursor();
+    m_dragMarkerIndex = -1;
+    if (!m_markerPlacementMode) {
+        unsetCursor();
+    }
     update();
+
+    if (openMenu) {
+        showPlotContextMenu(event->position(), event->globalPosition().toPoint());
+    }
 }
 
 void PlotCanvasWidget::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton) {
+    if (event->button() == Qt::LeftButton && !m_markerPlacementMode) {
         autoscaleAll();
         event->accept();
         return;
@@ -466,6 +785,17 @@ void PlotCanvasWidget::wheelEvent(QWheelEvent *event) {
 }
 
 void PlotCanvasWidget::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Escape && m_markerPlacementMode) {
+        setMarkerPlacementMode(false);
+        event->accept();
+        return;
+    }
+    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) &&
+        !m_cursors.selectedMarkerId.isEmpty()) {
+        removeSelectedMarker();
+        event->accept();
+        return;
+    }
     if (event->key() == Qt::Key_F && event->modifiers() == Qt::NoModifier) {
         autoscaleAll();
         event->accept();

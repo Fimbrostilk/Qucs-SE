@@ -3,6 +3,7 @@
 #include "circuitikz_export_dialog.h"
 #include "component_palette_widget.h"
 #include "output_panel_widget.h"
+#include "property_inspector_widget.h"
 #include "tool_dock_widget.h"
 
 #include "qucsse/core/netlist_generator.h"
@@ -96,6 +97,9 @@ void MainWindow::applyActiveEngineUi(const QString &engineId) {
     }
     if (m_paletteWidget) {
         m_paletteWidget->setActiveEngine(spec.id);
+    }
+    if (m_inspectorWidget) {
+        m_inspectorWidget->setActiveEngine(spec.id);
     }
     if (m_outputPanel) {
         m_outputPanel->setActiveEngine(spec.id, spec.displayName);
@@ -254,7 +258,7 @@ void MainWindow::executeLcapyScriptFromEditor() {
                       core::SchematicSerializer::toJsonObject(m_canvas->document()));
         QJsonArray targets;
         for (const auto &card : m_canvas->document().symbolicCards()) {
-            if (!card.isLiveDisplay()) {
+            if (!card.isLiveDisplay() || card.isRawDisplay()) {
                 continue;
             }
             QJsonObject tObj;
@@ -431,6 +435,19 @@ void MainWindow::onPythonBridgeResponse(quint64 requestId,
                     uo.value(QStringLiteral("latex")).toString(),
                     uo.value(QStringLiteral("svg")).toString(),
                     uo.value(QStringLiteral("error")).toString());
+            }
+
+            QString rawOut = result.value(QStringLiteral("stdout")).toString();
+            const QString errOut = !error.isEmpty() ? error
+                                                    : result.value(QStringLiteral("error")).toString();
+            if (!errOut.trimmed().isEmpty()) {
+                if (!rawOut.isEmpty() && !rawOut.endsWith(QLatin1Char('\n'))) {
+                    rawOut += QLatin1Char('\n');
+                }
+                rawOut += errOut;
+            }
+            if (!rawOut.isEmpty()) {
+                targetCanvas->setRawSimulationOutput(rawOut);
             }
         }
 

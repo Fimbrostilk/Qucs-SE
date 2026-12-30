@@ -15,11 +15,15 @@
 namespace qucsse::app {
 
 DisplayCardPropertiesDialog::DisplayCardPropertiesDialog(const core::SymbolicCardInstance &instance,
+                                                         const QString &activeEngineId,
                                                          QWidget *parent)
     : QDialog(parent), m_original(instance) {
-    setWindowTitle(tr("Live Display Block — %1")
-                       .arg(instance.title.isEmpty() ? tr("Display") : instance.title));
+    setWindowTitle(tr("Results Display — %1")
+                       .arg(instance.title.isEmpty() ? tr("Results Display") : instance.title));
     resize(560, 420);
+
+    const bool isLcapy =
+        (activeEngineId.trimmed().compare(QStringLiteral("lcapy"), Qt::CaseInsensitive) == 0);
 
     auto *root = new QVBoxLayout(this);
     root->setSpacing(10);
@@ -28,19 +32,35 @@ DisplayCardPropertiesDialog::DisplayCardPropertiesDialog(const core::SymbolicCar
     auto *form = new QFormLayout(metaGroup);
 
     m_titleEdit = new QLineEdit(instance.title, metaGroup);
-    m_titleEdit->setPlaceholderText(tr("e.g. s-Domain Model, Symbolic Output, Variables"));
+    m_titleEdit->setPlaceholderText(tr("e.g. Simulator Output, Measurements, Symbolic Result"));
     form->addRow(tr("Title:"), m_titleEdit);
 
     m_modeCombo = new QComboBox(metaGroup);
-    m_modeCombo->addItem(tr("Variables — Any Simulator (LaTeX in Lcapy / Numeric in SPICE)"),
-                         QStringLiteral("live_vars"));
-    m_modeCombo->addItem(tr("Lcapy show() Output (LaTeX, auto-updates on F5)"),
-                         QStringLiteral("live_show"));
-    m_modeCombo->addItem(tr("Lcapy draw() Diagram (CircuiTikZ, auto-updates on F5)"),
-                         QStringLiteral("live_draw"));
-    if (!instance.isLiveDisplay() && !instance.isTexBlock()) {
-        m_modeCombo->addItem(tr("Static Embedded Snapshot (no auto-update)"),
-                             instance.analysisType);
+    if (isLcapy) {
+        m_modeCombo->addItem(tr("Lcapy show() Output (LaTeX, auto-updates on F5)"),
+                             QStringLiteral("live_show"));
+        m_modeCombo->addItem(tr("Lcapy draw() Diagram (CircuiTikZ, auto-updates on F5)"),
+                             QStringLiteral("live_draw"));
+        m_modeCombo->addItem(tr("Variables (LaTeX, auto-updates on F5)"),
+                             QStringLiteral("live_vars"));
+        m_modeCombo->addItem(tr("Raw Simulator Output (verbatim stdout)"),
+                             QStringLiteral("live_raw"));
+    } else {
+        m_modeCombo->addItem(tr("Raw Simulator Output (verbatim stdout / log)"),
+                             QStringLiteral("live_raw"));
+        m_modeCombo->addItem(tr("Variables && .meas (formatted numeric / complex)"),
+                             QStringLiteral("live_vars"));
+    }
+
+    if (m_modeCombo->findData(instance.analysisType) < 0 && !instance.isTexBlock()) {
+        if (instance.analysisType == QStringLiteral("live_show")) {
+            m_modeCombo->addItem(tr("Lcapy show() Output"), QStringLiteral("live_show"));
+        } else if (instance.analysisType == QStringLiteral("live_draw")) {
+            m_modeCombo->addItem(tr("Lcapy draw() Diagram"), QStringLiteral("live_draw"));
+        } else {
+            m_modeCombo->addItem(tr("Static Embedded Snapshot (no auto-update)"),
+                                 instance.analysisType);
+        }
     }
     const int modeIdx = m_modeCombo->findData(instance.analysisType);
     if (modeIdx >= 0) {
@@ -56,8 +76,8 @@ DisplayCardPropertiesDialog::DisplayCardPropertiesDialog(const core::SymbolicCar
 
     root->addWidget(metaGroup);
 
-    // Filter group (for live_show and live_draw)
-    m_filterGroup = new QGroupBox(tr("Target Filter"), this);
+    // Filter group (for live_raw, live_show, and live_draw)
+    m_filterGroup = new QGroupBox(tr("Filter / Target"), this);
     auto *fLay = new QVBoxLayout(m_filterGroup);
     m_filterHint = new QLabel(m_filterGroup);
     m_filterHint->setWordWrap(true);
@@ -71,17 +91,17 @@ DisplayCardPropertiesDialog::DisplayCardPropertiesDialog(const core::SymbolicCar
     auto *vLay = new QVBoxLayout(m_varsGroup);
 
     auto *vHint = new QLabel(
-        tr("List one variable or <code>Label = expr</code> per line. Leave empty to display all "
-           "computed variables automatically.\n"
-           "In <b>Lcapy</b>, expressions render in LaTeX (and a single circuit/model variable renders "
-           "as a diagram). In <b>SPICE</b>, values format numerically."),
+        tr("List one variable, .meas name, or <code>Label = expr</code> per line. Leave empty to "
+           "display all simulator measurements automatically.\n"
+           "In <b>SPICE</b>, values format numerically (Polar/Rect/dB∠). In <b>Lcapy</b>, "
+           "expressions render in LaTeX."),
         m_varsGroup);
     vHint->setWordWrap(true);
     vLay->addWidget(vHint);
 
     m_varsEdit = new QPlainTextEdit(instance.variablesText, m_varsGroup);
     m_varsEdit->setPlaceholderText(
-        tr("Examples:\nZ\nH\nV_out = cct_sym['out'].V(s)\n# Or SPICE:\nZ = ac.v(ch1)/(ac.v(ch2)/100)"));
+        tr("Examples:\n# SPICE .meas or vector expressions:\nz_eq\nv_out = ac.v(out)\n# Or Lcapy:\nZ\nH"));
     m_varsEdit->setMinimumHeight(110);
     vLay->addWidget(m_varsEdit, 1);
 
@@ -118,19 +138,28 @@ DisplayCardPropertiesDialog::DisplayCardPropertiesDialog(const core::SymbolicCar
 
 void DisplayCardPropertiesDialog::updateModeVisibility() {
     const QString mode = m_modeCombo->currentData().toString();
+    const bool isRaw = (mode == QStringLiteral("live_raw"));
     const bool isShow = (mode == QStringLiteral("live_show"));
     const bool isDraw = (mode == QStringLiteral("live_draw"));
     const bool isVars = (mode == QStringLiteral("live_vars"));
 
-    m_filterGroup->setVisible(isShow || isDraw);
+    m_filterGroup->setVisible(isRaw || isShow || isDraw);
     m_varsGroup->setVisible(isVars);
 
-    if (isShow) {
+    if (isRaw) {
+        m_filterGroup->setTitle(tr("Output Filter (Optional)"));
+        m_filterHint->setText(
+            tr("Leave empty to show the complete raw simulator stdout/log verbatim, or enter a "
+               "substring to keep only matching lines (e.g. <code>z_eq</code> or <code>v(out)</code>)."));
+        m_filterEdit->setPlaceholderText(tr("Empty = full verbatim simulator output"));
+    } else if (isShow) {
+        m_filterGroup->setTitle(tr("Target Filter"));
         m_filterHint->setText(
             tr("Optional: enter comma-separated <code>show()</code> labels or 1-based indices "
                "(e.g. <code>Z(s), Z(jω)</code> or <code>1</code>). Leave empty to show all."));
         m_filterEdit->setPlaceholderText(tr("All show() results (optional filter)"));
     } else if (isDraw) {
+        m_filterGroup->setTitle(tr("Target Filter"));
         m_filterHint->setText(
             tr("Optional: enter a <code>draw()</code> title, 1-based diagram index, or Python "
                "variable/expression (e.g. <code>s-Domain Model</code>, <code>1</code>, or "

@@ -33,10 +33,10 @@ public:
 
     void setScrollBarsVisible(bool visible);
     void setKateViMode(bool enabled);
+    void setActiveEngine(const QString &engineId);
 
     void showComponent(const core::ComponentInstance &comp, const core::SymbolDefinition *symbol);
     void showCodeBlock(const core::CodeBlockInstance &block);
-    void showResultTable(const core::ResultTableInstance &table);
     void showSymbolicCard(const core::SymbolicCardInstance &card);
     void showLabel(const core::NetLabel &label);
     void showDocument(const QString &title, int codeBlockCount);
@@ -46,7 +46,6 @@ public:
 signals:
     void componentInstanceEdited(const core::ComponentInstance &updated, bool mergeable);
     void codeBlockEdited(const core::CodeBlockInstance &updated, bool mergeable);
-    void resultTableEdited(const core::ResultTableInstance &updated, bool mergeable);
     void symbolicCardEdited(const core::SymbolicCardInstance &updated, bool mergeable);
     void labelEdited(const QString &labelId, const QString &name, bool mergeable);
     void documentTitleEdited(const QString &title, bool mergeable);
@@ -63,9 +62,8 @@ private:
         PageComponent = 1,
         PageCodeBlock = 2,
         PageLabel = 3,
-        PageResultTable = 4,
-        PageDisplayCard = 5,
-        PageTexBlock = 6,
+        PageDisplayCard = 4,
+        PageTexBlock = 5,
     };
 
     enum class PendingEdit {
@@ -74,7 +72,6 @@ private:
         Component,
         CodeBlock,
         Label,
-        ResultTable,
         DisplayCard,
         TexBlock,
     };
@@ -83,22 +80,22 @@ private:
     void setupComponentPage();
     void setupCodeBlockPage();
     void setupLabelPage();
-    void setupResultTablePage();
     void setupDisplayCardPage();
     void setupTexBlockPage();
 
     void scheduleEdit(PendingEdit kind, bool immediate = false);
     void updateCodeBlockEditorMode(const QString &kind);
+    void rebuildDisplayCardModeCombo(const QString &currentMode);
 
     core::ComponentInstance collectComponentState() const;
     core::CodeBlockInstance collectCodeBlockState() const;
-    core::ResultTableInstance collectResultTableState() const;
     core::SymbolicCardInstance collectDisplayCardState() const;
     core::SymbolicCardInstance collectTexBlockState() const;
 
     bool m_loadingUi = false;
     bool m_selfUpdating = false;
     bool m_showScrollBars = true;
+    QString m_activeEngineId = QStringLiteral("ngspice");
 
     QTimer *m_debounceTimer = nullptr;
     PendingEdit m_pendingEdit = PendingEdit::None;
@@ -145,16 +142,7 @@ private:
     QString m_activeLabelId;
     QLineEdit *m_labelNameEdit = nullptr;
 
-    // Results Table page (full live parity with ResultTablePropertiesDialog)
-    core::ResultTableInstance m_activeResultTable;
-    QLineEdit *m_rtTitleEdit = nullptr;
-    QComboBox *m_rtAnalysisCombo = nullptr;
-    QComboBox *m_rtComplexCombo = nullptr;
-    QSpinBox *m_rtPrecisionSpin = nullptr;
-    QSpinBox *m_rtMaxRowsSpin = nullptr;
-    QTableWidget *m_rtRowsTable = nullptr;
-
-    // Live Display Card page
+    // Results Display Card page
     core::SymbolicCardInstance m_activeCard;
     QLineEdit *m_dcTitleEdit = nullptr;
     QComboBox *m_dcModeCombo = nullptr;

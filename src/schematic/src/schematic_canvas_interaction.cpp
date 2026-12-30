@@ -60,9 +60,6 @@ bool rememberDragStartForItem(QGraphicsItem *item) {
     case ItemKind::CodeBlock:
         static_cast<CodeBlockGraphicsItem *>(item)->rememberDragStart();
         return true;
-    case ItemKind::ResultTable:
-        static_cast<ResultTableGraphicsItem *>(item)->rememberDragStart();
-        return true;
     case ItemKind::SymbolicCard:
         static_cast<SymbolicCardGraphicsItem *>(item)->rememberDragStart();
         return true;
@@ -124,14 +121,6 @@ void collectMovedEntry(QGraphicsItem *item, QList<MoveItemsCommand::Entry> &move
         }
         break;
     }
-    case ItemKind::ResultTable: {
-        auto *rt = static_cast<ResultTableGraphicsItem *>(item);
-        if (rt->pos() != rt->dragStartPos()) {
-            moved.push_back({rt->tableId(), MoveItemsCommand::TargetKind::ResultTable,
-                             rt->dragStartPos(), rt->pos()});
-        }
-        break;
-    }
     case ItemKind::SymbolicCard: {
         auto *sc = static_cast<SymbolicCardGraphicsItem *>(item);
         if (sc->pos() != sc->dragStartPos()) {
@@ -183,10 +172,13 @@ void SchematicCanvas::clearInteractivePreviews() {
     removeAndDelete(s, m_ghostLabelTag);
     removeAndDelete(s, m_ghostLabelAnchor);
     removeAndDelete(s, m_ghostCodeBlock);
-    removeAndDelete(s, m_ghostResultTable);
     removeAndDelete(s, m_ghostSymbolicCard);
     removeAndDelete(s, m_wirePreview1);
     removeAndDelete(s, m_wirePreview2);
+    m_resizeTarget = ResizeTarget::None;
+    m_resizingItemId.clear();
+    m_resizingPlotItem = nullptr;
+    m_resizingCardItem = nullptr;
 
     if (m_movingCompTextItem) {
         m_movingCompTextItem->setPos(m_movingCompTextItem->baseAnchorScenePos() +
@@ -226,7 +218,6 @@ void SchematicCanvas::applyModeCursor() {
     case EditorMode::DrawWire:
     case EditorMode::PlaceLabel:
     case EditorMode::PlaceCodeBlock:
-    case EditorMode::PlaceResultTable:
     case EditorMode::PlaceSymbolicCard:
     case EditorMode::Probe:
         viewport()->setCursor(Qt::CrossCursor);
@@ -236,7 +227,7 @@ void SchematicCanvas::applyModeCursor() {
 }
 
 bool SchematicCanvas::shouldShowCrosshair() const {
-    if (!m_hasCrosshairPos || m_panning) {
+    if (!m_hasCrosshairPos || m_panning || m_resizeTarget != ResizeTarget::None) {
         return false;
     }
     switch (m_mode) {
@@ -244,7 +235,6 @@ bool SchematicCanvas::shouldShowCrosshair() const {
     case EditorMode::PlaceComponent:
     case EditorMode::PlaceLabel:
     case EditorMode::PlaceCodeBlock:
-    case EditorMode::PlaceResultTable:
     case EditorMode::PlaceSymbolicCard:
         return true;
     case EditorMode::Select:
@@ -326,38 +316,15 @@ void SchematicCanvas::startPlaceCodeBlock(const QString &title,
     applyModeCursor();
     setFocus();
     viewport()->update();
-    const QString modeHint =
-        (kind == QStringLiteral("equations"))
-            ? tr("Mode: Place Equations Block")
-            : ((kind == QStringLiteral("lcapy_code")) ? tr("Mode: Place Lcapy Box")
-                                                      : tr("Mode: Place Code Block"));
+    const QString modeHint = (kind == QStringLiteral("lcapy_code"))
+                                 ? tr("Mode: Place Lcapy Script")
+                                 : tr("Mode: Place SPICE Code Block");
     emit editorModeChanged(m_mode, modeHint);
-}
-
-void SchematicCanvas::startPlaceEquationsBlock() {
-    startPlaceCodeBlock(QStringLiteral("Equations"),
-                        QStringLiteral("I_tot = ac.v(ch2) / 100\nZ = ac.v(ch1) / I_tot"),
-                        core::CodeBlockPlacement::Footer, QStringLiteral("equations"));
 }
 
 void SchematicCanvas::startPlaceLcapyBlock(const QString &title, const QString &initialCode) {
     startPlaceCodeBlock(title, initialCode, core::CodeBlockPlacement::Footer,
                         QStringLiteral("lcapy_code"));
-}
-
-void SchematicCanvas::startPlaceResultTable() {
-    clearInteractivePreviews();
-    m_mode = EditorMode::PlaceResultTable;
-    m_placeResultTableTemplate = core::ResultTableInstance{};
-    m_placeResultTableTemplate.id = QStringLiteral("__ghost_table__");
-    m_placeResultTableTemplate.title = QStringLiteral("Calculations");
-    m_placeResultTableTemplate.complexFormat = core::ComplexFormat::Both;
-    m_placeResultTableTemplate.precision = 4;
-    setDragMode(QGraphicsView::NoDrag);
-    applyModeCursor();
-    setFocus();
-    viewport()->update();
-    emit editorModeChanged(m_mode, tr("Mode: Place Results Table"));
 }
 
 void SchematicCanvas::startPlaceLiveDisplay(const QString &mode,
@@ -378,10 +345,13 @@ void SchematicCanvas::startPlaceLiveDisplay(const QString &mode,
     setFocus();
     viewport()->update();
     const QString hint =
-        (mode == QStringLiteral("live_draw"))
-            ? tr("Mode: Place Live Diagram (draw)")
-            : ((mode == QStringLiteral("live_show")) ? tr("Mode: Place Live Lcapy Output")
-                                                     : tr("Mode: Place Live Variable Display"));
+        (mode == QStringLiteral("live_raw"))
+            ? tr("Mode: Place Results Display (Raw Output)")
+            : ((mode == QStringLiteral("live_draw"))
+                   ? tr("Mode: Place Results Display (Diagram)")
+                   : ((mode == QStringLiteral("live_show"))
+                          ? tr("Mode: Place Results Display (Lcapy Output)")
+                          : tr("Mode: Place Results Display")));
     emit editorModeChanged(m_mode, hint);
 }
 
@@ -497,19 +467,6 @@ void SchematicCanvas::updateGhostCodeBlock(const QPointF &scenePos) {
     }
 }
 
-void SchematicCanvas::updateGhostResultTable(const QPointF &scenePos) {
-    const QPointF snapped = snapToGrid(scenePos);
-    if (!m_ghostResultTable) {
-        core::ResultTableInstance preview = m_placeResultTableTemplate;
-        preview.position = snapped;
-        m_ghostResultTable = new ResultTableGraphicsItem(
-            preview, &m_simulationDataset, &m_calcContext, m_gridStep, true);
-        scene()->addItem(m_ghostResultTable);
-    } else {
-        m_ghostResultTable->setPos(snapped);
-    }
-}
-
 void SchematicCanvas::updateGhostSymbolicCard(const QPointF &scenePos) {
     const QPointF snapped = snapToGrid(scenePos);
     if (!m_ghostSymbolicCard) {
@@ -596,11 +553,6 @@ void SchematicCanvas::mouseDoubleClickEvent(QMouseEvent *event) {
                     static_cast<CodeBlockGraphicsItem *>(hit)->codeBlockId());
                 event->accept();
                 return;
-            case ItemKind::ResultTable:
-                emit resultTableDoubleClicked(
-                    static_cast<ResultTableGraphicsItem *>(hit)->tableId());
-                event->accept();
-                return;
             case ItemKind::SymbolicCard:
                 emit symbolicCardDoubleClicked(
                     static_cast<SymbolicCardGraphicsItem *>(hit)->cardId());
@@ -669,16 +621,6 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
             cb.position = snapped;
             setSelectMode();
             m_undoStack->push(new AddCodeBlockCommand(this, std::move(cb)));
-            event->accept();
-            return;
-        }
-
-        if (m_mode == EditorMode::PlaceResultTable) {
-            core::ResultTableInstance rt = m_placeResultTableTemplate;
-            rt.id = core::SchematicDocument::generateId(QStringLiteral("table"));
-            rt.position = snapped;
-            setSelectMode();
-            m_undoStack->push(new AddResultTableCommand(this, std::move(rt)));
             event->accept();
             return;
         }
@@ -828,6 +770,44 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
         }
     }
 
+    // Check bottom-right resize handles on EmbeddedPlot & SymbolicCard before normal drag
+    if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select) {
+        if (QGraphicsItem *hit = itemAt(event->pos())) {
+            if (hit->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
+                auto *ep = static_cast<EmbeddedPlotGraphicsItem *>(hit);
+                if (ep->resizeHandleRect().adjusted(-4.0, -4.0, 4.0, 4.0)
+                        .contains(ep->mapFromScene(scenePos))) {
+                    scene()->clearSelection();
+                    ep->setSelected(true);
+                    m_resizeTarget = ResizeTarget::EmbeddedPlot;
+                    m_resizingItemId = ep->plotId();
+                    m_resizeStartSize = ep->displaySize();
+                    m_resizeStartScenePos = scenePos;
+                    m_resizingPlotItem = ep;
+                    viewport()->setCursor(Qt::SizeFDiagCursor);
+                    event->accept();
+                    return;
+                }
+            } else if (hit->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+                auto *sc = static_cast<SymbolicCardGraphicsItem *>(hit);
+                const QRectF grip = sc->resizeHandleRect();
+                if (!grip.isEmpty() && grip.adjusted(-4.0, -4.0, 4.0, 4.0)
+                                           .contains(sc->mapFromScene(scenePos))) {
+                    scene()->clearSelection();
+                    sc->setSelected(true);
+                    m_resizeTarget = ResizeTarget::SymbolicCard;
+                    m_resizingItemId = sc->cardId();
+                    m_resizeStartSize = sc->displaySize();
+                    m_resizeStartScenePos = scenePos;
+                    m_resizingCardItem = sc;
+                    viewport()->setCursor(Qt::SizeFDiagCursor);
+                    event->accept();
+                    return;
+                }
+            }
+        }
+    }
+
     QGraphicsView::mousePressEvent(event);
 
     if (event->button() == Qt::LeftButton && m_mode == EditorMode::Select) {
@@ -863,14 +843,26 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
     m_crosshairScenePos = (m_mode == EditorMode::MoveText) ? snapToStep(scenePos, kTextSnapStep)
                                                            : snapped;
 
+    if (m_resizeTarget != ResizeTarget::None) {
+        const QPointF delta = scenePos - m_resizeStartScenePos;
+        const int step = std::max(5, m_gridStep / 2);
+        const qreal newW = std::round((m_resizeStartSize.width() + delta.x()) / step) * step;
+        const qreal newH = std::round((m_resizeStartSize.height() + delta.y()) / step) * step;
+        if (m_resizeTarget == ResizeTarget::EmbeddedPlot && m_resizingPlotItem) {
+            m_resizingPlotItem->setDisplaySize(QSizeF(newW, newH));
+        } else if (m_resizeTarget == ResizeTarget::SymbolicCard && m_resizingCardItem) {
+            m_resizingCardItem->setDisplaySize(QSizeF(newW, newH));
+        }
+        event->accept();
+        return;
+    }
+
     if (m_mode == EditorMode::PlaceComponent) {
         updateGhostComponent(scenePos);
     } else if (m_mode == EditorMode::PlaceLabel) {
         updateGhostLabel(scenePos);
     } else if (m_mode == EditorMode::PlaceCodeBlock) {
         updateGhostCodeBlock(scenePos);
-    } else if (m_mode == EditorMode::PlaceResultTable) {
-        updateGhostResultTable(scenePos);
     } else if (m_mode == EditorMode::PlaceSymbolicCard) {
         updateGhostSymbolicCard(scenePos);
     } else if (m_mode == EditorMode::DrawWire && m_wireDrawing) {
@@ -883,6 +875,27 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
         }
     } else {
         QGraphicsView::mouseMoveEvent(event);
+        if (m_mode == EditorMode::Select && !m_trackingMove) {
+            bool overGrip = false;
+            if (QGraphicsItem *hit = itemAt(event->pos())) {
+                if (hit->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
+                    auto *ep = static_cast<EmbeddedPlotGraphicsItem *>(hit);
+                    overGrip = ep->resizeHandleRect()
+                                   .adjusted(-4.0, -4.0, 4.0, 4.0)
+                                   .contains(ep->mapFromScene(scenePos));
+                } else if (hit->type() == static_cast<int>(ItemKind::SymbolicCard)) {
+                    auto *sc = static_cast<SymbolicCardGraphicsItem *>(hit);
+                    const QRectF grip = sc->resizeHandleRect();
+                    overGrip = !grip.isEmpty() && grip.adjusted(-4.0, -4.0, 4.0, 4.0)
+                                                      .contains(sc->mapFromScene(scenePos));
+                }
+            }
+            if (overGrip) {
+                viewport()->setCursor(Qt::SizeFDiagCursor);
+            } else {
+                viewport()->unsetCursor();
+            }
+        }
     }
 
     if (m_mode != EditorMode::Select) {
@@ -899,6 +912,37 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::MiddleButton && m_panning) {
         m_panning = false;
         applyModeCursor();
+        event->accept();
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton && m_resizeTarget != ResizeTarget::None) {
+        const ResizeTarget target = m_resizeTarget;
+        const QString id = m_resizingItemId;
+        const QSizeF startSize = m_resizeStartSize;
+        QSizeF endSize = startSize;
+        if (target == ResizeTarget::EmbeddedPlot && m_resizingPlotItem) {
+            endSize = m_resizingPlotItem->displaySize();
+        } else if (target == ResizeTarget::SymbolicCard && m_resizingCardItem) {
+            endSize = m_resizingCardItem->displaySize();
+        }
+        m_resizeTarget = ResizeTarget::None;
+        m_resizingItemId.clear();
+        m_resizingPlotItem = nullptr;
+        m_resizingCardItem = nullptr;
+        viewport()->unsetCursor();
+
+        if (endSize != startSize) {
+            if (target == ResizeTarget::EmbeddedPlot) {
+                resizeEmbeddedPlot(id, endSize);
+            } else if (target == ResizeTarget::SymbolicCard) {
+                if (const auto *sc = m_document.findSymbolicCard(id)) {
+                    core::SymbolicCardInstance updated = *sc;
+                    updated.size = endSize;
+                    updateSymbolicCardInstance(updated, false);
+                }
+            }
+        }
         event->accept();
         return;
     }

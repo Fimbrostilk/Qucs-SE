@@ -63,11 +63,79 @@ void drawLegendBox(QPainter *painter,
     painter->restore();
 }
 
+RenderedMarkerHit drawMarkerCallout(QPainter *painter,
+                                    const QRectF &boundsRect,
+                                    const QPointF &anchorPos,
+                                    const QPointF &labelOffset,
+                                    const QStringList &lines,
+                                    const QColor &traceColor,
+                                    const PlotPaletteColors &colors,
+                                    const QFont &tickFont,
+                                    const QString &markerId,
+                                    int markerIndex,
+                                    bool selected) {
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setFont(tickFont);
+    const QFontMetricsF fm(tickFont);
+
+    qreal maxW = 0.0;
+    for (const QString &ln : lines) {
+        maxW = std::max(maxW, fm.horizontalAdvance(ln));
+    }
+    const qreal padX = 7.0;
+    const qreal padY = 4.0;
+    const qreal rowH = fm.height() + 1.0;
+    const qreal boxW = std::max(54.0, maxW + padX * 2.0);
+    const qreal boxH = std::max(22.0, rowH * lines.size() + padY * 2.0);
+
+    qreal bx = anchorPos.x() + labelOffset.x();
+    qreal by = anchorPos.y() + labelOffset.y() - boxH * 0.5;
+    bx = std::clamp(bx, boundsRect.left() + 4.0,
+                    std::max(boundsRect.left() + 4.0, boundsRect.right() - boxW - 4.0));
+    by = std::clamp(by, boundsRect.top() + 4.0,
+                    std::max(boundsRect.top() + 4.0, boundsRect.bottom() - boxH - 4.0));
+    const QRectF boxRect(bx, by, boxW, boxH);
+
+    // Leader line from curve anchor to closest edge point of the callout box
+    const QPointF attachPt(std::clamp(anchorPos.x(), boxRect.left(), boxRect.right()),
+                           std::clamp(anchorPos.y(), boxRect.top(), boxRect.bottom()));
+    painter->setPen(QPen(traceColor, 1.2, Qt::DashLine));
+    painter->drawLine(anchorPos, attachPt);
+
+    // Anchor dot on the curve
+    painter->setPen(QPen(colors.plotBackground, 1.8));
+    painter->setBrush(traceColor);
+    painter->drawEllipse(anchorPos, selected ? 5.2 : 4.2, selected ? 5.2 : 4.2);
+
+    // Callout box
+    painter->setPen(QPen(selected ? colors.cursor1 : traceColor, selected ? 2.0 : 1.2));
+    painter->setBrush(colors.legendBg);
+    painter->drawRoundedRect(boxRect, 4.0, 4.0);
+
+    qreal ty = boxRect.top() + padY;
+    for (int i = 0; i < lines.size(); ++i) {
+        QFont f = tickFont;
+        if (i == 0 && lines.size() > 1) {
+            f.setBold(true);
+        }
+        painter->setFont(f);
+        painter->setPen(i == 0 ? traceColor : colors.text);
+        painter->drawText(QRectF(boxRect.left() + padX, ty, boxW - padX * 2.0, rowH),
+                          Qt::AlignLeft | Qt::AlignVCenter, lines.at(i));
+        ty += rowH;
+    }
+
+    painter->restore();
+    return {markerId, markerIndex, anchorPos, boxRect};
+}
+
 PlotRenderLayout renderPolarOrSmith(QPainter *painter,
                                     const QRectF &targetRect,
                                     const PlotFigureConfig &config,
                                     const EvaluatedFigure &evaluated,
-                                    const PlotPaletteColors &colors) {
+                                    const PlotPaletteColors &colors,
+                                    const CursorOverlayState &cursors) {
     constexpr double kPi = std::numbers::pi;
     PlotRenderLayout layout;
     const bool isSmith = (config.plotType == PlotType::Smith);
@@ -80,6 +148,8 @@ PlotRenderLayout renderPolarOrSmith(QPainter *painter,
 
     const qreal R = std::max<qreal>(30.0, std::min(area.width(), area.height()) * 0.5 - pad);
     const QPointF center = area.center();
+    layout.polarCenter = center;
+    layout.polarRadius = R;
 
     QFont tickFont = painter->font();
     tickFont.setPointSizeF(8.0);
@@ -147,6 +217,8 @@ PlotRenderLayout renderPolarOrSmith(QPainter *painter,
             polarMaxMag = nice * exp10;
         }
     }
+
+    layout.polarMaxMag = polarMaxMag;
 
     painter->save();
     painter->setClipPath(diskClip);
@@ -313,6 +385,70 @@ PlotRenderLayout renderPolarOrSmith(QPainter *painter,
 
     if (!config.panes.isEmpty()) {
         drawLegendBox(painter, area, config.panes.first(), colors, tickFont, 4.0);
+    }
+
+    // Persistent Qucs-S style markers on Polar / Smith charts
+    if (!config.panes.isEmpty() && !evaluated.panes.isEmpty()) {
+        const auto &paneCfg = config.panes.first();
+        const auto &evalPane = evaluated.panes.first();
+        for (int mi = 0; mi < config.markers.size(); ++mi) {
+            const auto &mk = config.markers.at(mi);
+            const int t = mk.traceIndex;
+            if (mk.paneIndex != 0 || t < 0 || t >= paneCfg.traces.size() ||
+                t >= evalPane.traces.size()) {
+                continue;
+            }
+            const auto &trCfg = paneCfg.traces.at(t);
+            const auto &trEval = evalPane.traces.at(t);
+            if (!trCfg.visible || !trEval.valid || trEval.x.isEmpty()) {
+                continue;
+            }
+
+            // Find closest sample index by xValue
+            qsizetype bestIdx = 0;
+            double bestDist = std::abs(trEval.x.first() - mk.xValue);
+            for (qsizetype i = 1; i < trEval.x.size(); ++i) {
+                const double d = std::abs(trEval.x.at(i) - mk.xValue);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            std::complex<double> rawVal =
+                (trEval.isComplex && bestIdx < trEval.complexY.size())
+                    ? trEval.complexY.at(bestIdx)
+                    : std::complex<double>(bestIdx < trEval.y.size() ? trEval.y.at(bestIdx) : 0.0,
+                                           0.0);
+            if (!std::isfinite(rawVal.real()) || !std::isfinite(rawVal.imag())) {
+                continue;
+            }
+            std::complex<double> mapped = rawVal;
+            if (isSmith && config.smithInputIsImpedance) {
+                const std::complex<double> z0(std::max(1e-6, config.smithZ0), 0.0);
+                const std::complex<double> denom = mapped + z0;
+                if (std::abs(denom) < 1e-18) {
+                    continue;
+                }
+                mapped = (mapped - z0) / denom;
+            }
+            const double scale = isSmith ? 1.0 : polarMaxMag;
+            const QPointF anchor(center.x() + R * (mapped.real() / scale),
+                                 center.y() - R * (mapped.imag() / scale));
+            const QString xUnit = config.xAxis.unit.isEmpty() ? trEval.xUnit : config.xAxis.unit;
+            const QString header = mk.customLabel.trimmed().isEmpty() ? trCfg.displayLabel()
+                                                                      : mk.customLabel.trimmed();
+            QStringList lines;
+            lines << header
+                  << QStringLiteral("X: %1").arg(
+                         SiFormatter::format(trEval.x.at(bestIdx), xUnit, 4))
+                  << SiFormatter::formatComplex(rawVal, core::ComplexFormat::Polar, trEval.yUnit,
+                                                4);
+            const bool selected =
+                (!cursors.selectedMarkerId.isEmpty() && cursors.selectedMarkerId == mk.id);
+            layout.markerHits.push_back(drawMarkerCallout(painter, targetRect, anchor,
+                                                          mk.labelOffset, lines, trCfg.color,
+                                                          colors, tickFont, mk.id, mi, selected));
+        }
     }
 
     return layout;

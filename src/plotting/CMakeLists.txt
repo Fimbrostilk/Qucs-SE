@@ -9,7 +9,6 @@ add_library(qucsse_plotting STATIC
     include/qucsse/plotting/plot_renderer.h
     include/qucsse/plotting/plot_exporter.h
     include/qucsse/plotting/plot_canvas_widget.h
-    include/qucsse/plotting/result_table_widget.h
     include/qucsse/plotting/plot_workspace.h
     src/si_formatter.cpp
     src/expression_engine.cpp
@@ -22,7 +21,6 @@ add_library(qucsse_plotting STATIC
     src/plot_renderer_polar_smith.cpp
     src/plot_exporter.cpp
     src/plot_canvas_widget.cpp
-    src/result_table_widget.cpp
     src/plot_workspace.cpp
 )
 

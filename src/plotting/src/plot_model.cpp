@@ -210,6 +210,55 @@ PlotFigureConfig PlotFigureConfig::createFftFigure(const simulation::SimulationP
     return fig;
 }
 
+PlotFigureConfig PlotFigureConfig::createEmptyFigure(PlotType type,
+                                                     const QString &sourcePlotName,
+                                                     const QPalette &systemPalette,
+                                                     const simulation::SimulationPlot *sourcePlot) {
+    Q_UNUSED(systemPalette);
+    PlotFigureConfig fig;
+    fig.id = generateId(QStringLiteral("fig"));
+    fig.plotType = type;
+    fig.sourcePlotName = sourcePlotName;
+
+    PlotPaneConfig pane;
+    switch (type) {
+    case PlotType::Polar:
+        fig.title = QStringLiteral("Polar Plot");
+        fig.xAxis.label = QStringLiteral("Frequency");
+        fig.xAxis.unit = QStringLiteral("Hz");
+        pane.title = fig.title;
+        break;
+    case PlotType::Smith:
+        fig.title = QStringLiteral("Smith Chart");
+        fig.smithZ0 = 50.0;
+        fig.xAxis.label = QStringLiteral("Frequency");
+        fig.xAxis.unit = QStringLiteral("Hz");
+        pane.title = fig.title;
+        break;
+    case PlotType::Fft:
+        fig.title = QStringLiteral("FFT Spectrum");
+        fig.xAxis.label = QStringLiteral("Frequency");
+        fig.xAxis.unit = QStringLiteral("Hz");
+        fig.xAxis.logScale = true;
+        pane.title = QStringLiteral("FFT Spectrum (Hann)");
+        pane.yAxis.label = QStringLiteral("Magnitude");
+        pane.yAxis.unit = QStringLiteral("dB");
+        break;
+    case PlotType::Cartesian:
+    default:
+        fig.title = sourcePlotName.isEmpty() ? QStringLiteral("Plot") : sourcePlotName;
+        if (sourcePlot && !sourcePlot->vectors.isEmpty()) {
+            fig.xAxis.label = sourcePlot->vectors.first().name;
+            fig.xAxis.unit = SiFormatter::inferUnitFromType(sourcePlot->vectors.first().type);
+        }
+        pane.title = fig.title;
+        break;
+    }
+
+    fig.panes.push_back(std::move(pane));
+    return fig;
+}
+
 PlotFigureConfig PlotFigureConfig::createDefaultForPlot(const simulation::SimulationPlot &plot,
                                                         const QPalette &systemPalette,
                                                         const QStringList &initialExpressions) {

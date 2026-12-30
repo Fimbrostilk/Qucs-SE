@@ -14,7 +14,7 @@ enum class UndoCommandId : int {
     EditCodeBlock = 1002,
     EditLabel = 1003,
     EditDocumentMetadata = 1004,
-    EditResultTable = 1005,
+    ResizeEmbeddedPlot = 1005,
     EditSymbolicCard = 1006,
 };
 
@@ -62,6 +62,22 @@ private:
     core::EmbeddedPlotInstance m_plot;
 };
 
+class ResizeEmbeddedPlotCommand final : public QUndoCommand {
+public:
+    ResizeEmbeddedPlotCommand(SchematicCanvas *canvas,
+                              QString plotId,
+                              QSizeF oldSize,
+                              QSizeF newSize);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    QString m_plotId;
+    QSizeF m_oldSize;
+    QSizeF m_newSize;
+};
+
 class AddCodeBlockCommand final : public QUndoCommand {
 public:
     AddCodeBlockCommand(SchematicCanvas *canvas, core::CodeBlockInstance block);
@@ -71,17 +87,6 @@ public:
 private:
     SchematicCanvas *m_canvas = nullptr;
     core::CodeBlockInstance m_block;
-};
-
-class AddResultTableCommand final : public QUndoCommand {
-public:
-    AddResultTableCommand(SchematicCanvas *canvas, core::ResultTableInstance table);
-    void undo() override;
-    void redo() override;
-
-private:
-    SchematicCanvas *m_canvas = nullptr;
-    core::ResultTableInstance m_table;
 };
 
 class AddSymbolicCardCommand final : public QUndoCommand {
@@ -123,7 +128,6 @@ public:
                        QList<core::NetLabel> labels,
                        QList<core::EmbeddedPlotInstance> embeddedPlots = {},
                        QList<core::CodeBlockInstance> codeBlocks = {},
-                       QList<core::ResultTableInstance> resultTables = {},
                        QList<core::SymbolicCardInstance> symbolicCards = {});
     void undo() override;
     void redo() override;
@@ -135,7 +139,6 @@ private:
     QList<core::NetLabel> m_labels;
     QList<core::EmbeddedPlotInstance> m_embeddedPlots;
     QList<core::CodeBlockInstance> m_codeBlocks;
-    QList<core::ResultTableInstance> m_resultTables;
     QList<core::SymbolicCardInstance> m_symbolicCards;
 };
 
@@ -148,7 +151,6 @@ public:
         LabelTag,
         EmbeddedPlot,
         CodeBlock,
-        ResultTable,
         SymbolicCard
     };
 
@@ -260,26 +262,6 @@ private:
     QString m_blockId;
     core::CodeBlockInstance m_oldState;
     core::CodeBlockInstance m_newState;
-    bool m_mergeable = false;
-};
-
-class EditResultTableCommand final : public QUndoCommand {
-public:
-    EditResultTableCommand(SchematicCanvas *canvas,
-                           QString tableId,
-                           core::ResultTableInstance oldState,
-                           core::ResultTableInstance newState,
-                           bool mergeable = false);
-    void undo() override;
-    void redo() override;
-    int id() const override;
-    bool mergeWith(const QUndoCommand *other) override;
-
-private:
-    SchematicCanvas *m_canvas = nullptr;
-    QString m_tableId;
-    core::ResultTableInstance m_oldState;
-    core::ResultTableInstance m_newState;
     bool m_mergeable = false;
 };
 

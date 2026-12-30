@@ -1,5 +1,6 @@
 #include "qucsse/schematic/schematic_canvas.h"
 
+#include "qucsse/plotting/si_formatter.h"
 #include "schematic_items.h"
 #include "schematic_items_internal.h"
 #include "undo_commands.h"
@@ -68,8 +69,6 @@ QString itemDocumentId(const QGraphicsItem *item) {
         return static_cast<const EmbeddedPlotGraphicsItem *>(item)->plotId();
     case ItemKind::CodeBlock:
         return static_cast<const CodeBlockGraphicsItem *>(item)->codeBlockId();
-    case ItemKind::ResultTable:
-        return static_cast<const ResultTableGraphicsItem *>(item)->tableId();
     case ItemKind::SymbolicCard:
         return static_cast<const SymbolicCardGraphicsItem *>(item)->cardId();
     case ItemKind::Junction:
@@ -79,18 +78,39 @@ QString itemDocumentId(const QGraphicsItem *item) {
     return {};
 }
 
-bool resultTableRowsEqual(const QList<core::ResultTableRow> &a,
-                          const QList<core::ResultTableRow> &b) {
-    if (a.size() != b.size()) {
-        return false;
+QString formatEvaluatedValue(const plotting::EvaluatedTrace &tr,
+                             qsizetype idx,
+                             core::ComplexFormat fmt,
+                             int precision) {
+    if (!tr.valid) {
+        return tr.error.isEmpty() ? QStringLiteral("--") : QStringLiteral("Err");
     }
-    for (qsizetype i = 0; i < a.size(); ++i) {
-        if (a.at(i).label != b.at(i).label || a.at(i).expression != b.at(i).expression ||
-            a.at(i).unit != b.at(i).unit || a.at(i).complexFormat != b.at(i).complexFormat) {
-            return false;
+    if (tr.isComplex && !tr.complexY.isEmpty()) {
+        const qsizetype safeIdx = std::clamp<qsizetype>(idx, 0, tr.complexY.size() - 1);
+        return plotting::SiFormatter::formatComplex(tr.complexY.at(safeIdx), fmt, tr.yUnit,
+                                                    precision);
+    }
+    if (!tr.y.isEmpty()) {
+        const qsizetype safeIdx = std::clamp<qsizetype>(idx, 0, tr.y.size() - 1);
+        return plotting::SiFormatter::format(tr.y.at(safeIdx), tr.yUnit, precision);
+    }
+    return QStringLiteral("--");
+}
+
+QString filterRawOutput(const QString &rawLog, const QString &filter) {
+    const QString f = filter.trimmed();
+    if (f.isEmpty() || rawLog.isEmpty()) {
+        return rawLog;
+    }
+    static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
+    const QStringList lines = rawLog.split(lineSplitRe);
+    QStringList matched;
+    for (const QString &ln : lines) {
+        if (ln.contains(f, Qt::CaseInsensitive)) {
+            matched << ln;
         }
     }
-    return true;
+    return matched.join(QLatin1Char('\n'));
 }
 
 } // namespace
@@ -165,6 +185,7 @@ void SchematicCanvas::setDocument(core::SchematicDocument doc) {
     setSelectMode();
     m_document = std::move(doc);
     m_simulationDataset = simulation::SimulationDataset{};
+    m_rawSimulationLog.clear();
     m_calcContext = plotting::CalculationContext{};
     m_gridStep = m_document.gridStep();
     m_undoStack->clear();
@@ -241,8 +262,14 @@ void SchematicCanvas::applyZoomFactor(double factor) {
 }
 
 void SchematicCanvas::setSimulationDataset(const simulation::SimulationDataset &dataset) {
+    setSimulationOutput(dataset, m_rawSimulationLog);
+}
+
+void SchematicCanvas::setSimulationOutput(const simulation::SimulationDataset &dataset,
+                                          const QString &rawLog) {
     m_simulationDataset = dataset;
-    refreshCalculatedTables();
+    m_rawSimulationLog = rawLog;
+    refreshLiveResults();
     for (QGraphicsItem *item : scene()->items()) {
         if (item->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
             static_cast<EmbeddedPlotGraphicsItem *>(item)->refreshDataset(&m_simulationDataset,
@@ -251,16 +278,32 @@ void SchematicCanvas::setSimulationDataset(const simulation::SimulationDataset &
     }
 }
 
-void SchematicCanvas::refreshCalculatedTables() {
-    m_calcContext =
-        plotting::CalculationEngine::evaluateEquations(m_simulationDataset, m_document.codeBlocks());
-    for (QGraphicsItem *item : scene()->items()) {
-        if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
-            static_cast<ResultTableGraphicsItem *>(item)->refreshResults(&m_simulationDataset,
-                                                                         &m_calcContext);
-        }
-    }
+void SchematicCanvas::setRawSimulationOutput(const QString &rawLog) {
+    m_rawSimulationLog = rawLog;
+    updateLiveRawCards();
+}
+
+void SchematicCanvas::refreshLiveResults() {
+    m_calcContext = plotting::CalculationEngine::buildContext(m_simulationDataset);
     updateLiveVarsCards();
+    updateLiveRawCards();
+}
+
+void SchematicCanvas::updateLiveRawCards() {
+    if (m_rawSimulationLog.isEmpty()) {
+        return;
+    }
+    for (const auto &card : m_document.symbolicCards()) {
+        if (!card.isRawDisplay()) {
+            continue;
+        }
+        const QString filtered = filterRawOutput(m_rawSimulationLog, card.targetFilter);
+        const QString status =
+            (!card.targetFilter.trimmed().isEmpty() && filtered.trimmed().isEmpty())
+                ? tr("No lines matched filter '%1'.").arg(card.targetFilter.trimmed())
+                : QString();
+        setSymbolicCardLiveOutput(card.id, filtered, QString(), QString(), status);
+    }
 }
 
 void SchematicCanvas::updateLiveVarsCards() {
@@ -276,12 +319,11 @@ void SchematicCanvas::updateLiveVarsCards() {
         if (card.analysisType != QStringLiteral("live_vars")) {
             continue;
         }
-        core::ResultTableInstance tempTable;
-        tempTable.title = card.title;
-        tempTable.complexFormat = card.complexFormat;
-        tempTable.precision = card.precision;
-        tempTable.maxSweepRows = 8;
-
+        struct VarQuery {
+            QString label;
+            QString expr;
+        };
+        QList<VarQuery> queries;
         const QStringList rawLines = card.variablesText.split(lineSplitRe, Qt::SkipEmptyParts);
         for (const QString &rawLine : rawLines) {
             const QString trimmed = rawLine.trimmed();
@@ -290,38 +332,35 @@ void SchematicCanvas::updateLiveVarsCards() {
                 continue;
             }
             const auto m = assignRe.match(trimmed);
-            core::ResultTableRow row;
             if (m.hasMatch()) {
-                row.label = m.captured(1).trimmed();
-                row.expression = m.captured(2).trimmed();
+                queries.push_back({m.captured(1).trimmed(), m.captured(2).trimmed()});
             } else {
-                row.label = trimmed;
-                row.expression = trimmed;
+                queries.push_back({trimmed, trimmed});
             }
-            tempTable.rows.push_back(std::move(row));
         }
-
-        const plotting::EvaluatedResultTable eval = plotting::CalculationEngine::evaluateResultTable(
-            tempTable, m_simulationDataset, m_calcContext, true);
+        if (queries.isEmpty()) {
+            for (const auto &ov : m_calcContext.orderedVariables) {
+                queries.push_back({ov.name, ov.name});
+            }
+        }
 
         QStringList outLines;
-        if (!eval.isSweepTable) {
-            for (const auto &r : eval.rows) {
-                if (r.size() >= 2) {
-                    outLines << QStringLiteral("%1 = %2").arg(r.at(0), r.at(1));
-                } else if (!r.isEmpty()) {
-                    outLines << r.at(0);
+        QStringList errors;
+        for (const auto &q : queries) {
+            const auto tr = plotting::ExpressionEngine::evaluateInDataset(
+                m_simulationDataset, QString(), q.expr, &m_calcContext.variablesByLowerName);
+            if (!tr.valid) {
+                if (!tr.error.isEmpty()) {
+                    errors << QStringLiteral("%1: %2").arg(q.label, tr.error);
                 }
+                outLines << QStringLiteral("%1 = Error").arg(q.label);
+                continue;
             }
-        } else if (!eval.rows.isEmpty()) {
-            outLines << eval.columnHeaders.join(QStringLiteral("  |  "));
-            for (const auto &r : eval.rows) {
-                outLines << r.join(QStringLiteral("  |  "));
-            }
+            const QString valStr = formatEvaluatedValue(tr, 0, card.complexFormat, card.precision);
+            outLines << QStringLiteral("%1 = %2").arg(q.label, valStr);
         }
 
-        const QString status =
-            eval.errors.isEmpty() ? QString() : eval.errors.join(QStringLiteral("; "));
+        const QString status = errors.isEmpty() ? QString() : errors.join(QStringLiteral("; "));
         setSymbolicCardLiveOutput(card.id, outLines.join(QLatin1Char('\n')), QString(), QString(),
                                   status);
     }
@@ -347,20 +386,25 @@ void SchematicCanvas::addEmbeddedPlot(const QJsonObject &figureJson) {
     m_undoStack->push(new AddEmbeddedPlotCommand(this, std::move(ep)));
 }
 
+void SchematicCanvas::resizeEmbeddedPlot(const QString &plotId, const QSizeF &newSize) {
+    const auto *ep = m_document.findEmbeddedPlot(plotId);
+    if (!ep) {
+        return;
+    }
+    const QSizeF clamped(std::max<qreal>(180.0, newSize.width()),
+                         std::max<qreal>(120.0, newSize.height()));
+    if (ep->size == clamped) {
+        return;
+    }
+    m_undoStack->push(new ResizeEmbeddedPlotCommand(this, plotId, ep->size, clamped));
+}
+
 void SchematicCanvas::addCodeBlockAtSuggestedPos(core::CodeBlockInstance block) {
     if (block.id.isEmpty()) {
         block.id = core::SchematicDocument::generateId(QStringLiteral("code"));
     }
     block.position = suggestItemPosition(QPointF(-120.0, 120.0), true, 40.0);
     m_undoStack->push(new AddCodeBlockCommand(this, std::move(block)));
-}
-
-void SchematicCanvas::addResultTableAtSuggestedPos(core::ResultTableInstance table) {
-    if (table.id.isEmpty()) {
-        table.id = core::SchematicDocument::generateId(QStringLiteral("table"));
-    }
-    table.position = suggestItemPosition(QPointF(160.0, 80.0), false, 40.0);
-    m_undoStack->push(new AddResultTableCommand(this, std::move(table)));
 }
 
 void SchematicCanvas::addSymbolicCard(core::SymbolicCardInstance card) {
@@ -408,7 +452,8 @@ void SchematicCanvas::updateSymbolicCardInstance(const core::SymbolicCardInstanc
         existing->texPreamble == next.texPreamble && existing->showFrame == next.showFrame &&
         existing->complexFormat == next.complexFormat && existing->precision == next.precision &&
         existing->cachedSvg == next.cachedSvg && existing->cachedSvgHash == next.cachedSvgHash &&
-        existing->runtimeStatus == next.runtimeStatus && existing->position == next.position) {
+        existing->runtimeStatus == next.runtimeStatus && existing->position == next.position &&
+        existing->size == next.size) {
         return;
     }
     m_undoStack->push(new EditSymbolicCardCommand(this, updated.id, *existing, next, mergeable));
@@ -500,15 +545,6 @@ QString SchematicCanvas::selectedCodeBlockId() const {
     return {};
 }
 
-QString SchematicCanvas::selectedResultTableId() const {
-    for (QGraphicsItem *item : scene()->selectedItems()) {
-        if (item->type() == static_cast<int>(ItemKind::ResultTable)) {
-            return static_cast<ResultTableGraphicsItem *>(item)->tableId();
-        }
-    }
-    return {};
-}
-
 QString SchematicCanvas::selectedSymbolicCardId() const {
     for (QGraphicsItem *item : scene()->selectedItems()) {
         if (item->type() == static_cast<int>(ItemKind::SymbolicCard)) {
@@ -568,7 +604,6 @@ void SchematicCanvas::deleteSelected() {
     QList<core::NetLabel> labels;
     QList<core::EmbeddedPlotInstance> embeddedPlots;
     QList<core::CodeBlockInstance> codeBlocks;
-    QList<core::ResultTableInstance> resultTables;
     QList<core::SymbolicCardInstance> symbolicCards;
     QSet<QString> seenLabelIds;
 
@@ -604,9 +639,6 @@ void SchematicCanvas::deleteSelected() {
         case ItemKind::CodeBlock:
             codeBlocks.push_back(static_cast<CodeBlockGraphicsItem *>(item)->instance());
             break;
-        case ItemKind::ResultTable:
-            resultTables.push_back(static_cast<ResultTableGraphicsItem *>(item)->instance());
-            break;
         case ItemKind::SymbolicCard:
             symbolicCards.push_back(static_cast<SymbolicCardGraphicsItem *>(item)->instance());
             break;
@@ -617,11 +649,10 @@ void SchematicCanvas::deleteSelected() {
     }
 
     if (!comps.isEmpty() || !wires.isEmpty() || !labels.isEmpty() || !embeddedPlots.isEmpty() ||
-        !codeBlocks.isEmpty() || !resultTables.isEmpty() || !symbolicCards.isEmpty()) {
+        !codeBlocks.isEmpty() || !symbolicCards.isEmpty()) {
         m_undoStack->push(new DeleteItemsCommand(this, std::move(comps), std::move(wires),
                                                  std::move(labels), std::move(embeddedPlots),
-                                                 std::move(codeBlocks), std::move(resultTables),
-                                                 std::move(symbolicCards)));
+                                                 std::move(codeBlocks), std::move(symbolicCards)));
     }
 }
 
@@ -670,21 +701,6 @@ void SchematicCanvas::updateCodeBlockInstance(const core::CodeBlockInstance &upd
     m_undoStack->push(new EditCodeBlockCommand(this, updated.id, *cb, updated, mergeable));
 }
 
-void SchematicCanvas::updateResultTableInstance(const core::ResultTableInstance &updated,
-                                                bool mergeable) {
-    const auto *rt = m_document.findResultTable(updated.id);
-    if (!rt) {
-        return;
-    }
-    if (rt->title == updated.title && rt->defaultAnalysis == updated.defaultAnalysis &&
-        rt->complexFormat == updated.complexFormat && rt->precision == updated.precision &&
-        rt->maxSweepRows == updated.maxSweepRows && rt->position == updated.position &&
-        rt->size == updated.size && resultTableRowsEqual(rt->rows, updated.rows)) {
-        return;
-    }
-    m_undoStack->push(new EditResultTableCommand(this, updated.id, *rt, updated, mergeable));
-}
-
 void SchematicCanvas::updateLabelName(const QString &labelId, const QString &name, bool mergeable) {
     const auto *lbl = m_document.findLabel(labelId);
     if (!lbl || lbl->name == name || name.trimmed().isEmpty()) {
@@ -722,9 +738,8 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
     scene()->blockSignals(true);
     scene()->clear();
 
-    // Evaluate equations once up front so both embedded plots and result tables receive fresh data
-    m_calcContext =
-        plotting::CalculationEngine::evaluateEquations(m_simulationDataset, m_document.codeBlocks());
+    // Seed simulator-native measurements once up front for embedded plots & live displays
+    m_calcContext = plotting::CalculationEngine::buildContext(m_simulationDataset);
 
     for (const auto &wire : m_document.wires()) {
         auto *wItem = new WireGraphicsItem(wire, m_gridStep);
@@ -783,15 +798,6 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
         }
     }
 
-    for (const auto &rt : m_document.resultTables()) {
-        auto *rtItem =
-            new ResultTableGraphicsItem(rt, &m_simulationDataset, &m_calcContext, m_gridStep, false);
-        scene()->addItem(rtItem);
-        if (preserveSelectionIds.contains(rt.id)) {
-            rtItem->setSelected(true);
-        }
-    }
-
     for (const auto &sc : m_document.symbolicCards()) {
         auto *scItem = new SymbolicCardGraphicsItem(sc, m_gridStep, false);
         scene()->addItem(scItem);
@@ -803,6 +809,7 @@ void SchematicCanvas::rebuildScene(const QSet<QString> &preserveSelectionIds) {
     rebuildJunctions();
     scene()->blockSignals(false);
     updateLiveVarsCards();
+    updateLiveRawCards();
 
     if (hadGhost && m_mode == EditorMode::PlaceComponent) {
         updateGhostComponent(ghostPos);

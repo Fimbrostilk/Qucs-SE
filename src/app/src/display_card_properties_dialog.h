@@ -19,6 +19,7 @@ class DisplayCardPropertiesDialog : public QDialog {
 
 public:
     explicit DisplayCardPropertiesDialog(const core::SymbolicCardInstance &instance,
+                                         const QString &activeEngineId = QStringLiteral("ngspice"),
                                          QWidget *parent = nullptr);
 
     core::SymbolicCardInstance resultInstance() const;

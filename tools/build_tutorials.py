@@ -498,14 +498,14 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
 
 
 # =============================================================================
-# Tutorial 03: NGSpice Calculations — Complex Impedance, Equations & Results Table
+# Tutorial 03: NGSpice Calculations — Complex Impedance & .control Results
 # =============================================================================
 def build_tutorial_03(lang: str) -> Dict[str, Any]:
     es = lang == "es"
     title = (
         "03 — NGSpice: Cálculos e Impedancia"
         if es
-        else "03 — NGSpice: Equations & Impedance"
+        else "03 — NGSpice: Calculations & Impedance"
     )
     tex_theory = (
         r"""\textbf{Medición de Impedancia Compleja en AC ($f = 5\,\mathrm{kHz}$):}\\
@@ -513,14 +513,14 @@ La resistencia derivadora $R_3 = 100\,\Omega$ permite medir la corriente total d
 \[
 I_{\mathrm{tot}} = \frac{V_{\mathrm{ch2}}}{R_3}, \qquad Z_{\mathrm{eq}} = \frac{V_{\mathrm{ch1}} - V_{\mathrm{ch2}}}{I_{\mathrm{tot}}}
 \]
-Usa un bloque \textbf{Equations (\texttt{fx})} para definir fórmulas post-simulación y muéstralas automáticamente en \textbf{Results Table (\texttt{$\Sigma$})} o en \textbf{Live Variables} al presionar \texttt{F5}."""
+Calcula las variables directamente en un bloque \textbf{SPICE Code} (\texttt{.control}/\texttt{let}/\texttt{print}) y muéstralas con \textbf{Results Display} (\texttt{Variables} o \texttt{Raw Output}) al presionar \texttt{F5}."""
         if es
         else r"""\textbf{AC Complex Impedance Measurement ($f = 5\,\mathrm{kHz}$):}\\
 The shunt resistor $R_3 = 100\,\Omega$ senses total circuit current from node \texttt{ch2}:
 \[
 I_{\mathrm{tot}} = \frac{V_{\mathrm{ch2}}}{R_3}, \qquad Z_{\mathrm{eq}} = \frac{V_{\mathrm{ch1}} - V_{\mathrm{ch2}}}{I_{\mathrm{tot}}}
 \]
-Use an \textbf{Equations (\texttt{fx})} block to define post-simulation math and display complex results in polar/rectangular form via \textbf{Results Table (\texttt{$\Sigma$})} or \textbf{Live Variables} on \texttt{F5}."""
+Compute variables directly inside a native \textbf{SPICE Code} block (\texttt{.control}/\texttt{let}/\texttt{print}) and display them in \textbf{Results Display} (\texttt{Variables} or \texttt{Raw Output}) on \texttt{F5}."""
     )
 
     return {
@@ -561,58 +561,39 @@ Use an \textbf{Equations (\texttt{fx})} block to define post-simulation math and
         "codeBlocks": [
             make_code_block(
                 "code-sim",
-                "Análisis AC" if es else "AC Analysis",
+                "Control NGSpice e Impedancia" if es else "NGSpice Control & Impedance",
                 "spice_code",
-                ".ac lin 1 5k 5k\n.tran 1u 600u",
+                ".control\nac lin 1 5k 5k\nlet i_tot = v(ch2) / 100\nlet z_eq = (v(ch1) - v(ch2)) / i_tot\nprint i_tot z_eq\nwrite qucsse_sim.raw\ntran 1u 600u\nset appendwrite\nwrite qucsse_sim.raw\n.endc",
                 160,
                 -140,
                 0,
             ),
-            make_code_block(
-                "code-eq",
-                "Ecuaciones" if es else "Equations",
-                "equations",
-                "I_tot = ac.v(ch2) / 100\nZ_eq = (ac.v(ch1) - ac.v(ch2)) / I_tot",
-                160,
-                -40,
-                1,
-            ),
-        ],
-        "resultTables": [
-            {
-                "id": "table-imp",
-                "title": "Impedancia a 5 kHz (F5)" if es else "Impedance @ 5 kHz (F5)",
-                "x": 160,
-                "y": 80,
-                "width": 360.0,
-                "height": 140.0,
-                "defaultAnalysis": "ac",
-                "complexFormat": "both",
-                "precision": 4,
-                "maxSweepRows": 8,
-                "rows": [
-                    {"label": "I_tot", "expression": "I_tot", "unit": "A"},
-                    {"label": "Z_eq", "expression": "Z_eq", "unit": "Ω"},
-                ],
-            }
         ],
         "symbolicCards": [
             {
                 **make_live_card(
                     "live-imp",
-                    "Live Variables (F5)",
+                    "Impedancia a 5 kHz (F5)" if es else "Impedance @ 5 kHz (F5)",
                     "live_vars",
                     160,
-                    240,
-                    variables_text="Z_eq = (ac.v(ch1) - ac.v(ch2)) / (ac.v(ch2) / 100)",
+                    100,
+                    variables_text="i_tot\nz_eq",
                     complex_format="both",
                     precision=4,
                 ),
-                "summaryText": "Z_eq = 2.356k ∠ -32.32°  (1.991k - j1.259k)",
+                "summaryText": "i_tot = 1.061 m ∠ 32.32°  (896.8 u + j567.3 u)\nz_eq = 2.356k ∠ -32.32°  (1.991k - j1.259k)",
             },
+            make_live_card(
+                "live-raw-imp",
+                "Salida Cruda NGSpice (F5)" if es else "Raw NGSpice Output (F5)",
+                "live_raw",
+                160,
+                220,
+                target_filter="z_eq",
+            ),
             make_tex_card(
                 "tex-imp",
-                "Cálculos e Impedancia" if es else "Equations & Impedance",
+                "Cálculos e Impedancia" if es else "Calculations & Impedance",
                 tex_theory,
                 -240,
                 200,

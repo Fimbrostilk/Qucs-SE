@@ -165,45 +165,6 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
         root.insert(QStringLiteral("embeddedPlots"), epArr);
     }
 
-    if (!doc.resultTables().isEmpty()) {
-        QJsonArray rtArr;
-        for (const auto &rt : doc.resultTables()) {
-            QJsonObject ro;
-            ro.insert(QStringLiteral("id"), rt.id);
-            ro.insert(QStringLiteral("title"), rt.title);
-            ro.insert(QStringLiteral("x"), rt.position.x());
-            ro.insert(QStringLiteral("y"), rt.position.y());
-            ro.insert(QStringLiteral("width"), rt.size.width());
-            ro.insert(QStringLiteral("height"), rt.size.height());
-            if (!rt.defaultAnalysis.isEmpty()) {
-                ro.insert(QStringLiteral("defaultAnalysis"), rt.defaultAnalysis);
-            }
-            ro.insert(QStringLiteral("complexFormat"), complexFormatToString(rt.complexFormat));
-            ro.insert(QStringLiteral("precision"), rt.precision);
-            ro.insert(QStringLiteral("maxSweepRows"), rt.maxSweepRows);
-
-            QJsonArray rowsArr;
-            for (const auto &row : rt.rows) {
-                QJsonObject rObj;
-                if (!row.label.isEmpty()) {
-                    rObj.insert(QStringLiteral("label"), row.label);
-                }
-                rObj.insert(QStringLiteral("expression"), row.expression);
-                if (!row.unit.isEmpty()) {
-                    rObj.insert(QStringLiteral("unit"), row.unit);
-                }
-                if (row.complexFormat != ComplexFormat::Auto) {
-                    rObj.insert(QStringLiteral("complexFormat"),
-                                complexFormatToString(row.complexFormat));
-                }
-                rowsArr.append(rObj);
-            }
-            ro.insert(QStringLiteral("rows"), rowsArr);
-            rtArr.append(ro);
-        }
-        root.insert(QStringLiteral("resultTables"), rtArr);
-    }
-
     if (!doc.symbolicCards().isEmpty()) {
         QJsonArray scArr;
         for (const auto &sc : doc.symbolicCards()) {
@@ -265,6 +226,10 @@ QJsonObject SchematicSerializer::toJsonObject(const SchematicDocument &doc) {
             }
             so.insert(QStringLiteral("x"), sc.position.x());
             so.insert(QStringLiteral("y"), sc.position.y());
+            if (sc.size.isValid() && sc.size.width() > 0.0 && sc.size.height() > 0.0) {
+                so.insert(QStringLiteral("width"), sc.size.width());
+                so.insert(QStringLiteral("height"), sc.size.height());
+            }
             scArr.append(so);
         }
         root.insert(QStringLiteral("symbolicCards"), scArr);
@@ -371,6 +336,27 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         cb.title = bo.value(QStringLiteral("title")).toString(QStringLiteral("SPICE Directives"));
         cb.kind = bo.value(QStringLiteral("kind")).toString(QStringLiteral("spice_code"));
         cb.code = bo.value(QStringLiteral("code")).toString();
+        if (cb.kind == QStringLiteral("equations")) {
+            // Migrate legacy Equations blocks into commented SPICE code blocks so no text is lost.
+            cb.kind = QStringLiteral("spice_code");
+            QStringList commented;
+            commented << QStringLiteral("* [Migrated legacy Equations block — use native SPICE .control / .meas]");
+            const QStringList lines = cb.code.split(QLatin1Char('\n'));
+            for (const QString &raw : lines) {
+                QString line = raw;
+                if (line.endsWith(QLatin1Char('\r'))) {
+                    line.chop(1);
+                }
+                if (line.trimmed().isEmpty()) {
+                    commented << QString();
+                } else if (line.trimmed().startsWith(QLatin1Char('*'))) {
+                    commented << line;
+                } else {
+                    commented << QStringLiteral("* %1").arg(line);
+                }
+            }
+            cb.code = commented.join(QLatin1Char('\n'));
+        }
         cb.position = QPointF(bo.value(QStringLiteral("x")).toDouble(),
                               bo.value(QStringLiteral("y")).toDouble());
         cb.showCode = bo.value(QStringLiteral("showCode")).toBool(true);
@@ -445,33 +431,44 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         doc.addEmbeddedPlot(std::move(ep));
     }
 
+    // Migrate legacy `resultTables` into unified `live_vars` Results Display cards.
     for (const QJsonValue &val : obj.value(QStringLiteral("resultTables")).toArray()) {
         const QJsonObject ro = val.toObject();
-        ResultTableInstance rt;
-        rt.id = ro.value(QStringLiteral("id")).toString();
-        rt.title = ro.value(QStringLiteral("title")).toString(QStringLiteral("Calculations"));
-        rt.position = QPointF(ro.value(QStringLiteral("x")).toDouble(),
+        SymbolicCardInstance sc;
+        sc.id = ro.value(QStringLiteral("id")).toString();
+        sc.title = ro.value(QStringLiteral("title")).toString(QStringLiteral("Results Display"));
+        sc.analysisType = QStringLiteral("live_vars");
+        sc.position = QPointF(ro.value(QStringLiteral("x")).toDouble(),
                               ro.value(QStringLiteral("y")).toDouble());
-        rt.size = QSizeF(ro.value(QStringLiteral("width")).toDouble(340.0),
-                         ro.value(QStringLiteral("height")).toDouble(170.0));
-        rt.defaultAnalysis = ro.value(QStringLiteral("defaultAnalysis")).toString();
-        rt.complexFormat = complexFormatFromString(
-            ro.value(QStringLiteral("complexFormat")).toString(), ComplexFormat::Polar);
-        rt.precision = std::clamp(ro.value(QStringLiteral("precision")).toInt(4), 2, 8);
-        rt.maxSweepRows = std::clamp(ro.value(QStringLiteral("maxSweepRows")).toInt(8), 1, 50);
+        const double w = ro.value(QStringLiteral("width")).toDouble(0.0);
+        const double h = ro.value(QStringLiteral("height")).toDouble(0.0);
+        if (w > 0.0 && h > 0.0) {
+            sc.size = QSizeF(w, h);
+        }
+        sc.complexFormat = complexFormatFromString(
+            ro.value(QStringLiteral("complexFormat")).toString(), ComplexFormat::Both);
+        sc.precision = std::clamp(ro.value(QStringLiteral("precision")).toInt(4), 2, 8);
+        const QString defAnalysis = ro.value(QStringLiteral("defaultAnalysis")).toString().trimmed();
+        QStringList varLines;
         for (const QJsonValue &rv : ro.value(QStringLiteral("rows")).toArray()) {
             const QJsonObject rObj = rv.toObject();
-            ResultTableRow row;
-            row.label = rObj.value(QStringLiteral("label")).toString();
-            row.expression = rObj.value(QStringLiteral("expression")).toString();
-            row.unit = rObj.value(QStringLiteral("unit")).toString();
-            row.complexFormat = complexFormatFromString(
-                rObj.value(QStringLiteral("complexFormat")).toString(), ComplexFormat::Auto);
-            if (!row.expression.trimmed().isEmpty()) {
-                rt.rows.push_back(std::move(row));
+            const QString label = rObj.value(QStringLiteral("label")).toString().trimmed();
+            QString expr = rObj.value(QStringLiteral("expression")).toString().trimmed();
+            if (expr.isEmpty()) {
+                continue;
+            }
+            if (!defAnalysis.isEmpty() && !expr.contains(QLatin1Char('.')) &&
+                expr.contains(QLatin1Char('('))) {
+                expr = QStringLiteral("%1.%2").arg(defAnalysis, expr);
+            }
+            if (!label.isEmpty() && label.compare(expr, Qt::CaseInsensitive) != 0) {
+                varLines << QStringLiteral("%1 = %2").arg(label, expr);
+            } else {
+                varLines << expr;
             }
         }
-        doc.addResultTable(std::move(rt));
+        sc.variablesText = varLines.join(QLatin1Char('\n'));
+        doc.addSymbolicCard(std::move(sc));
     }
 
     for (const QJsonValue &val : obj.value(QStringLiteral("symbolicCards")).toArray()) {
@@ -510,6 +507,11 @@ std::optional<SchematicDocument> SchematicSerializer::fromJsonObject(const QJson
         sc.cachedSvgHash = so.value(QStringLiteral("cachedSvgHash")).toString();
         sc.position = QPointF(so.value(QStringLiteral("x")).toDouble(),
                               so.value(QStringLiteral("y")).toDouble());
+        const double scW = so.value(QStringLiteral("width")).toDouble(0.0);
+        const double scH = so.value(QStringLiteral("height")).toDouble(0.0);
+        if (scW > 0.0 && scH > 0.0) {
+            sc.size = QSizeF(scW, scH);
+        }
         doc.addSymbolicCard(std::move(sc));
     }
 

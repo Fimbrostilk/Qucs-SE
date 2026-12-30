@@ -335,39 +335,78 @@ private slots:
         QVERIFY(!net.netlist.contains(QStringLiteral(".op")));
     }
 
-    void equationsBlockNotEmittedAndResultTableRoundTrips() {
+    void legacyEquationsAndResultTablesMigrateCleanlyAndDisplaySizeRoundTrips() {
         qucsse::core::SymbolLibrary lib;
         QVERIFY(lib.loadDefaultSearchPaths() >= 33);
 
-        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
-        qucsse::core::CodeBlockInstance eq;
-        eq.id = QStringLiteral("eq-1");
-        eq.title = QStringLiteral("Equations");
-        eq.kind = QStringLiteral("equations");
-        eq.code = QStringLiteral("Z = ac.v(in) / (ac.v(out)/100)");
-        doc.addCodeBlock(eq);
-
-        qucsse::core::ResultTableInstance rt;
-        rt.id = QStringLiteral("tbl-1");
-        rt.title = QStringLiteral("Impedance");
-        rt.position = QPointF(180, 40);
-        rt.complexFormat = qucsse::core::ComplexFormat::Both;
-        rt.precision = 4;
-        rt.rows.push_back({QStringLiteral("Z"), QStringLiteral("Z"), QStringLiteral("Ω"),
-                           qucsse::core::ComplexFormat::Polar});
-        doc.addResultTable(rt);
-
-        const auto net = qucsse::core::NetlistGenerator::generate(doc, lib);
-        QVERIFY(!net.netlist.contains(QStringLiteral("ac.v(in)")));
+        // 1. Legacy .qse.json with `equations` code block & `resultTables` migrates cleanly
+        const QByteArray legacyJson = R"JSON({
+            "schemaVersion": 1,
+            "title": "Legacy Circuit",
+            "gridStep": 20,
+            "components": [],
+            "wires": [],
+            "labels": [],
+            "codeBlocks": [
+                {
+                    "id": "eq-1",
+                    "title": "Equations",
+                    "kind": "equations",
+                    "code": "I_tot = ac.v(ch2)/100\nZ = ac.v(ch1)/I_tot",
+                    "x": 100,
+                    "y": 40
+                }
+            ],
+            "resultTables": [
+                {
+                    "id": "tbl-1",
+                    "title": "Impedance",
+                    "x": 180,
+                    "y": 40,
+                    "width": 360,
+                    "height": 150,
+                    "defaultAnalysis": "ac",
+                    "complexFormat": "both",
+                    "precision": 4,
+                    "rows": [
+                        { "label": "Z", "expression": "v(out)", "unit": "Ω" }
+                    ]
+                }
+            ]
+        })JSON";
 
         QString err;
+        const auto migrated = qucsse::core::SchematicSerializer::fromJsonBytes(legacyJson, &err);
+        QVERIFY2(migrated.has_value(), qPrintable(err));
+        QCOMPARE(migrated->codeBlocks().size(), 1);
+        QCOMPARE(migrated->codeBlocks().first().kind, QStringLiteral("spice_code"));
+        QVERIFY(migrated->codeBlocks().first().code.contains(QStringLiteral("* I_tot = ac.v(ch2)/100")));
+        QCOMPARE(migrated->symbolicCards().size(), 1);
+        QCOMPARE(migrated->symbolicCards().first().analysisType, QStringLiteral("live_vars"));
+        QCOMPARE(migrated->symbolicCards().first().title, QStringLiteral("Impedance"));
+        QCOMPARE(migrated->symbolicCards().first().size, QSizeF(360.0, 150.0));
+        QVERIFY(migrated->symbolicCards().first().variablesText.contains(QStringLiteral("Z = ac.v(out)")));
+
+        // 2. Unified `live_raw` Results Display & explicit user size round-trip
+        auto doc = qucsse::core::SchematicDocument::createStarterRcFilter();
+        qucsse::core::SymbolicCardInstance rawCard;
+        rawCard.id = QStringLiteral("raw-1");
+        rawCard.title = QStringLiteral("Raw Output");
+        rawCard.analysisType = QStringLiteral("live_raw");
+        rawCard.targetFilter = QStringLiteral("z_eq");
+        rawCard.size = QSizeF(420.0, 210.0);
+        rawCard.position = QPointF(160.0, 100.0);
+        doc.addSymbolicCard(rawCard);
+
         const QByteArray bytes = qucsse::core::SchematicSerializer::toJsonBytes(doc);
         const auto restored = qucsse::core::SchematicSerializer::fromJsonBytes(bytes, &err);
         QVERIFY2(restored.has_value(), qPrintable(err));
-        QCOMPARE(restored->resultTables().size(), 1);
-        QCOMPARE(restored->resultTables().first().title, QStringLiteral("Impedance"));
-        QCOMPARE(restored->resultTables().first().rows.size(), 1);
-        QCOMPARE(restored->resultTables().first().rows.first().unit, QStringLiteral("Ω"));
+        const auto *restoredCard = restored->findSymbolicCard(QStringLiteral("raw-1"));
+        QVERIFY(restoredCard != nullptr);
+        QVERIFY(restoredCard->isRawDisplay());
+        QVERIFY(restoredCard->isLiveDisplay());
+        QCOMPARE(restoredCard->targetFilter, QStringLiteral("z_eq"));
+        QCOMPARE(restoredCard->size, QSizeF(420.0, 210.0));
     }
 
     void symbolicCardRoundTripsWithCompressedSvgCache() {

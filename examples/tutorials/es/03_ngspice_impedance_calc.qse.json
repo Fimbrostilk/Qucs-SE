@@ -1,28 +1,16 @@
 {
     "codeBlocks": [
         {
-            "code": ".ac lin 1 5k 5k\n.tran 1u 600u",
+            "code": ".control\nac lin 1 5k 5k\nlet i_tot = v(ch2) / 100\nlet z_eq = (v(ch1) - v(ch2)) / i_tot\nprint i_tot z_eq\nwrite qucsse_sim.raw\ntran 1u 600u\nset appendwrite\nwrite qucsse_sim.raw\n.endc",
             "enabled": true,
             "id": "code-sim",
             "kind": "spice_code",
             "order": 0,
             "placement": "footer",
             "showCode": true,
-            "title": "Análisis AC",
+            "title": "Control NGSpice e Impedancia",
             "x": 160,
             "y": -140
-        },
-        {
-            "code": "I_tot = ac.v(ch2) / 100\nZ_eq = (ac.v(ch1) - ac.v(ch2)) / I_tot",
-            "enabled": true,
-            "id": "code-eq",
-            "kind": "equations",
-            "order": 1,
-            "placement": "footer",
-            "showCode": true,
-            "title": "Ecuaciones",
-            "x": 160,
-            "y": -40
         }
     ],
     "components": [
@@ -158,32 +146,6 @@
             "y": 100
         }
     ],
-    "resultTables": [
-        {
-            "complexFormat": "both",
-            "defaultAnalysis": "ac",
-            "height": 140,
-            "id": "table-imp",
-            "maxSweepRows": 8,
-            "precision": 4,
-            "rows": [
-                {
-                    "expression": "I_tot",
-                    "label": "I_tot",
-                    "unit": "A"
-                },
-                {
-                    "expression": "Z_eq",
-                    "label": "Z_eq",
-                    "unit": "Ω"
-                }
-            ],
-            "title": "Impedancia a 5 kHz (F5)",
-            "width": 360,
-            "x": 160,
-            "y": 80
-        }
-    ],
     "schemaVersion": 1,
     "simulationEngine": "ngspice",
     "symbolicCards": [
@@ -195,12 +157,27 @@
             "nodeNeg": "0",
             "precision": 4,
             "removePortSources": true,
-            "summaryText": "Z_eq = 2.356k ∠ -32.32°  (1.991k - j1.259k)",
+            "showFrame": true,
+            "summaryText": "i_tot = 1.061 m ∠ 32.32°  (896.8 u + j567.3 u)\nz_eq = 2.356k ∠ -32.32°  (1.991k - j1.259k)",
             "symbolicValues": true,
-            "title": "Live Variables (F5)",
-            "variablesText": "Z_eq = (ac.v(ch1) - ac.v(ch2)) / (ac.v(ch2) / 100)",
+            "title": "Impedancia a 5 kHz (F5)",
+            "variablesText": "i_tot\nz_eq",
             "x": 160,
-            "y": 240
+            "y": 100
+        },
+        {
+            "analysisType": "live_raw",
+            "id": "live-raw-imp",
+            "inNeg": "0",
+            "nodeNeg": "0",
+            "removePortSources": true,
+            "showFrame": true,
+            "summaryText": "",
+            "symbolicValues": true,
+            "targetFilter": "z_eq",
+            "title": "Salida Cruda NGSpice (F5)",
+            "x": 160,
+            "y": 220
         },
         {
             "analysisType": "tex_block",

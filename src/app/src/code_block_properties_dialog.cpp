@@ -50,15 +50,13 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
     auto *form = new QFormLayout(metaGroup);
 
     m_titleEdit = new QLineEdit(instance.title, metaGroup);
-    m_titleEdit->setPlaceholderText(tr("e.g. Simulation, Equations, Parameters, Models"));
+    m_titleEdit->setPlaceholderText(tr("e.g. Simulation, Control Script, Parameters, Models"));
     form->addRow(tr("Title:"), m_titleEdit);
 
     m_kindCombo = new QComboBox(metaGroup);
     m_kindCombo->addItem(tr("SPICE Directives (NGSpice / Xyce / SpiceOpus)"),
                          QStringLiteral("spice_code"));
     m_kindCombo->addItem(tr("Lcapy Symbolic Box (Python / Lcapy)"), QStringLiteral("lcapy_code"));
-    m_kindCombo->addItem(tr("Equations Block (post-simulation math — Qucs-S style)"),
-                         QStringLiteral("equations"));
     const int kIdx = m_kindCombo->findData(instance.kind);
     if (kIdx >= 0) {
         m_kindCombo->setCurrentIndex(kIdx);
@@ -143,7 +141,6 @@ CodeBlockPropertiesDialog::CodeBlockPropertiesDialog(const core::CodeBlockInstan
     m_codeEditor->setText(instance.code);
     auto modeForKind = [](const QString &kind) {
         if (kind == QStringLiteral("lcapy_code")) return QStringLiteral("Python");
-        if (kind == QStringLiteral("equations")) return QStringLiteral("Equations");
         return QStringLiteral("SPICE");
     };
     m_codeEditor->setHighlightingMode(modeForKind(instance.kind));

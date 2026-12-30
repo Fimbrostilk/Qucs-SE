@@ -5,6 +5,7 @@
 #include "qucsse/plotting/trace_measurements.h"
 
 #include <QFont>
+#include <QFontMetricsF>
 #include <QObject>
 #include <QPainter>
 #include <QPainterPath>
@@ -657,7 +658,8 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
     }
 
     if (config.plotType == PlotType::Polar || config.plotType == PlotType::Smith) {
-        layout = detail::renderPolarOrSmith(painter, targetRect, config, evaluated, colors);
+        layout =
+            detail::renderPolarOrSmith(painter, targetRect, config, evaluated, colors, cursors);
         painter->restore();
         return layout;
     }
@@ -722,6 +724,16 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         drawPaneTraces(painter, pr, p, paneCfg, evaluated, layout);
         drawPaneCursors(painter, pr, p, evaluated, layout, colors, cursors, tickFont);
 
+        if (paneCfg.traces.isEmpty()) {
+            QColor hintCol = colors.text;
+            hintCol.setAlphaF(0.45);
+            painter->setFont(tickFont);
+            painter->setPen(hintCol);
+            painter->drawText(
+                pr, Qt::AlignCenter,
+                QObject::tr("Double-click a vector or enter an expression to plot."));
+        }
+
         if (!zoomSelectionRect.isNull() && zoomSelectionRect.intersects(pr)) {
             QColor zCol = colors.cursor1;
             zCol.setAlphaF(0.18);
@@ -735,6 +747,57 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         drawPaneAxesAndLabels(painter, targetRect, pr, p, paneCount, leftMargin, config, layout,
                               colors, xMajorTicks, yMajorTicks, tickFont, labelFont);
         detail::drawLegendBox(painter, pr, paneCfg, colors, tickFont, 8.0);
+    }
+
+    // Draw persistent Qucs-S style curve markers on top of panes/axes so callouts stay legible
+    for (int mi = 0; mi < config.markers.size(); ++mi) {
+        const auto &mk = config.markers.at(mi);
+        const int p = mk.paneIndex;
+        const int t = mk.traceIndex;
+        if (p < 0 || p >= paneCount || p >= evaluated.panes.size()) {
+            continue;
+        }
+        const auto &paneCfg = config.panes.at(p);
+        const auto &evalPane = evaluated.panes.at(p);
+        if (t < 0 || t >= paneCfg.traces.size() || t >= evalPane.traces.size()) {
+            continue;
+        }
+        const auto &trCfg = paneCfg.traces.at(t);
+        const auto &trEval = evalPane.traces.at(t);
+        if (!trCfg.visible || !trEval.valid || trEval.x.isEmpty()) {
+            continue;
+        }
+
+        double yVal = 0.0;
+        if (!TraceMeasurements::sampleAtX(trEval, mk.xValue, yVal) || !std::isfinite(yVal)) {
+            continue;
+        }
+        if ((layout.xLog && mk.xValue <= 0.0) || (layout.yLogs.at(p) && yVal <= 0.0)) {
+            continue;
+        }
+
+        const QRectF &pr = layout.paneRects.at(p);
+        const qreal sx = layout.dataToScreenX(mk.xValue, pr);
+        const qreal sy = layout.dataToScreenY(yVal, p);
+        if (sx < pr.left() - 2.0 || sx > pr.right() + 2.0 ||
+            sy < pr.top() - 2.0 || sy > pr.bottom() + 2.0) {
+            continue;
+        }
+
+        const QString xUnit = config.xAxis.unit.isEmpty() ? trEval.xUnit : config.xAxis.unit;
+        const QString yUnit = paneCfg.yAxis.unit.isEmpty() ? trEval.yUnit : paneCfg.yAxis.unit;
+        const QString header =
+            mk.customLabel.trimmed().isEmpty() ? trCfg.displayLabel() : mk.customLabel.trimmed();
+        QStringList lines;
+        lines << header
+              << QStringLiteral("X: %1").arg(SiFormatter::format(mk.xValue, xUnit, 4))
+              << QStringLiteral("Y: %1").arg(SiFormatter::format(yVal, yUnit, 4));
+
+        const bool selected = (!cursors.selectedMarkerId.isEmpty() &&
+                               cursors.selectedMarkerId == mk.id);
+        layout.markerHits.push_back(detail::drawMarkerCallout(
+            painter, targetRect, QPointF(sx, sy), mk.labelOffset, lines, trCfg.color, colors,
+            tickFont, mk.id, mi, selected));
     }
 
     painter->restore();

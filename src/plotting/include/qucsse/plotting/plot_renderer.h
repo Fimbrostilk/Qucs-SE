@@ -5,7 +5,9 @@
 #include <QList>
 #include <QPair>
 #include <QPalette>
+#include <QPointF>
 #include <QRectF>
+#include <QString>
 
 class QPainter;
 
@@ -17,6 +19,14 @@ struct CursorOverlayState {
     double x2 = 0.0;
     int activePaneIndex = 0;
     int activeTraceIndex = 0;
+    QString selectedMarkerId;
+};
+
+struct RenderedMarkerHit {
+    QString markerId;
+    int markerIndex = -1;
+    QPointF anchorPos;
+    QRectF boxRect;
 };
 
 struct PlotRenderLayout {
@@ -26,6 +36,10 @@ struct PlotRenderLayout {
     bool xLog = false;
     QList<QPair<double, double>> yRanges;
     QList<bool> yLogs;
+    QList<RenderedMarkerHit> markerHits;
+    QPointF polarCenter;
+    qreal polarRadius = 0.0;
+    double polarMaxMag = 1.0;
 
     double dataToScreenX(double x, const QRectF &paneRect) const;
     double screenToDataX(double sx, const QRectF &paneRect) const;

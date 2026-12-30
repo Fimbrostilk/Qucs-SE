@@ -5,6 +5,7 @@
 #include "qucsse/plotting/plot_model.h"
 #include "qucsse/plotting/plot_renderer.h"
 #include "qucsse/plotting/plot_serializer.h"
+#include "qucsse/plotting/plot_workspace.h"
 #include "qucsse/plotting/si_formatter.h"
 #include "qucsse/plotting/trace_measurements.h"
 
@@ -270,7 +271,7 @@ private slots:
         QCOMPARE(restored->panes.first().traces.first().expression, QStringLiteral("v(out)"));
     }
 
-    void equationsCrossAnalysisComplexImpedanceAndResultTable() {
+    void measurementsMarkersAndManualWorkspace() {
         qucsse::simulation::SimulationDataset ds;
 
         qucsse::simulation::SimulationPlot ac;
@@ -298,42 +299,55 @@ private slots:
         ds.measurements.push_back(
             {QStringLiteral("meas_v"), false, 2.5, {2.5, 0.0}, QStringLiteral("ngspice")});
 
-        qucsse::core::CodeBlockInstance eq;
-        eq.id = QStringLiteral("eq-1");
-        eq.kind = QStringLiteral("equations");
-        eq.code = QStringLiteral(
-            "I_tot = ac.v(ch2) / 100\n"
-            "Z = ac.v(ch1) / I_tot\n"
-            "V_rms = rms(tran.v(out))\n");
-
-        const auto ctx = qucsse::plotting::CalculationEngine::evaluateEquations(ds, {eq});
-        QVERIFY2(ctx.errors.isEmpty(), qPrintable(ctx.errors.join(QStringLiteral("; "))));
-        QVERIFY(ctx.variablesByLowerName.contains(QStringLiteral("z")));
-        const auto zTr = ctx.variablesByLowerName.value(QStringLiteral("z"));
-        QVERIFY(zTr.valid && zTr.isComplex);
+        // 1. Simulator measurements seeded into CalculationContext + cross-analysis expression
+        const auto ctx = qucsse::plotting::CalculationEngine::buildContext(ds);
+        QVERIFY(ctx.variablesByLowerName.contains(QStringLiteral("meas_v")));
+        const auto zTr = qucsse::plotting::ExpressionEngine::evaluateInDataset(
+            ds, QString(), QStringLiteral("ac.v(ch1) / (ac.v(ch2) / 100)"),
+            &ctx.variablesByLowerName);
+        QVERIFY2(zTr.valid && zTr.isComplex, qPrintable(zTr.error));
         QVERIFY(std::abs(zTr.complexY.first().real() - 300.0) < 1e-6);
         QVERIFY(std::abs(zTr.complexY.first().imag() + 400.0) < 1e-6);
 
-        qucsse::core::ResultTableInstance tbl;
-        tbl.title = QStringLiteral("Impedance");
-        tbl.complexFormat = qucsse::core::ComplexFormat::Both;
-        tbl.precision = 4;
-        tbl.rows = {
-            {QStringLiteral("Z"), QStringLiteral("Z"), QStringLiteral("Ω"),
-             qucsse::core::ComplexFormat::Auto},
-            {QStringLiteral("Vrms"), QStringLiteral("V_rms"), QStringLiteral("V"),
-             qucsse::core::ComplexFormat::Auto},
-            {QStringLiteral("Meas"), QStringLiteral("meas_v"), QStringLiteral("V"),
-             qucsse::core::ComplexFormat::Auto},
-        };
-        const auto evalTbl = qucsse::plotting::CalculationEngine::evaluateResultTable(tbl, ds, ctx);
-        QVERIFY(!evalTbl.isSweepTable);
-        QCOMPARE(evalTbl.rows.size(), 3);
-        QVERIFY(evalTbl.rows.at(0).at(1).contains(QStringLiteral("500 Ω")));
-        QVERIFY(evalTbl.rows.at(0).at(1).contains(QStringLiteral("-53.13°")));
-        QVERIFY(evalTbl.rows.at(0).at(1).contains(QStringLiteral("300 - j400")));
-        QVERIFY(qucsse::plotting::CalculationEngine::toLatexTabular(evalTbl, tbl.title)
-                    .contains(QStringLiteral("\\begin{tabular}")));
+        // 2. PlotMarker persistence & rendering hitboxes
+        const QPalette pal;
+        auto fig = qucsse::plotting::PlotFigureConfig::createDefaultForPlot(
+            ds.plots.first(), pal, {QStringLiteral("v(out)")});
+        qucsse::plotting::PlotMarker mk;
+        mk.id = QStringLiteral("mk-1");
+        mk.paneIndex = 0;
+        mk.traceIndex = 0;
+        mk.xValue = 2.5e-4;
+        mk.labelOffset = QPointF(30.0, -24.0);
+        mk.customLabel = QStringLiteral("Peak");
+        fig.markers.push_back(mk);
+
+        const QJsonObject figJson = qucsse::plotting::PlotSerializer::toJson(fig);
+        const auto restoredFig = qucsse::plotting::PlotSerializer::fromJson(figJson);
+        QVERIFY(restoredFig.has_value());
+        QCOMPARE(restoredFig->markers.size(), 1);
+        QCOMPARE(restoredFig->markers.first().id, QStringLiteral("mk-1"));
+        QCOMPARE(restoredFig->markers.first().customLabel, QStringLiteral("Peak"));
+
+        const auto evalFig = qucsse::plotting::EvaluatedFigure::evaluate(*restoredFig, &ds.plots.first());
+        QImage img(500, 320, QImage::Format_ARGB32);
+        QPainter p(&img);
+        const auto layout = qucsse::plotting::PlotRenderer::render(
+            &p, QRectF(0, 0, 500, 320), *restoredFig, evalFig, pal);
+        QCOMPARE(layout.markerHits.size(), 1);
+        QCOMPARE(layout.markerHits.first().markerId, QStringLiteral("mk-1"));
+
+        // 3. Manual PlotWorkspace: setDataset creates 0 automatic tabs, probeNet returns false with no tabs
+        qucsse::plotting::PlotWorkspace ws;
+        ws.setDataset(ds);
+        QVERIFY(ws.exportWorkspaceFigures().isEmpty());
+        QVERIFY(!ws.probeNet(QStringLiteral("out")));
+
+        // 4. Empty figure helper creates 0 traces
+        const auto emptyFig = qucsse::plotting::PlotFigureConfig::createEmptyFigure(
+            qucsse::plotting::PlotType::Cartesian, ac.plotName, pal, &ac);
+        QCOMPARE(emptyFig.panes.size(), 1);
+        QVERIFY(emptyFig.panes.first().traces.isEmpty());
     }
 
     void spiceSuffixesComplexMathInterpolationAndEscaping() {
@@ -395,18 +409,6 @@ private slots:
         double sampled = 0.0;
         QVERIFY(qucsse::plotting::TraceMeasurements::sampleAtX(desc, 7.5, sampled));
         QVERIFY(std::abs(sampled - 15.0) < 1e-9);
-
-        // 5. LaTeX special character escaping in toLatexTabular
-        qucsse::plotting::EvaluatedResultTable et;
-        et.columnHeaders = {QStringLiteral("A#1"), QStringLiteral("B$2")};
-        et.rows = {{QStringLiteral("x^2"), QStringLiteral("a~b\\c")}};
-        const QString tex =
-            qucsse::plotting::CalculationEngine::toLatexTabular(et, QStringLiteral("T_1 & 50%"));
-        QVERIFY(tex.contains(QStringLiteral("\\#")));
-        QVERIFY(tex.contains(QStringLiteral("\\$")));
-        QVERIFY(tex.contains(QStringLiteral("\\textasciicircum{}")));
-        QVERIFY(tex.contains(QStringLiteral("\\textasciitilde{}")));
-        QVERIFY(tex.contains(QStringLiteral("\\textbackslash{}")));
     }
 };
 

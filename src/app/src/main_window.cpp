@@ -8,7 +8,6 @@
 #include "notebook_widget.h"
 #include "output_panel_widget.h"
 #include "property_inspector_widget.h"
-#include "result_table_properties_dialog.h"
 #include "save_modified_dialog.h"
 #include "scroll_fade_overlay.h"
 #include "tex_block_dialog.h"
@@ -147,14 +146,6 @@ MainWindow::MainWindow(QWidget *parent)
                     statusBar()->showMessage(tr("Embedded plot placed on schematic."), 3000);
                 }
             });
-    connect(m_plotWorkspace, &plotting::PlotWorkspace::embedResultTableRequested, this,
-            [this](const core::ResultTableInstance &table) {
-                if (m_canvas) {
-                    m_canvas->addResultTableAtSuggestedPos(table);
-                    statusBar()->showMessage(tr("Embedded results table placed on schematic."),
-                                             3000);
-                }
-            });
 
     // Palette signals (always target active schematic tab)
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolChosen, this,
@@ -179,31 +170,21 @@ MainWindow::MainWindow(QWidget *parent)
         }
     });
     connect(m_paletteWidget, &ComponentPaletteWidget::codeBlockModeRequested, this, [this]() {
-        if (m_canvas) {
+        if (!m_canvas) {
+            return;
+        }
+        if (activeSimulationEngine() == QStringLiteral("lcapy")) {
+            m_canvas->startPlaceLcapyBlock(
+                QStringLiteral("Lcapy Script"),
+                QStringLiteral("# cct (numeric) & cct_sym (symbolic)\n# show('label', expr)\n"));
+        } else {
             m_canvas->startPlaceCodeBlock();
-        }
-    });
-    connect(m_paletteWidget, &ComponentPaletteWidget::equationsBlockModeRequested, this, [this]() {
-        if (m_canvas) {
-            m_canvas->startPlaceEquationsBlock();
-        }
-    });
-    connect(m_paletteWidget, &ComponentPaletteWidget::resultTableModeRequested, this, [this]() {
-        if (m_canvas) {
-            m_canvas->startPlaceResultTable();
         }
     });
     connect(m_paletteWidget, &ComponentPaletteWidget::liveDisplayRequested, this,
             [this](const QString &mode, const QString &title) {
                 if (m_canvas) {
                     m_canvas->startPlaceLiveDisplay(mode, title);
-                }
-            });
-    connect(m_paletteWidget, &ComponentPaletteWidget::simulationBoxRequested, this,
-            [this](const QString &title, const QString &code, const QString &kind) {
-                if (m_canvas) {
-                    m_canvas->startPlaceCodeBlock(title, code, core::CodeBlockPlacement::Footer,
-                                                  kind);
                 }
             });
     connect(m_paletteWidget, &ComponentPaletteWidget::symbolEditorRequested, this,
@@ -224,12 +205,6 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const core::CodeBlockInstance &updated, bool mergeable) {
                 if (m_canvas) {
                     m_canvas->updateCodeBlockInstance(updated, mergeable);
-                }
-            });
-    connect(m_inspectorWidget, &PropertyInspectorWidget::resultTableEdited, this,
-            [this](const core::ResultTableInstance &updated, bool mergeable) {
-                if (m_canvas) {
-                    m_canvas->updateResultTableInstance(updated, mergeable);
                 }
             });
     connect(m_inspectorWidget, &PropertyInspectorWidget::symbolicCardEdited, this,
@@ -318,13 +293,14 @@ MainWindow::MainWindow(QWidget *parent)
                 m_runSimAction->setEnabled(true);
                 m_stopSimAction->setEnabled(false);
                 m_outputPanel->showSpiceResult(result);
-                if (result.success && !result.dataset.isEmpty()) {
-                    m_lastRawFilePath = result.rawFilePath;
-                    m_plotWorkspace->setDataset(result.dataset);
-                    if (m_canvas) {
-                        m_canvas->setSimulationDataset(result.dataset);
+                if (result.success) {
+                    if (!result.dataset.isEmpty()) {
+                        m_lastRawFilePath = result.rawFilePath;
+                        m_plotWorkspace->setDataset(result.dataset);
                     }
-                    m_plotDock->showPanel();
+                    if (m_canvas) {
+                        m_canvas->setSimulationOutput(result.dataset, result.logOutput);
+                    }
                 }
                 statusBar()->showMessage(
                     result.success ? tr("Simulation finished.")
@@ -669,34 +645,30 @@ void MainWindow::setupMenusAndToolbars() {
                                                 m_canvas->startPlaceLabel();
                                             }
                                         });
-    auto *codeBlockAct = schMenu->addAction(AppTheme::icon(QStringLiteral("code-context")),
-                                            tr("Place SPICE &Code Block"), this, [this]() {
-                                                if (m_canvas) {
-                                                    m_canvas->startPlaceCodeBlock();
-                                                }
-                                            });
-    schMenu->addAction(AppTheme::icon(QStringLiteral("accessories-calculator")),
-                       tr("Place &Equations Block (fx)"), this, [this]() {
-                           if (m_canvas) {
-                               m_canvas->startPlaceEquationsBlock();
-                           }
-                       });
-    schMenu->addAction(AppTheme::icon(QStringLiteral("view-form-table")),
-                       tr("Place Results &Table (Σ)"), this, [this]() {
-                           if (m_canvas) {
-                               m_canvas->startPlaceResultTable();
-                           }
-                       });
+    auto *codeBlockAct = schMenu->addAction(
+        AppTheme::icon(QStringLiteral("code-context")), tr("Place Simulator &Code Block"), this,
+        [this]() {
+            if (!m_canvas) {
+                return;
+            }
+            if (activeSimulationEngine() == QStringLiteral("lcapy")) {
+                m_canvas->startPlaceLcapyBlock(
+                    QStringLiteral("Lcapy Script"),
+                    QStringLiteral("# cct (numeric) & cct_sym (symbolic)\n# show('label', expr)\n"));
+            } else {
+                m_canvas->startPlaceCodeBlock();
+            }
+        });
     schMenu->addAction(AppTheme::icon(QStringLiteral("view-preview")),
-                       tr("Place Live &Display Block"), this, [this]() {
+                       tr("Place &Results Display Block"), this, [this]() {
                            if (!m_canvas) {
                                return;
                            }
                            const bool isLcapy =
                                (activeSimulationEngine() == QStringLiteral("lcapy"));
                            m_canvas->startPlaceLiveDisplay(
-                               isLcapy ? QStringLiteral("live_show") : QStringLiteral("live_vars"),
-                               isLcapy ? tr("Lcapy Output") : tr("Variables"));
+                               isLcapy ? QStringLiteral("live_show") : QStringLiteral("live_raw"),
+                               tr("Results Display"));
                        });
     auto *probeAct = schMenu->addAction(AppTheme::icon(QStringLiteral("crosshairs")),
                                         tr("&Probe Net / Current (P)"), this, [this]() {
@@ -943,7 +915,6 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
     connect(canvas, &schematic::SchematicCanvas::documentChanged, this, [this, canvas]() {
         updateTabTitle(canvas);
         if (canvas == m_canvas) {
-            m_plotWorkspace->setEquationBlocks(canvas->document().codeBlocks());
             refreshInspector();
             syncNetlistToEditor(false);
             updateWindowTitle();
@@ -964,8 +935,6 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
             &MainWindow::openComponentPropertiesDialog);
     connect(canvas, &schematic::SchematicCanvas::codeBlockDoubleClicked, this,
             &MainWindow::openCodeBlockPropertiesDialog);
-    connect(canvas, &schematic::SchematicCanvas::resultTableDoubleClicked, this,
-            &MainWindow::openResultTablePropertiesDialog);
     connect(canvas, &schematic::SchematicCanvas::symbolicCardDoubleClicked, this,
             &MainWindow::openSymbolicCardPropertiesDialog);
     connect(canvas, &schematic::SchematicCanvas::texBlockPlacementRequested, this,
@@ -984,21 +953,24 @@ schematic::SchematicCanvas *MainWindow::createSchematicTab(core::SchematicDocume
             });
     connect(canvas, &schematic::SchematicCanvas::netProbed, this, [this](const QString &netName) {
         if (m_plotWorkspace->probeNet(netName)) {
-            m_plotDock->showPanel();
-            statusBar()->showMessage(tr("Probed v(%1)").arg(netName), 2500);
+            statusBar()->showMessage(tr("Added v(%1) to active plot.").arg(netName), 2500);
         } else {
-            statusBar()->showMessage(tr("Run NGSpice (F5) first to probe v(%1)").arg(netName),
-                                     3500);
+            statusBar()->showMessage(
+                tr("Open a plot tab in Plot Workspace (+ Plot) after F5 to probe v(%1).")
+                    .arg(netName),
+                3500);
         }
     });
     connect(canvas, &schematic::SchematicCanvas::componentCurrentProbed, this,
             [this](const QString &designator) {
                 if (m_plotWorkspace->probeCurrent(designator)) {
-                    m_plotDock->showPanel();
-                    statusBar()->showMessage(tr("Probed i(%1)").arg(designator), 2500);
+                    statusBar()->showMessage(tr("Added i(%1) to active plot.").arg(designator),
+                                             2500);
                 } else {
                     statusBar()->showMessage(
-                        tr("No current vector i(%1) in active simulation").arg(designator), 3000);
+                        tr("Open a plot tab in Plot Workspace (+ Plot) with current vector i(%1).")
+                            .arg(designator),
+                        3500);
                 }
             });
 
@@ -1015,7 +987,6 @@ void MainWindow::onActiveTabChanged(int index) {
     if (auto *canvas = qobject_cast<schematic::SchematicCanvas *>(w)) {
         m_canvas = canvas;
         m_undoGroup->setActiveStack(m_canvas->undoStack());
-        m_plotWorkspace->setEquationBlocks(m_canvas->document().codeBlocks());
         if (!m_canvas->simulationDataset().isEmpty()) {
             m_plotWorkspace->setDataset(m_canvas->simulationDataset());
         }
@@ -1556,20 +1527,6 @@ void MainWindow::openCodeBlockPropertiesDialog(const QString &codeBlockId) {
     }
 }
 
-void MainWindow::openResultTablePropertiesDialog(const QString &tableId) {
-    if (!m_canvas) {
-        return;
-    }
-    const auto *rt = m_canvas->document().findResultTable(tableId);
-    if (!rt) {
-        return;
-    }
-    ResultTablePropertiesDialog dialog(*rt, this);
-    if (dialog.exec() == QDialog::Accepted) {
-        m_canvas->updateResultTableInstance(dialog.resultInstance());
-    }
-}
-
 void MainWindow::openSymbolicCardPropertiesDialog(const QString &cardId) {
     if (!m_canvas) {
         return;
@@ -1593,7 +1550,7 @@ void MainWindow::openSymbolicCardPropertiesDialog(const QString &cardId) {
         return;
     }
 
-    DisplayCardPropertiesDialog dialog(*card, this);
+    DisplayCardPropertiesDialog dialog(*card, activeSimulationEngine(), this);
     if (dialog.exec() == QDialog::Accepted) {
         const auto updated = dialog.resultInstance();
         m_canvas->updateSymbolicCardInstance(updated);
@@ -1685,14 +1642,6 @@ void MainWindow::refreshInspector() {
     if (!scId.isEmpty()) {
         if (const auto *sc = m_canvas->document().findSymbolicCard(scId)) {
             m_inspectorWidget->showSymbolicCard(*sc);
-            return;
-        }
-    }
-
-    const QString rtId = m_canvas->selectedResultTableId();
-    if (!rtId.isEmpty()) {
-        if (const auto *rt = m_canvas->document().findResultTable(rtId)) {
-            m_inspectorWidget->showResultTable(*rt);
             return;
         }
     }

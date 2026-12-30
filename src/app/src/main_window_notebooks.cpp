@@ -357,34 +357,40 @@ void MainWindow::applyNotebookCanvasActions(const QJsonArray &actions) {
         } else if (act == QStringLiteral("push_table")) {
             const QString title =
                 op.value(QStringLiteral("title")).toString(QStringLiteral("Notebook Table"));
-            QList<core::ResultTableRow> rows;
+            QStringList lines;
             for (const QJsonValue &rv : op.value(QStringLiteral("rows")).toArray()) {
                 const QJsonObject ro = rv.toObject();
-                core::ResultTableRow row;
-                row.label = ro.value(QStringLiteral("label")).toString();
-                row.expression = ro.value(QStringLiteral("expression")).toString();
-                row.unit = ro.value(QStringLiteral("unit")).toString();
-                if (!row.expression.trimmed().isEmpty()) {
-                    rows.push_back(std::move(row));
+                const QString lbl = ro.value(QStringLiteral("label")).toString().trimmed();
+                const QString expr = ro.value(QStringLiteral("expression")).toString().trimmed();
+                const QString unit = ro.value(QStringLiteral("unit")).toString().trimmed();
+                if (expr.isEmpty()) {
+                    continue;
+                }
+                const QString valWithUnit =
+                    unit.isEmpty() ? expr : QStringLiteral("%1 %2").arg(expr, unit);
+                if (!lbl.isEmpty() && lbl != expr) {
+                    lines << QStringLiteral("%1 = %2").arg(lbl, valWithUnit);
+                } else {
+                    lines << valWithUnit;
                 }
             }
-            if (!rows.isEmpty()) {
+            if (!lines.isEmpty()) {
+                const QString summary = lines.join(QLatin1Char('\n'));
                 bool updatedExisting = false;
-                for (const auto &existing : m_canvas->document().resultTables()) {
-                    if (existing.title == title) {
-                        core::ResultTableInstance updated = existing;
-                        updated.rows = rows;
-                        m_canvas->updateResultTableInstance(updated, false);
+                for (const auto &sc : m_canvas->document().symbolicCards()) {
+                    if (sc.title == title) {
+                        m_canvas->setSymbolicCardLiveOutput(sc.id, summary, QString(), QString());
                         updatedExisting = true;
                         break;
                     }
                 }
                 if (!updatedExisting) {
-                    core::ResultTableInstance tbl;
-                    tbl.id = core::SchematicDocument::generateId(QStringLiteral("nbtbl"));
-                    tbl.title = title;
-                    tbl.rows = std::move(rows);
-                    m_canvas->addResultTableAtSuggestedPos(std::move(tbl));
+                    core::SymbolicCardInstance card;
+                    card.id = core::SchematicDocument::generateId(QStringLiteral("nbtbl"));
+                    card.title = title;
+                    card.analysisType = QStringLiteral("script");
+                    card.summaryText = summary;
+                    m_canvas->addSymbolicCardAtSuggestedPos(std::move(card));
                 }
             }
         } else if (act == QStringLiteral("push_plot")) {

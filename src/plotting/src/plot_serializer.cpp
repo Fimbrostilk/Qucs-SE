@@ -125,6 +125,25 @@ QJsonObject PlotSerializer::toJson(const PlotFigureConfig &config) {
         panesArr.append(po);
     }
     root.insert(QStringLiteral("panes"), panesArr);
+
+    if (!config.markers.isEmpty()) {
+        QJsonArray markersArr;
+        for (const auto &m : config.markers) {
+            QJsonObject mo;
+            mo.insert(QStringLiteral("id"), m.id);
+            mo.insert(QStringLiteral("paneIndex"), m.paneIndex);
+            mo.insert(QStringLiteral("traceIndex"), m.traceIndex);
+            mo.insert(QStringLiteral("xValue"), m.xValue);
+            mo.insert(QStringLiteral("offsetX"), m.labelOffset.x());
+            mo.insert(QStringLiteral("offsetY"), m.labelOffset.y());
+            if (!m.customLabel.isEmpty()) {
+                mo.insert(QStringLiteral("customLabel"), m.customLabel);
+            }
+            markersArr.append(mo);
+        }
+        root.insert(QStringLiteral("markers"), markersArr);
+    }
+
     return root;
 }
 
@@ -175,6 +194,24 @@ std::optional<PlotFigureConfig> PlotSerializer::fromJson(const QJsonObject &obj)
             pane.traces.push_back(std::move(tr));
         }
         cfg.panes.push_back(std::move(pane));
+    }
+
+    for (const QJsonValue &mv : obj.value(QStringLiteral("markers")).toArray()) {
+        const QJsonObject mo = mv.toObject();
+        PlotMarker m;
+        m.id = mo.value(QStringLiteral("id")).toString();
+        if (m.id.isEmpty()) {
+            m.id = PlotFigureConfig::generateId(QStringLiteral("mk"));
+        }
+        m.paneIndex = std::max(0, mo.value(QStringLiteral("paneIndex")).toInt(0));
+        m.traceIndex = std::max(0, mo.value(QStringLiteral("traceIndex")).toInt(0));
+        m.xValue = mo.value(QStringLiteral("xValue")).toDouble(0.0);
+        m.labelOffset = QPointF(mo.value(QStringLiteral("offsetX")).toDouble(28.0),
+                                mo.value(QStringLiteral("offsetY")).toDouble(-34.0));
+        m.customLabel = mo.value(QStringLiteral("customLabel")).toString();
+        if (std::isfinite(m.xValue)) {
+            cfg.markers.push_back(std::move(m));
+        }
     }
 
     return cfg;

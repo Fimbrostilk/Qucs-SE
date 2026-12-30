@@ -53,7 +53,6 @@ PropertyInspectorWidget::PropertyInspectorWidget(QWidget *parent) : QWidget(pare
     setupComponentPage();
     setupCodeBlockPage();
     setupLabelPage();
-    setupResultTablePage();
     setupDisplayCardPage();
     setupTexBlockPage();
 
@@ -76,13 +75,23 @@ void PropertyInspectorWidget::setScrollBarsVisible(bool visible) {
         m_compParamsTable->setVerticalScrollBarPolicy(policy);
         m_compParamsTable->setHorizontalScrollBarPolicy(policy);
     }
-    if (m_rtRowsTable) {
-        m_rtRowsTable->setVerticalScrollBarPolicy(policy);
-        m_rtRowsTable->setHorizontalScrollBarPolicy(policy);
-    }
     if (m_dcVarsEdit) {
         m_dcVarsEdit->setVerticalScrollBarPolicy(policy);
         m_dcVarsEdit->setHorizontalScrollBarPolicy(policy);
+    }
+}
+
+void PropertyInspectorWidget::setActiveEngine(const QString &engineId) {
+    const QString key =
+        engineId.trimmed().isEmpty() ? QStringLiteral("ngspice") : engineId.trimmed().toLower();
+    if (key == m_activeEngineId) {
+        return;
+    }
+    m_activeEngineId = key;
+    if (m_stack && m_stack->currentIndex() == PageDisplayCard && !m_activeCard.id.isEmpty()) {
+        m_loadingUi = true;
+        rebuildDisplayCardModeCombo(m_activeCard.analysisType);
+        m_loadingUi = false;
     }
 }
 
@@ -326,8 +335,7 @@ void PropertyInspectorWidget::setupCodeBlockPage() {
 
     m_cbKindCombo = new QComboBox(metaGroup);
     m_cbKindCombo->addItem(tr("SPICE Directives"), QStringLiteral("spice_code"));
-    m_cbKindCombo->addItem(tr("Lcapy Symbolic Box (Python)"), QStringLiteral("lcapy_code"));
-    m_cbKindCombo->addItem(tr("Equations (Post-Sim)"), QStringLiteral("equations"));
+    m_cbKindCombo->addItem(tr("Lcapy Script (Python)"), QStringLiteral("lcapy_code"));
     connect(m_cbKindCombo, &QComboBox::currentIndexChanged, this, [this]() {
         updateCodeBlockEditorMode(m_cbKindCombo->currentData().toString());
         scheduleEdit(PendingEdit::CodeBlock, true);
@@ -430,101 +438,35 @@ void PropertyInspectorWidget::setupLabelPage() {
     m_stack->addWidget(page);
 }
 
-void PropertyInspectorWidget::setupResultTablePage() {
-    auto *page = new QWidget(m_stack);
-    auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(6, 6, 6, 6);
-    layout->setSpacing(8);
+void PropertyInspectorWidget::rebuildDisplayCardModeCombo(const QString &currentMode) {
+    if (!m_dcModeCombo) {
+        return;
+    }
+    m_dcModeCombo->clear();
+    const bool isLcapy = (m_activeEngineId == QStringLiteral("lcapy"));
+    if (isLcapy) {
+        m_dcModeCombo->addItem(tr("Lcapy show() Output"), QStringLiteral("live_show"));
+        m_dcModeCombo->addItem(tr("Lcapy draw() Diagram"), QStringLiteral("live_draw"));
+        m_dcModeCombo->addItem(tr("Variables (LaTeX)"), QStringLiteral("live_vars"));
+        m_dcModeCombo->addItem(tr("Raw Simulator Output"), QStringLiteral("live_raw"));
+    } else {
+        m_dcModeCombo->addItem(tr("Raw Simulator Output"), QStringLiteral("live_raw"));
+        m_dcModeCombo->addItem(tr("Variables && .meas"), QStringLiteral("live_vars"));
+    }
 
-    auto *metaGroup = new QGroupBox(tr("Results Table"), page);
-    auto *form = new QFormLayout(metaGroup);
-
-    m_rtTitleEdit = new QLineEdit(metaGroup);
-    connect(m_rtTitleEdit, &QLineEdit::textEdited, this,
-            [this]() { scheduleEdit(PendingEdit::ResultTable, false); });
-    form->addRow(tr("Title:"), m_rtTitleEdit);
-
-    m_rtAnalysisCombo = new QComboBox(metaGroup);
-    m_rtAnalysisCombo->setEditable(true);
-    m_rtAnalysisCombo->addItem(tr("Auto"), QString());
-    m_rtAnalysisCombo->addItem(QStringLiteral("ac"), QStringLiteral("ac"));
-    m_rtAnalysisCombo->addItem(QStringLiteral("tran"), QStringLiteral("tran"));
-    m_rtAnalysisCombo->addItem(QStringLiteral("dc"), QStringLiteral("dc"));
-    m_rtAnalysisCombo->addItem(QStringLiteral("op"), QStringLiteral("op"));
-    connect(m_rtAnalysisCombo, &QComboBox::currentTextChanged, this,
-            [this]() { scheduleEdit(PendingEdit::ResultTable, true); });
-    form->addRow(tr("Analysis:"), m_rtAnalysisCombo);
-
-    m_rtComplexCombo = new QComboBox(metaGroup);
-    m_rtComplexCombo->addItem(tr("Polar (|Z| ∠ θ°)"), static_cast<int>(core::ComplexFormat::Polar));
-    m_rtComplexCombo->addItem(tr("Rectangular (a + jb)"),
-                              static_cast<int>(core::ComplexFormat::Rectangular));
-    m_rtComplexCombo->addItem(tr("Both (Polar + Rect)"), static_cast<int>(core::ComplexFormat::Both));
-    m_rtComplexCombo->addItem(tr("dB ∠ θ°"), static_cast<int>(core::ComplexFormat::DbAngle));
-    connect(m_rtComplexCombo, &QComboBox::currentIndexChanged, this,
-            [this]() { scheduleEdit(PendingEdit::ResultTable, true); });
-    form->addRow(tr("Complex:"), m_rtComplexCombo);
-
-    auto *numRow = new QHBoxLayout();
-    m_rtPrecisionSpin = new QSpinBox(metaGroup);
-    m_rtPrecisionSpin->setRange(2, 8);
-    connect(m_rtPrecisionSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [this]() { scheduleEdit(PendingEdit::ResultTable, true); });
-    m_rtMaxRowsSpin = new QSpinBox(metaGroup);
-    m_rtMaxRowsSpin->setRange(1, 50);
-    connect(m_rtMaxRowsSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [this]() { scheduleEdit(PendingEdit::ResultTable, true); });
-    numRow->addWidget(new QLabel(tr("Digits:"), metaGroup));
-    numRow->addWidget(m_rtPrecisionSpin);
-    numRow->addWidget(new QLabel(tr("Rows:"), metaGroup));
-    numRow->addWidget(m_rtMaxRowsSpin);
-    form->addRow(tr("Format:"), numRow);
-
-    layout->addWidget(metaGroup);
-
-    auto *rowsGroup = new QGroupBox(tr("Expressions (empty = auto Equations/.meas)"), page);
-    auto *rowsLay = new QVBoxLayout(rowsGroup);
-
-    m_rtRowsTable = new QTableWidget(0, 3, rowsGroup);
-    m_rtRowsTable->setHorizontalHeaderLabels({tr("Label"), tr("Expression"), tr("Unit")});
-    m_rtRowsTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_rtRowsTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    m_rtRowsTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    m_rtRowsTable->verticalHeader()->setVisible(false);
-    m_rtRowsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_rtRowsTable->setMinimumHeight(120);
-    connect(m_rtRowsTable, &QTableWidget::cellChanged, this,
-            [this]() { scheduleEdit(PendingEdit::ResultTable, false); });
-    rowsLay->addWidget(m_rtRowsTable);
-
-    auto *btnRow = new QHBoxLayout();
-    auto *addBtn = new QPushButton(tr("+ Row"), rowsGroup);
-    auto *remBtn = new QPushButton(tr("- Row"), rowsGroup);
-    connect(addBtn, &QPushButton::clicked, this, [this]() {
-        m_loadingUi = true;
-        const int r = m_rtRowsTable->rowCount();
-        m_rtRowsTable->insertRow(r);
-        m_rtRowsTable->setItem(r, 0, new QTableWidgetItem(QStringLiteral("Z")));
-        m_rtRowsTable->setItem(
-            r, 1, new QTableWidgetItem(QStringLiteral("ac.v(ch1)/(ac.v(ch2)/100)")));
-        m_rtRowsTable->setItem(r, 2, new QTableWidgetItem(QStringLiteral("Ω")));
-        m_loadingUi = false;
-        scheduleEdit(PendingEdit::ResultTable, true);
-    });
-    connect(remBtn, &QPushButton::clicked, this, [this]() {
-        const int r = m_rtRowsTable->currentRow();
-        if (r >= 0) {
-            m_rtRowsTable->removeRow(r);
-            scheduleEdit(PendingEdit::ResultTable, true);
+    if (!currentMode.isEmpty() && m_dcModeCombo->findData(currentMode) < 0) {
+        if (currentMode == QStringLiteral("live_show")) {
+            m_dcModeCombo->addItem(tr("Lcapy show() Output"), currentMode);
+        } else if (currentMode == QStringLiteral("live_draw")) {
+            m_dcModeCombo->addItem(tr("Lcapy draw() Diagram"), currentMode);
+        } else {
+            m_dcModeCombo->addItem(tr("Static Embedded Snapshot"), currentMode);
         }
-    });
-    btnRow->addWidget(addBtn);
-    btnRow->addWidget(remBtn);
-    btnRow->addStretch(1);
-    rowsLay->addLayout(btnRow);
-
-    layout->addWidget(rowsGroup, 1);
-    m_stack->addWidget(page);
+    }
+    const int idx = m_dcModeCombo->findData(currentMode);
+    if (idx >= 0) {
+        m_dcModeCombo->setCurrentIndex(idx);
+    }
 }
 
 void PropertyInspectorWidget::setupDisplayCardPage() {
@@ -533,7 +475,7 @@ void PropertyInspectorWidget::setupDisplayCardPage() {
     layout->setContentsMargins(6, 6, 6, 6);
     layout->setSpacing(8);
 
-    auto *metaGroup = new QGroupBox(tr("Live Display Block"), page);
+    auto *metaGroup = new QGroupBox(tr("Results Display Block"), page);
     auto *form = new QFormLayout(metaGroup);
 
     m_dcTitleEdit = new QLineEdit(metaGroup);
@@ -542,16 +484,21 @@ void PropertyInspectorWidget::setupDisplayCardPage() {
     form->addRow(tr("Title:"), m_dcTitleEdit);
 
     m_dcModeCombo = new QComboBox(metaGroup);
-    m_dcModeCombo->addItem(tr("Variables (All Simulators)"), QStringLiteral("live_vars"));
-    m_dcModeCombo->addItem(tr("Lcapy show() Output"), QStringLiteral("live_show"));
-    m_dcModeCombo->addItem(tr("Lcapy draw() Diagram"), QStringLiteral("live_draw"));
+    rebuildDisplayCardModeCombo(QStringLiteral("live_raw"));
     connect(m_dcModeCombo, &QComboBox::currentIndexChanged, this, [this]() {
         const QString mode = m_dcModeCombo->currentData().toString();
-        const bool showFilter =
-            (mode == QStringLiteral("live_show") || mode == QStringLiteral("live_draw"));
+        const bool showFilter = (mode == QStringLiteral("live_raw") ||
+                                 mode == QStringLiteral("live_show") ||
+                                 mode == QStringLiteral("live_draw"));
         const bool showVars = (mode == QStringLiteral("live_vars"));
         if (m_dcFilterLabel) m_dcFilterLabel->setVisible(showFilter);
-        if (m_dcFilterEdit) m_dcFilterEdit->setVisible(showFilter);
+        if (m_dcFilterEdit) {
+            m_dcFilterEdit->setVisible(showFilter);
+            m_dcFilterEdit->setPlaceholderText(
+                mode == QStringLiteral("live_raw")
+                    ? tr("Empty = full verbatim output (optional filter)")
+                    : tr("Optional title, label, index, or variable"));
+        }
         if (m_dcVarsLabel) m_dcVarsLabel->setVisible(showVars);
         if (m_dcVarsEdit) m_dcVarsEdit->setVisible(showVars);
         if (m_dcSpiceRowWidget) m_dcSpiceRowWidget->setVisible(showVars);
@@ -675,16 +622,12 @@ void PropertyInspectorWidget::setupTexBlockPage() {
 
 void PropertyInspectorWidget::updateCodeBlockEditorMode(const QString &kind) {
     const bool isLcapy = (kind == QStringLiteral("lcapy_code"));
-    const bool isEquations = (kind == QStringLiteral("equations"));
     if (m_cbCodeEditor) {
-        m_cbCodeEditor->setHighlightingMode(
-            isLcapy ? QStringLiteral("Python")
-                    : (isEquations ? QStringLiteral("Equations") : QStringLiteral("SPICE")));
+        m_cbCodeEditor->setHighlightingMode(isLcapy ? QStringLiteral("Python")
+                                                    : QStringLiteral("SPICE"));
     }
     if (m_cbCodeGroup) {
-        m_cbCodeGroup->setTitle(
-            isLcapy ? tr("Lcapy Script (Python)")
-                    : (isEquations ? tr("Post-Simulation Equations") : tr("SPICE Code")));
+        m_cbCodeGroup->setTitle(isLcapy ? tr("Lcapy Script (Python)") : tr("SPICE Code"));
     }
 }
 
@@ -830,46 +773,6 @@ void PropertyInspectorWidget::showLabel(const core::NetLabel &label) {
     m_loadingUi = false;
 }
 
-void PropertyInspectorWidget::showResultTable(const core::ResultTableInstance &table) {
-    if (m_selfUpdating) {
-        return;
-    }
-    flushPendingEdit();
-
-    m_loadingUi = true;
-    m_activeResultTable = table;
-
-    m_rtTitleEdit->setText(table.title);
-    if (table.defaultAnalysis.isEmpty()) {
-        m_rtAnalysisCombo->setCurrentIndex(0);
-    } else {
-        const int aIdx = m_rtAnalysisCombo->findData(table.defaultAnalysis);
-        if (aIdx >= 0) {
-            m_rtAnalysisCombo->setCurrentIndex(aIdx);
-        } else {
-            m_rtAnalysisCombo->setCurrentText(table.defaultAnalysis);
-        }
-    }
-    const int cIdx = m_rtComplexCombo->findData(static_cast<int>(table.complexFormat));
-    if (cIdx >= 0) {
-        m_rtComplexCombo->setCurrentIndex(cIdx);
-    }
-    m_rtPrecisionSpin->setValue(table.precision);
-    m_rtMaxRowsSpin->setValue(table.maxSweepRows);
-
-    m_rtRowsTable->setRowCount(0);
-    for (const auto &row : table.rows) {
-        const int r = m_rtRowsTable->rowCount();
-        m_rtRowsTable->insertRow(r);
-        m_rtRowsTable->setItem(r, 0, new QTableWidgetItem(row.label));
-        m_rtRowsTable->setItem(r, 1, new QTableWidgetItem(row.expression));
-        m_rtRowsTable->setItem(r, 2, new QTableWidgetItem(row.unit));
-    }
-
-    m_stack->setCurrentIndex(PageResultTable);
-    m_loadingUi = false;
-}
-
 void PropertyInspectorWidget::showSymbolicCard(const core::SymbolicCardInstance &card) {
     if (m_selfUpdating) {
         return;
@@ -902,18 +805,13 @@ void PropertyInspectorWidget::showSymbolicCard(const core::SymbolicCardInstance 
     }
 
     m_dcTitleEdit->setText(card.title);
-    while (m_dcModeCombo->count() > 3) {
-        m_dcModeCombo->removeItem(3);
-    }
-    if (!card.isLiveDisplay()) {
-        m_dcModeCombo->addItem(tr("Static Embedded Snapshot"), card.analysisType);
-    }
-    const int mIdx = m_dcModeCombo->findData(card.analysisType);
-    if (mIdx >= 0) {
-        m_dcModeCombo->setCurrentIndex(mIdx);
-    }
+    rebuildDisplayCardModeCombo(card.analysisType);
     m_dcShowFrameCheck->setChecked(card.showFrame);
     m_dcFilterEdit->setText(card.targetFilter);
+    m_dcFilterEdit->setPlaceholderText(
+        card.analysisType == QStringLiteral("live_raw")
+            ? tr("Empty = full verbatim output (optional filter)")
+            : tr("Optional title, label, index, or variable"));
     if (m_dcVarsEdit->toPlainText() != card.variablesText) {
         m_dcVarsEdit->setPlainText(card.variablesText);
     }
@@ -923,7 +821,8 @@ void PropertyInspectorWidget::showSymbolicCard(const core::SymbolicCardInstance 
     }
     m_dcPrecisionSpin->setValue(card.precision);
 
-    const bool showFilter = (card.analysisType == QStringLiteral("live_show") ||
+    const bool showFilter = (card.analysisType == QStringLiteral("live_raw") ||
+                             card.analysisType == QStringLiteral("live_show") ||
                              card.analysisType == QStringLiteral("live_draw"));
     const bool showVars = (card.analysisType == QStringLiteral("live_vars"));
     m_dcFilterLabel->setVisible(showFilter);
@@ -956,9 +855,6 @@ void PropertyInspectorWidget::scheduleEdit(PendingEdit kind, bool immediate) {
         break;
     case PendingEdit::Label:
         valid = (m_stack->currentIndex() == PageLabel && !m_activeLabelId.isEmpty());
-        break;
-    case PendingEdit::ResultTable:
-        valid = (m_stack->currentIndex() == PageResultTable && !m_activeResultTable.id.isEmpty());
         break;
     case PendingEdit::DisplayCard:
         valid = (m_stack->currentIndex() == PageDisplayCard && !m_activeCard.id.isEmpty());
@@ -1021,12 +917,6 @@ void PropertyInspectorWidget::flushPendingEdit() {
             }
         }
         break;
-    case PendingEdit::ResultTable:
-        if (!m_activeResultTable.id.isEmpty()) {
-            m_activeResultTable = collectResultTableState();
-            emit resultTableEdited(m_activeResultTable, true);
-        }
-        break;
     case PendingEdit::DisplayCard:
         if (!m_activeCard.id.isEmpty()) {
             m_activeCard = collectDisplayCardState();
@@ -1084,48 +974,6 @@ core::CodeBlockInstance PropertyInspectorWidget::collectCodeBlockState() const {
     out.order = m_cbOrderSpin->value();
     if (m_cbCodeEditor) {
         out.code = m_cbCodeEditor->text();
-    }
-    return out;
-}
-
-core::ResultTableInstance PropertyInspectorWidget::collectResultTableState() const {
-    core::ResultTableInstance out = m_activeResultTable;
-    const QString title = m_rtTitleEdit->text().trimmed();
-    out.title = title.isEmpty() ? QStringLiteral("Calculations") : title;
-
-    const QString txt = m_rtAnalysisCombo->currentText().trimmed();
-    if (txt.isEmpty() ||
-        (m_rtAnalysisCombo->currentIndex() == 0 && txt == m_rtAnalysisCombo->itemText(0))) {
-        out.defaultAnalysis.clear();
-    } else {
-        const int matchIdx = m_rtAnalysisCombo->findText(txt);
-        if (matchIdx > 0 && !m_rtAnalysisCombo->itemData(matchIdx).toString().isEmpty()) {
-            out.defaultAnalysis = m_rtAnalysisCombo->itemData(matchIdx).toString();
-        } else {
-            out.defaultAnalysis = txt;
-        }
-    }
-
-    out.complexFormat =
-        static_cast<core::ComplexFormat>(m_rtComplexCombo->currentData().toInt());
-    out.precision = m_rtPrecisionSpin->value();
-    out.maxSweepRows = m_rtMaxRowsSpin->value();
-
-    out.rows.clear();
-    for (int r = 0; r < m_rtRowsTable->rowCount(); ++r) {
-        const auto *lItem = m_rtRowsTable->item(r, 0);
-        const auto *eItem = m_rtRowsTable->item(r, 1);
-        const auto *uItem = m_rtRowsTable->item(r, 2);
-        const QString expr = eItem ? eItem->text().trimmed() : QString();
-        if (expr.isEmpty()) {
-            continue;
-        }
-        core::ResultTableRow row;
-        row.label = lItem ? lItem->text().trimmed() : QString();
-        row.expression = expr;
-        row.unit = uItem ? uItem->text().trimmed() : QString();
-        row.complexFormat = core::ComplexFormat::Auto;
-        out.rows.push_back(std::move(row));
     }
     return out;
 }

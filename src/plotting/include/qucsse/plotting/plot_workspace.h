@@ -9,6 +9,7 @@
 #include <QList>
 #include <QWidget>
 
+class QAction;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -29,7 +30,6 @@ public:
     explicit PlotWorkspace(QWidget *parent = nullptr);
 
     void setDataset(const simulation::SimulationDataset &dataset);
-    void setEquationBlocks(const QList<core::CodeBlockInstance> &codeBlocks);
     const simulation::SimulationDataset &dataset() const { return m_dataset; }
     const CalculationContext &calculationContext() const { return m_calcContext; }
 
@@ -44,41 +44,44 @@ public:
 
 signals:
     void embedFigureRequested(const QJsonObject &figureJson);
-    void embedResultTableRequested(const core::ResultTableInstance &table);
 
 private slots:
     void onAnalysisSelectionChanged(int index);
     void onNewPlotTab();
-    void onNewBodeTab();
-    void onNewPolarTab();
-    void onNewSmithTab();
-    void onNewFftTab();
-    void onNewTableTab();
     void onEmbedActivePlot();
     void onAddStackedPane();
     void onRemoveActivePane();
     void onFitView();
     void onCursorsToggled(bool checked);
+    void onMarkerModeToggled(bool checked);
+    void onStatsToggled(bool checked);
     void onPresetChanged(int index);
     void onExportClicked();
     void onAddExpressionTrace();
     void onVectorDoubleClicked();
+    void onVectorContextMenu(const QPoint &pos);
     void onTabChanged(int index);
     void onTabCloseRequested(int index);
     void onTraceSelectionChanged();
     void onTraceColorClicked();
     void onTraceStyleEdited();
+    void onTraceMetaEdited();
     void onRemoveSelectedTrace();
+    void onFigureMetaEdited();
+    void onTabSourceAnalysisChanged(int index);
     void onAxisSettingsEdited();
+    void onAxisRangesEdited();
 
 private:
-    enum class DerivedPlotKind { Bode, Polar, Smith, Fft };
-
     QWidget *buildToolbar();
     QWidget *buildSidebar();
     QWidget *buildReadoutArea();
-    void createDerivedFigureTab(DerivedPlotKind kind);
     void syncTraceStyleControls(const TraceConfig &trace);
+    void syncAxisRangeEdits(const PlotCanvasWidget *canvas);
+    void addTraceExpression(const QString &expr);
+    QString qualifyVectorForCanvas(const QString &vectorName,
+                                   const simulation::SimulationPlot *vecPlot,
+                                   const PlotCanvasWidget *canvas) const;
     PlotCanvasWidget *activeCanvas() const;
     const simulation::SimulationPlot *findPlotByName(const QString &plotName) const;
     const simulation::SimulationPlot *selectedAnalysisPlot() const;
@@ -92,34 +95,56 @@ private:
                              const QString &traceLabel);
 
     simulation::SimulationDataset m_dataset;
-    QList<core::CodeBlockInstance> m_equationBlocks;
     CalculationContext m_calcContext;
     bool m_syncingUi = false;
 
     // Toolbar controls
     QComboBox *m_analysisCombo = nullptr;
+    QComboBox *m_newPlotTypeCombo = nullptr;
     QToolButton *m_cursorsBtn = nullptr;
+    QToolButton *m_markerBtn = nullptr;
+    QToolButton *m_statsBtn = nullptr;
+    QAction *m_statMinAct = nullptr;
+    QAction *m_statMaxAct = nullptr;
+    QAction *m_statVppAct = nullptr;
+    QAction *m_statMeanAct = nullptr;
+    QAction *m_statRmsAct = nullptr;
+    QAction *m_statCutoffAct = nullptr;
     QComboBox *m_presetCombo = nullptr;
 
-    // Sidebar controls
+    // Sidebar controls — Vectors & Expressions
     QScrollArea *m_sidebarScroll = nullptr;
     QListWidget *m_vectorsList = nullptr;
     QLineEdit *m_expressionEdit = nullptr;
+
+    // Sidebar controls — Active pane, traces & minimal line style
     QComboBox *m_paneSelectorCombo = nullptr;
     QListWidget *m_tracesList = nullptr;
-
+    QLineEdit *m_traceExprEdit = nullptr;
+    QLineEdit *m_traceLabelEdit = nullptr;
     QPushButton *m_traceColorBtn = nullptr;
     QDoubleSpinBox *m_traceWidthSpin = nullptr;
     QComboBox *m_traceLineStyleCombo = nullptr;
-    QComboBox *m_traceMarkerCombo = nullptr;
 
+    // Sidebar controls — Manual Figure & Axes controls
+    QLineEdit *m_figureTitleEdit = nullptr;
+    QComboBox *m_tabAnalysisCombo = nullptr;
+    QLineEdit *m_xExprEdit = nullptr;
+    QLineEdit *m_xLabelEdit = nullptr;
+    QLineEdit *m_yLabelEdit = nullptr;
+    QCheckBox *m_xAutoCheck = nullptr;
+    QLineEdit *m_xMinEdit = nullptr;
+    QLineEdit *m_xMaxEdit = nullptr;
+    QCheckBox *m_yAutoCheck = nullptr;
+    QLineEdit *m_yMinEdit = nullptr;
+    QLineEdit *m_yMaxEdit = nullptr;
     QCheckBox *m_logXCheck = nullptr;
     QCheckBox *m_logYCheck = nullptr;
     QCheckBox *m_majorGridCheck = nullptr;
     QCheckBox *m_minorGridCheck = nullptr;
     QCheckBox *m_legendCheck = nullptr;
 
-    // Main tab area + bottom metrics strip
+    // Main tab area + bottom readout strip
     QTabWidget *m_tabs = nullptr;
     QLabel *m_cursorReadoutLabel = nullptr;
     QLabel *m_statsReadoutLabel = nullptr;

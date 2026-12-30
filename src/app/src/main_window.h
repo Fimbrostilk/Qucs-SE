@@ -93,7 +93,6 @@ private slots:
     void reloadSymbolLibraries();
     void openComponentPropertiesDialog(const QString &compId);
     void openCodeBlockPropertiesDialog(const QString &codeBlockId);
-    void openResultTablePropertiesDialog(const QString &tableId);
     void openSymbolicCardPropertiesDialog(const QString &cardId);
     void createTexBlockAt(const QPointF &scenePos);
     void openLabelRenameDialog(const QString &labelId);

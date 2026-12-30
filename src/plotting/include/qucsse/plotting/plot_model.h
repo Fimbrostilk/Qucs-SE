@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QList>
 #include <QPalette>
+#include <QPointF>
 #include <QString>
 
 namespace qucsse::plotting {
@@ -81,6 +82,15 @@ struct PlotPaneConfig {
     bool showLegend = true;
 };
 
+struct PlotMarker {
+    QString id;
+    int paneIndex = 0;
+    int traceIndex = 0;
+    double xValue = 0.0;
+    QPointF labelOffset{28.0, -34.0};
+    QString customLabel;
+};
+
 struct PlotFigureConfig {
     QString id;
     QString title;
@@ -89,6 +99,7 @@ struct PlotFigureConfig {
     QString xExpression; // Empty = default sweep variable (time/frequency/etc.)
     AxisConfig xAxis;
     QList<PlotPaneConfig> panes;
+    QList<PlotMarker> markers;
     ThemePreset themePreset = ThemePreset::SystemTheme;
     bool isBodeCoupled = false;
     double smithZ0 = 50.0;
@@ -97,6 +108,10 @@ struct PlotFigureConfig {
     static QString generateId(const QString &prefix = QStringLiteral("plot"));
     static PlotPaletteColors resolveColors(ThemePreset preset, const QPalette &systemPalette);
     static QColor defaultTraceColor(int index, ThemePreset preset, const QPalette &systemPalette);
+    static PlotFigureConfig createEmptyFigure(PlotType type,
+                                              const QString &sourcePlotName,
+                                              const QPalette &systemPalette,
+                                              const simulation::SimulationPlot *sourcePlot = nullptr);
     static PlotFigureConfig createDefaultForPlot(const simulation::SimulationPlot &plot,
                                                  const QPalette &systemPalette,
                                                  const QStringList &initialExpressions = {});

@@ -58,7 +58,7 @@ enum class CodeBlockPlacement {
 struct CodeBlockInstance {
     QString id;
     QString title = QStringLiteral("SPICE Directives");
-    QString kind = QStringLiteral("spice_code"); // "spice_code", "equations", future wrappers
+    QString kind = QStringLiteral("spice_code"); // "spice_code" or "lcapy_code"
     QString code;
     QMap<QString, QString> wrapperParams;
     QPointF position;
@@ -67,7 +67,6 @@ struct CodeBlockInstance {
     CodeBlockPlacement placement = CodeBlockPlacement::Footer;
     int order = 0;
 
-    bool isEquationsBlock() const { return kind == QStringLiteral("equations"); }
     bool isLcapyBlock() const { return kind == QStringLiteral("lcapy_code"); }
     QString effectiveSpiceCode() const;
 };
@@ -80,33 +79,14 @@ enum class ComplexFormat {
     DbAngle,
 };
 
-struct ResultTableRow {
-    QString label;
-    QString expression;
-    QString unit;
-    ComplexFormat complexFormat = ComplexFormat::Auto;
-};
-
-struct ResultTableInstance {
-    QString id;
-    QString title = QStringLiteral("Calculations");
-    QPointF position;
-    QSizeF size{340.0, 170.0};
-    QString defaultAnalysis; // "", "ac", "tran", "dc", "op", or exact plotName
-    ComplexFormat complexFormat = ComplexFormat::Polar;
-    int precision = 4;
-    int maxSweepRows = 8;
-    QList<ResultTableRow> rows;
-};
-
 struct SymbolicCardInstance {
     QString id;
-    QString title = QStringLiteral("Symbolic Result");
+    QString title = QStringLiteral("Results Display");
     // Supported types:
     //   Legacy static: "impedance", "script", "diagram"
-    //   Dynamic live display: "live_show", "live_draw", "live_vars"
+    //   Dynamic results display: "live_raw", "live_vars", "live_show", "live_draw"
     //   User TeX block: "tex_block"
-    QString analysisType = QStringLiteral("impedance");
+    QString analysisType = QStringLiteral("live_raw");
     QString nodePos;
     QString nodeNeg = QStringLiteral("0");
     QString inPos;
@@ -119,7 +99,7 @@ struct SymbolicCardInstance {
     QString latex;
 
     // Live Display & TeX Block fields
-    QString targetFilter;  // For live_draw (title/index/var) or live_show (label filter)
+    QString targetFilter;  // For live_raw (optional section/text filter), live_draw, or live_show
     QString variablesText; // For live_vars (newline/comma-separated vars or Label = expr)
     QString texCode;       // For tex_block (user-authored TeX/LaTeX code)
     bool texAdvancedMode = false; // For tex_block: enable custom preamble editing
@@ -132,12 +112,15 @@ struct SymbolicCardInstance {
     QString cachedSvgHash; // SHA-256 of source when cachedSvg was compiled
     QString runtimeStatus; // Runtime-only error/status note (not written to .qse.json)
     QPointF position;
+    QSizeF size;           // Optional explicit user-resized dimensions (invalid/empty = auto-fit)
 
     bool isLiveDisplay() const {
-        return analysisType == QStringLiteral("live_show") ||
+        return analysisType == QStringLiteral("live_raw") ||
+               analysisType == QStringLiteral("live_show") ||
                analysisType == QStringLiteral("live_draw") ||
                analysisType == QStringLiteral("live_vars");
     }
+    bool isRawDisplay() const { return analysisType == QStringLiteral("live_raw"); }
     bool isTexBlock() const { return analysisType == QStringLiteral("tex_block"); }
     QString computeSourceHash() const;
     bool hasFreshCachedSvg() const;
@@ -202,13 +185,6 @@ public:
     bool removeEmbeddedPlot(const QString &id);
     void clearEmbeddedPlots();
 
-    const QList<ResultTableInstance> &resultTables() const;
-    ResultTableInstance *findResultTable(const QString &id);
-    const ResultTableInstance *findResultTable(const QString &id) const;
-    void addResultTable(ResultTableInstance table);
-    bool removeResultTable(const QString &id);
-    void clearResultTables();
-
     const QList<SymbolicCardInstance> &symbolicCards() const;
     SymbolicCardInstance *findSymbolicCard(const QString &id);
     const SymbolicCardInstance *findSymbolicCard(const QString &id) const;
@@ -236,7 +212,6 @@ private:
     QStringList m_spiceDirectives;
     QList<CodeBlockInstance> m_codeBlocks;
     QList<EmbeddedPlotInstance> m_embeddedPlots;
-    QList<ResultTableInstance> m_resultTables;
     QList<SymbolicCardInstance> m_symbolicCards;
     QList<QJsonObject> m_workspacePlots;
 };

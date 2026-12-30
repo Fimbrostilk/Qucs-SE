@@ -154,6 +154,22 @@ void EmbeddedPlotGraphicsItem::refreshDataset(const simulation::SimulationDatase
     update();
 }
 
+QRectF EmbeddedPlotGraphicsItem::resizeHandleRect() const {
+    constexpr qreal kGrip = 14.0;
+    return QRectF(m_instance.size.width() - kGrip, m_instance.size.height() - kGrip, kGrip, kGrip);
+}
+
+void EmbeddedPlotGraphicsItem::setDisplaySize(const QSizeF &newSize) {
+    const QSizeF clamped(std::max<qreal>(180.0, newSize.width()),
+                         std::max<qreal>(120.0, newSize.height()));
+    if (clamped == m_instance.size) {
+        return;
+    }
+    prepareGeometryChange();
+    m_instance.size = clamped;
+    update();
+}
+
 QRectF EmbeddedPlotGraphicsItem::boundingRect() const {
     return QRectF(0.0, 0.0, m_instance.size.width(), m_instance.size.height())
         .adjusted(-2.0, -2.0, 2.0, 2.0);
@@ -176,6 +192,17 @@ void EmbeddedPlotGraphicsItem::paint(QPainter *painter,
                          selected ? Qt::DashLine : Qt::SolidLine));
     painter->setBrush(Qt::NoBrush);
     painter->drawRect(rect);
+
+    // Subtle bottom-right resize grip (highlighted when selected)
+    const QRectF grip = resizeHandleRect();
+    QColor gripCol = selected ? app.resolvedSelectionColor(pal) : borderCol;
+    gripCol.setAlphaF(selected ? 0.95 : 0.45);
+    painter->setPen(QPen(gripCol, 1.3, Qt::SolidLine, Qt::RoundCap));
+    for (int i = 0; i < 3; ++i) {
+        const qreal off = 3.5 + i * 3.2;
+        painter->drawLine(QPointF(grip.right() - off, grip.bottom() - 2.0),
+                          QPointF(grip.right() - 2.0, grip.bottom() - off));
+    }
     painter->restore();
 }
 
@@ -298,14 +325,9 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
     painter->restore();
 
     const QRectF iconRect(m_cardRect.left() + 7.0, m_cardRect.top() + 4.5, 22.0, 15.0);
-    const QColor badgeCol = m_instance.isEquationsBlock()
-                                ? equationsBadgeColor(theme)
-                                : (m_instance.isLcapyBlock() ? lcapyBadgeColor(theme)
-                                                             : theme.accent);
-    const QString badgeTxt = m_instance.isEquationsBlock()
-                                 ? QStringLiteral("fx")
-                                 : (m_instance.isLcapyBlock() ? QStringLiteral("λ")
-                                                              : QStringLiteral("</>"));
+    const QColor badgeCol = m_instance.isLcapyBlock() ? lcapyBadgeColor(theme) : theme.accent;
+    const QString badgeTxt =
+        m_instance.isLcapyBlock() ? QStringLiteral("λ") : QStringLiteral("</>");
     drawHeaderBadge(painter, iconRect, badgeTxt, badgeCol);
 
     const QFont badgeFont = cardBadgeFont();
@@ -324,8 +346,7 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
     if (!m_instance.showCode) {
         drawPill(QStringLiteral("HIDDEN"), theme.muted);
     }
-    if (!m_instance.isEquationsBlock() && !m_instance.isLcapyBlock() &&
-        m_instance.placement == core::CodeBlockPlacement::Header) {
+    if (!m_instance.isLcapyBlock() && m_instance.placement == core::CodeBlockPlacement::Header) {
         drawPill(QStringLiteral("HDR"), theme.accent);
     }
 
@@ -361,10 +382,7 @@ void CodeBlockGraphicsItem::paint(QPainter *painter,
                                           : QStringLiteral("Double-click to edit directives..."));
         } else {
             const QString syntaxMode =
-                m_instance.isLcapyBlock()
-                    ? QStringLiteral("Python")
-                    : (m_instance.isEquationsBlock() ? QStringLiteral("Equations")
-                                                     : QStringLiteral("SPICE"));
+                m_instance.isLcapyBlock() ? QStringLiteral("Python") : QStringLiteral("SPICE");
             const QList<HighlightedCodeLine> highlighted =
                 m_syntaxProvider ? m_syntaxProvider->highlightCode(effective, syntaxMode, pal)
                                  : fallbackHighlightLines(effective, theme);
@@ -435,203 +453,7 @@ QVariant CodeBlockGraphicsItem::itemChange(GraphicsItemChange change, const QVar
 }
 
 // =============================================================================
-// ResultTableGraphicsItem
-// =============================================================================
-
-ResultTableGraphicsItem::ResultTableGraphicsItem(core::ResultTableInstance instance,
-                                                 const simulation::SimulationDataset *dataset,
-                                                 const plotting::CalculationContext *context,
-                                                 int gridStep,
-                                                 bool ghost)
-    : m_instance(std::move(instance)), m_gridStep(gridStep), m_ghost(ghost) {
-    refreshResults(dataset, context);
-    setPos(m_instance.position);
-    m_dragStartPos = pos();
-    if (!m_ghost) {
-        setFlag(QGraphicsItem::ItemIsSelectable, true);
-        setFlag(QGraphicsItem::ItemIsMovable, true);
-        setFlag(QGraphicsItem::ItemSendsGeometryChanges, true);
-    }
-    setZValue(m_ghost ? 10.0 : 1.6);
-}
-
-void ResultTableGraphicsItem::refreshResults(const simulation::SimulationDataset *dataset,
-                                             const plotting::CalculationContext *context) {
-    static const simulation::SimulationDataset kEmptyDs;
-    static const plotting::CalculationContext kEmptyCtx;
-    m_evaluated = plotting::CalculationEngine::evaluateResultTable(
-        m_instance, dataset ? *dataset : kEmptyDs, context ? *context : kEmptyCtx,
-        /*clampSweepRows=*/true);
-    computeLayout();
-    update();
-}
-
-void ResultTableGraphicsItem::computeLayout() {
-    prepareGeometryChange();
-    const QFontMetricsF titleFm(cardTitleFont());
-    const QFontMetricsF cellFm(cardBodyFont());
-
-    const int cols = std::max(1, static_cast<int>(m_evaluated.columnHeaders.size()));
-    m_colWidths.fill(70.0, cols);
-    for (int c = 0; c < m_evaluated.columnHeaders.size(); ++c) {
-        m_colWidths[c] = std::max<qreal>(
-            m_colWidths[c], cellFm.horizontalAdvance(m_evaluated.columnHeaders.at(c)) + 18.0);
-    }
-    for (const auto &row : m_evaluated.rows) {
-        for (int c = 0; c < row.size() && c < cols; ++c) {
-            m_colWidths[c] =
-                std::max<qreal>(m_colWidths[c], cellFm.horizontalAdvance(row.at(c)) + 18.0);
-        }
-    }
-
-    qreal totalW = 0.0;
-    for (qreal w : m_colWidths) totalW += w;
-    const QString dispTitle = m_instance.title.trimmed().isEmpty()
-                                  ? QStringLiteral("Calculations")
-                                  : m_instance.title.trimmed();
-    totalW = std::max({220.0, totalW, titleFm.horizontalAdvance(dispTitle) + 90.0});
-    if (cols > 0) {
-        qreal sumW = 0.0;
-        for (qreal w : m_colWidths) sumW += w;
-        if (totalW > sumW) {
-            m_colWidths.last() += (totalW - sumW);
-        }
-    }
-
-    constexpr qreal kTitleH = 24.0;
-    constexpr qreal kColHdrH = 20.0;
-    const qreal rowH = std::max<qreal>(18.0, cellFm.lineSpacing() + 4.0);
-    const int nRows = std::max(1, static_cast<int>(m_evaluated.rows.size()));
-    const qreal totalH = kTitleH + kColHdrH + nRows * rowH + 6.0;
-    m_cardRect = QRectF(0.0, 0.0, std::ceil(totalW), std::ceil(totalH));
-}
-
-QRectF ResultTableGraphicsItem::boundingRect() const {
-    return m_cardRect.adjusted(-2.5, -2.5, 2.5, 2.5);
-}
-
-void ResultTableGraphicsItem::paint(QPainter *painter,
-                                    const QStyleOptionGraphicsItem *option,
-                                    QWidget *widget) {
-    const QPalette pal = activePalette(widget);
-    const SchematicAppearance app = activeAppearance(widget);
-    const bool selected = !m_ghost && (option->state & QStyle::State_Selected);
-    const CodeCardTheme theme = resolvedCardTheme(pal, app);
-
-    painter->save();
-    if (m_ghost) {
-        painter->setOpacity(0.58);
-    }
-
-    constexpr qreal kRadius = 6.0;
-    constexpr qreal kTitleH = 24.0;
-    constexpr qreal kColHdrH = 20.0;
-
-    QPainterPath cardPath;
-    cardPath.addRoundedRect(m_cardRect, kRadius, kRadius);
-
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(theme.background);
-    painter->drawPath(cardPath);
-
-    painter->save();
-    painter->setClipPath(cardPath);
-
-    painter->setBrush(theme.headerBackground);
-    painter->drawRect(QRectF(0.0, 0.0, m_cardRect.width(), kTitleH));
-
-    const QRectF iconRect(7.0, 4.5, 20.0, 15.0);
-    drawHeaderBadge(painter, iconRect, QStringLiteral("Σ"), theme.accent);
-
-    painter->setFont(cardTitleFont());
-    painter->setPen(theme.foreground);
-    const QString dispTitle = m_instance.title.trimmed().isEmpty()
-                                  ? QStringLiteral("Calculations")
-                                  : m_instance.title.trimmed();
-    painter->drawText(QRectF(iconRect.right() + 6.0, 0.0, m_cardRect.width() - 40.0, kTitleH),
-                      Qt::AlignVCenter | Qt::AlignLeft, dispTitle);
-
-    QColor colHdrBg = theme.headerBackground;
-    colHdrBg.setAlphaF(0.55);
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(colHdrBg);
-    painter->drawRect(QRectF(0.0, kTitleH, m_cardRect.width(), kColHdrH));
-
-    QFont hdrFont = cardBodyFont();
-    hdrFont.setBold(true);
-    painter->setFont(hdrFont);
-    painter->setPen(theme.muted);
-    qreal x = 0.0;
-    for (int c = 0; c < m_evaluated.columnHeaders.size() && c < m_colWidths.size(); ++c) {
-        const qreal w = m_colWidths.at(c);
-        const int align = (c == 0) ? (Qt::AlignLeft | Qt::AlignVCenter)
-                                   : (Qt::AlignRight | Qt::AlignVCenter);
-        painter->drawText(QRectF(x + 8.0, kTitleH, w - 16.0, kColHdrH), align,
-                          m_evaluated.columnHeaders.at(c));
-        x += w;
-    }
-
-    QColor divCol = theme.border;
-    divCol.setAlphaF(0.5);
-    painter->setPen(QPen(divCol, 1.0));
-    painter->drawLine(QPointF(0.0, kTitleH + kColHdrH),
-                      QPointF(m_cardRect.width(), kTitleH + kColHdrH));
-
-    const QFont cellFont = cardBodyFont();
-    const QFontMetricsF cellFm(cellFont);
-    const qreal rowH = std::max<qreal>(18.0, cellFm.lineSpacing() + 4.0);
-    qreal y = kTitleH + kColHdrH + 2.0;
-
-    if (m_evaluated.rows.isEmpty()) {
-        QFont italicF = cellFont;
-        italicF.setItalic(true);
-        painter->setFont(italicF);
-        painter->setPen(theme.muted);
-        painter->drawText(QRectF(8.0, y, m_cardRect.width() - 16.0, rowH),
-                          Qt::AlignLeft | Qt::AlignVCenter,
-                          QStringLiteral("Run F5 or double-click to add expressions..."));
-    } else {
-        QColor zebra = theme.headerBackground;
-        zebra.setAlphaF(0.32);
-        painter->setFont(cellFont);
-        for (int r = 0; r < m_evaluated.rows.size(); ++r) {
-            if (r % 2 == 1) {
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(zebra);
-                painter->drawRect(QRectF(0.0, y, m_cardRect.width(), rowH));
-            }
-            const auto &row = m_evaluated.rows.at(r);
-            qreal cx = 0.0;
-            for (int c = 0; c < row.size() && c < m_colWidths.size(); ++c) {
-                const qreal w = m_colWidths.at(c);
-                const int align = (c == 0) ? (Qt::AlignLeft | Qt::AlignVCenter)
-                                           : (Qt::AlignRight | Qt::AlignVCenter);
-                painter->setPen(c == 0 ? theme.accent : theme.foreground);
-                painter->drawText(QRectF(cx + 8.0, y, w - 16.0, rowH), align, row.at(c));
-                cx += w;
-            }
-            y += rowH;
-        }
-    }
-
-    painter->restore();
-
-    painter->setPen(QPen(selected ? app.resolvedSelectionColor(pal) : theme.border,
-                         selected ? 2.0 : 1.15));
-    painter->setBrush(Qt::NoBrush);
-    painter->drawPath(cardPath);
-    painter->restore();
-}
-
-QVariant ResultTableGraphicsItem::itemChange(GraphicsItemChange change, const QVariant &value) {
-    if (change == ItemPositionChange && !m_ghost) {
-        return snapToStep(value.toPointF(), m_gridStep);
-    }
-    return QGraphicsItem::itemChange(change, value);
-}
-
-// =============================================================================
-// SymbolicCardGraphicsItem (Live Display, Lcapy Output/Diagram & TeX Blocks)
+// SymbolicCardGraphicsItem (Unified Results Display, Lcapy Output & TeX Blocks)
 // =============================================================================
 
 SymbolicCardGraphicsItem::SymbolicCardGraphicsItem(core::SymbolicCardInstance instance,
@@ -659,20 +481,44 @@ void SymbolicCardGraphicsItem::updateLiveContent(const QString &summaryText,
     setCachedSvg(svg);
 }
 
+QRectF SymbolicCardGraphicsItem::resizeHandleRect() const {
+    if (m_ghost || useFramelessSvg()) {
+        return {};
+    }
+    constexpr qreal kGrip = 14.0;
+    return QRectF(m_cardRect.right() - kGrip, m_cardRect.bottom() - kGrip, kGrip, kGrip);
+}
+
+void SymbolicCardGraphicsItem::setDisplaySize(const QSizeF &newSize) {
+    const QSizeF clamped(std::max<qreal>(180.0, newSize.width()),
+                         std::max<qreal>(64.0, newSize.height()));
+    if (clamped == m_instance.size) {
+        return;
+    }
+    m_instance.size = clamped;
+    computeLayout();
+    update();
+}
+
 QString SymbolicCardGraphicsItem::defaultDisplayTitle() const {
     if (!m_instance.title.trimmed().isEmpty()) {
         return m_instance.title.trimmed();
     }
     if (m_instance.analysisType == QStringLiteral("tex_block")) return QStringLiteral("TeX");
+    if (m_instance.analysisType == QStringLiteral("live_raw")) return QStringLiteral("Simulator Output");
     if (m_instance.analysisType == QStringLiteral("live_show")) return QStringLiteral("Lcapy Output");
     if (m_instance.analysisType == QStringLiteral("live_draw")) return QStringLiteral("Lcapy Diagram");
-    if (m_instance.analysisType == QStringLiteral("live_vars")) return QStringLiteral("Variables");
-    return QStringLiteral("Symbolic Result");
+    if (m_instance.analysisType == QStringLiteral("live_vars")) return QStringLiteral("Results Display");
+    return QStringLiteral("Results Display");
 }
 
 QString SymbolicCardGraphicsItem::metaTagText() const {
     if (m_instance.analysisType == QStringLiteral("tex_block")) {
         return QStringLiteral("TeX");
+    }
+    if (m_instance.analysisType == QStringLiteral("live_raw")) {
+        const QString f = m_instance.targetFilter.trimmed();
+        return f.isEmpty() ? QStringLiteral("Live · Raw") : QStringLiteral("Raw: %1").arg(f);
     }
     if (m_instance.analysisType == QStringLiteral("live_show")) {
         const QString f = m_instance.targetFilter.trimmed();
@@ -701,7 +547,7 @@ QStringList SymbolicCardGraphicsItem::fallbackBodyLines() const {
         QStringList out;
         if (!m_instance.texCode.trimmed().isEmpty()) {
             out = m_instance.texCode.trimmed().split(lineSplitRegex());
-            if (out.size() > 6) {
+            if (out.size() > 6 && !(m_instance.size.isValid() && m_instance.size.height() > 0.0)) {
                 out = out.mid(0, 6);
                 out << QStringLiteral("...");
             }
@@ -716,6 +562,13 @@ QStringList SymbolicCardGraphicsItem::fallbackBodyLines() const {
     if (!m_instance.runtimeStatus.trimmed().isEmpty()) {
         return {m_instance.runtimeStatus.trimmed()};
     }
+    if (m_instance.analysisType == QStringLiteral("live_raw")) {
+        const QString filt = m_instance.targetFilter.trimmed();
+        if (filt.isEmpty()) {
+            return {QStringLiteral("Press F5 to display raw simulator output...")};
+        }
+        return {QStringLiteral("Press F5 to display raw output matching '%1'...").arg(filt)};
+    }
     if (m_instance.analysisType == QStringLiteral("live_show")) {
         return {QStringLiteral("Press F5 (Lcapy) to display show() output...")};
     }
@@ -725,7 +578,7 @@ QStringList SymbolicCardGraphicsItem::fallbackBodyLines() const {
     if (m_instance.analysisType == QStringLiteral("live_vars")) {
         const QString vars = m_instance.variablesText.trimmed();
         if (vars.isEmpty()) {
-            return {QStringLiteral("Press F5 to display variables (all computed)...")};
+            return {QStringLiteral("Press F5 to display variables / .meas results...")};
         }
         return {QStringLiteral("Press F5 to display: %1").arg(vars.simplified())};
     }
@@ -776,13 +629,20 @@ void SymbolicCardGraphicsItem::computeLayout() {
         return;
     }
 
+    if (m_instance.size.isValid() && m_instance.size.width() >= 140.0 &&
+        m_instance.size.height() >= 48.0) {
+        m_cardRect = QRectF(0.0, 0.0, std::ceil(m_instance.size.width()),
+                            std::ceil(m_instance.size.height()));
+        return;
+    }
+
     const QString dispTitle = defaultDisplayTitle();
     const QString metaTag = metaTagText();
 
     constexpr qreal kTitleH = 24.0;
     constexpr qreal kPadX = 12.0;
     constexpr qreal kPadY = 10.0;
-    const qreal badgeW = m_instance.isTexBlock() ? 30.0 : 22.0;
+    const qreal badgeW = (m_instance.isTexBlock() || m_instance.isRawDisplay()) ? 32.0 : 22.0;
     const qreal headerMinW = badgeW + 18.0 + titleFm.horizontalAdvance(dispTitle) + 18.0 +
                              bodyFm.horizontalAdvance(metaTag) + 14.0;
 
@@ -793,14 +653,16 @@ void SymbolicCardGraphicsItem::computeLayout() {
         bodyH = std::max<qreal>(32.0, m_svgTargetSize.height() + kPadY * 2.0);
     } else {
         const QStringList lines = fallbackBodyLines();
+        const int capLines = m_instance.isRawDisplay() ? 20 : static_cast<int>(lines.size());
+        const int effLines = std::min<int>(static_cast<int>(lines.size()), std::max(1, capLines));
         qreal maxLineW = 200.0;
-        for (const QString &ln : lines) {
-            maxLineW =
-                std::max<qreal>(maxLineW, std::min<qreal>(540.0, bodyFm.horizontalAdvance(ln)));
+        for (int i = 0; i < effLines; ++i) {
+            maxLineW = std::max<qreal>(
+                maxLineW, std::min<qreal>(560.0, bodyFm.horizontalAdvance(lines.at(i))));
         }
         const qreal lineH = std::max<qreal>(16.0, bodyFm.lineSpacing() + 3.0);
         bodyW = maxLineW + kPadX * 2.0;
-        bodyH = std::max<qreal>(1, lines.size()) * lineH + kPadY * 2.0;
+        bodyH = effLines * lineH + kPadY * 2.0;
     }
 
     const bool hasStatusFooter =
@@ -878,12 +740,18 @@ void SymbolicCardGraphicsItem::paint(QPainter *painter,
     painter->drawRect(QRectF(0.0, 0.0, m_cardRect.width(), kTitleH));
 
     const bool isTex = m_instance.isTexBlock();
+    const bool isRaw = m_instance.isRawDisplay();
     const bool isVars = (m_instance.analysisType == QStringLiteral("live_vars"));
-    const QRectF badgeRect(7.0, 4.5, isTex ? 28.0 : 20.0, 15.0);
-    const QColor badgeCol =
-        isTex ? texBadgeColor(theme) : (isVars ? equationsBadgeColor(theme) : lcapyBadgeColor(theme));
-    const QString badgeTxt =
-        isTex ? QStringLiteral("TeX") : (isVars ? QStringLiteral("fx") : QStringLiteral("λ"));
+    const QRectF badgeRect(7.0, 4.5, (isTex || isRaw) ? 30.0 : 20.0, 15.0);
+    const QColor badgeCol = isTex
+                                ? texBadgeColor(theme)
+                                : (isRaw ? theme.accent
+                                         : (isVars ? equationsBadgeColor(theme)
+                                                   : lcapyBadgeColor(theme)));
+    const QString badgeTxt = isTex
+                                 ? QStringLiteral("TeX")
+                                 : (isRaw ? QStringLiteral("RAW")
+                                          : (isVars ? QStringLiteral("fx") : QStringLiteral("λ")));
     drawHeaderBadge(painter, badgeRect, badgeTxt, badgeCol);
 
     painter->setFont(cardTitleFont());
@@ -918,12 +786,22 @@ void SymbolicCardGraphicsItem::paint(QPainter *painter,
 
     const QRectF bodyRect(0.0, kTitleH, m_cardRect.width(),
                           m_cardRect.height() - kTitleH - statusH);
+    painter->save();
+    painter->setClipRect(bodyRect);
 #ifdef QUCSSE_HAVE_QT_SVG
     if (m_hasValidSvg && m_svgRenderer && m_svgRenderer->isValid()) {
+        QSizeF drawSize = m_svgTargetSize;
+        const qreal availW = std::max<qreal>(20.0, bodyRect.width() - 16.0);
+        const qreal availH = std::max<qreal>(20.0, bodyRect.height() - 12.0);
+        if (m_instance.size.isValid() && m_instance.size.width() > 0.0 &&
+            drawSize.width() > 1.0 && drawSize.height() > 1.0) {
+            const qreal sc = std::min(availW / drawSize.width(), availH / drawSize.height());
+            drawSize = QSizeF(drawSize.width() * sc, drawSize.height() * sc);
+        }
         const QPointF topLeft(
-            bodyRect.left() + (bodyRect.width() - m_svgTargetSize.width()) * 0.5,
-            bodyRect.top() + (bodyRect.height() - m_svgTargetSize.height()) * 0.5);
-        m_svgRenderer->render(painter, QRectF(topLeft, m_svgTargetSize));
+            bodyRect.left() + (bodyRect.width() - drawSize.width()) * 0.5,
+            bodyRect.top() + (bodyRect.height() - drawSize.height()) * 0.5);
+        m_svgRenderer->render(painter, QRectF(topLeft, drawSize));
     } else
 #endif
     {
@@ -939,7 +817,10 @@ void SymbolicCardGraphicsItem::paint(QPainter *painter,
         painter->setFont(drawFont);
         qreal y = bodyRect.top() + 8.0;
         for (const QString &line : lines) {
-            const qsizetype eqIdx = !isPlaceholder && !m_instance.isTexBlock()
+            if (y + lineH * 0.4 > bodyRect.bottom()) {
+                break;
+            }
+            const qsizetype eqIdx = !isPlaceholder && !m_instance.isTexBlock() && !isRaw
                                         ? line.indexOf(QStringLiteral(" = "))
                                         : -1;
             if (eqIdx > 0) {
@@ -964,6 +845,7 @@ void SymbolicCardGraphicsItem::paint(QPainter *painter,
             y += lineH;
         }
     }
+    painter->restore();
 
     if (hasStatusFooter) {
         const QRectF footRect(0.0, m_cardRect.height() - statusH, m_cardRect.width(), statusH);
@@ -983,10 +865,23 @@ void SymbolicCardGraphicsItem::paint(QPainter *painter,
 
     painter->restore();
 
-    painter->setPen(QPen(selected ? app.resolvedSelectionColor(pal) : theme.border,
-                         selected ? 2.0 : 1.15));
+    const QColor borderCol = selected ? app.resolvedSelectionColor(pal) : theme.border;
+    painter->setPen(QPen(borderCol, selected ? 2.0 : 1.15));
     painter->setBrush(Qt::NoBrush);
     painter->drawPath(cardPath);
+
+    // Subtle bottom-right resize grip
+    const QRectF grip = resizeHandleRect();
+    if (!grip.isEmpty()) {
+        QColor gripCol = selected ? app.resolvedSelectionColor(pal) : theme.border;
+        gripCol.setAlphaF(selected ? 0.95 : 0.45);
+        painter->setPen(QPen(gripCol, 1.3, Qt::SolidLine, Qt::RoundCap));
+        for (int i = 0; i < 3; ++i) {
+            const qreal off = 3.5 + i * 3.2;
+            painter->drawLine(QPointF(grip.right() - off, grip.bottom() - 2.0),
+                              QPointF(grip.right() - 2.0, grip.bottom() - off));
+        }
+    }
     painter->restore();
 }
 

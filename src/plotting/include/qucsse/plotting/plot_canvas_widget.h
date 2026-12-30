@@ -6,6 +6,7 @@
 #include "qucsse/simulation/simulation_dataset.h"
 
 #include <QPointF>
+#include <QString>
 #include <QWidget>
 
 namespace qucsse::plotting {
@@ -36,6 +37,7 @@ public:
     const PlotFigureConfig &figureConfig() const { return m_config; }
     PlotFigureConfig &mutableFigureConfig() { return m_config; }
     const EvaluatedFigure &evaluatedFigure() const { return m_evaluated; }
+    const PlotRenderLayout &lastLayout() const { return m_lastLayout; }
 
     void setFigure(PlotFigureConfig config,
                    const simulation::SimulationPlot *plot,
@@ -49,6 +51,15 @@ public:
 
     bool cursorsEnabled() const { return m_cursors.enabled; }
     void setCursorsEnabled(bool enabled);
+    bool markerPlacementMode() const { return m_markerPlacementMode; }
+    void setMarkerPlacementMode(bool enabled);
+
+    QString selectedMarkerId() const { return m_cursors.selectedMarkerId; }
+    bool addMarkerAtScreenPos(const QPointF &pos);
+    void removeMarkerById(const QString &markerId);
+    void removeSelectedMarker();
+    void clearMarkers();
+
     void setActiveTrace(int paneIndex, int traceIndex);
     int activePaneIndex() const { return m_cursors.activePaneIndex; }
     int activeTraceIndex() const { return m_cursors.activeTraceIndex; }
@@ -67,6 +78,8 @@ signals:
                                  const QString &yUnit,
                                  const QString &traceLabel);
     void rangesModified();
+    void markerPlacementModeChanged(bool enabled);
+    void markersModified();
 
 protected:
     bool event(QEvent *event) override;
@@ -79,11 +92,18 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    enum class DragAction { None, BoxZoom, Pan, Cursor1, Cursor2 };
+    enum class DragAction { None, BoxZoom, Pan, Cursor1, Cursor2, MarkerAnchor, MarkerBox };
 
     void zoomAtPoint(const QPointF &pos, double factor);
     void initializeCursorPositions();
     void emitMetrics();
+    int hitTestMarkerAnchor(const QPointF &pos) const;
+    int hitTestMarkerBox(const QPointF &pos) const;
+    bool findNearestTraceSample(const QPointF &pos,
+                                int &outPane,
+                                int &outTrace,
+                                double &outX) const;
+    void showPlotContextMenu(const QPointF &localPos, const QPoint &globalPos);
 
     PlotFigureConfig m_config;
     const simulation::SimulationPlot *m_sourcePlot = nullptr;
@@ -92,11 +112,15 @@ private:
     EvaluatedFigure m_evaluated;
     PlotRenderLayout m_lastLayout;
     CursorOverlayState m_cursors;
+    bool m_markerPlacementMode = false;
 
     DragAction m_dragAction = DragAction::None;
     int m_dragPaneIndex = 0;
+    int m_dragMarkerIndex = -1;
     QPointF m_dragStartPos;
     QPointF m_dragCurrentPos;
+    QPointF m_dragMarkerStartOffset;
+    bool m_rightClickPending = false;
     double m_panStartXMin = 0.0;
     double m_panStartXMax = 1.0;
     double m_panStartYMin = 0.0;

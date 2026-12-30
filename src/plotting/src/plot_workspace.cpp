@@ -2,9 +2,9 @@
 
 #include "qucsse/plotting/plot_exporter.h"
 #include "qucsse/plotting/plot_serializer.h"
-#include "qucsse/plotting/result_table_widget.h"
 #include "qucsse/plotting/si_formatter.h"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -20,8 +20,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QSplitter>
 #include <QTabWidget>
@@ -30,6 +32,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 
 namespace qucsse::plotting {
 
@@ -41,17 +44,68 @@ QString traceColorButtonStyle(const QColor &color) {
     return QStringLiteral("background-color: %1; color: %2;").arg(color.name(), fg);
 }
 
-QString pickDefaultTargetVector(const simulation::SimulationPlot &plot) {
-    if (plot.findVector(QStringLiteral("v(out)"))) {
-        return QStringLiteral("v(out)");
+QString analysisAliasForPlot(const simulation::SimulationPlot &plot) {
+    const QString low = plot.plotName.trimmed().toLower();
+    if (low.contains(QStringLiteral("tran"))) {
+        return QStringLiteral("tran");
     }
-    if (plot.vectors.size() > 1) {
-        return plot.vectors.at(1).name;
+    if (low.contains(QStringLiteral("operating")) || low == QStringLiteral("op")) {
+        return QStringLiteral("op");
     }
-    if (!plot.vectors.isEmpty()) {
-        return plot.vectors.first().name;
+    if (low.contains(QStringLiteral("dc"))) {
+        return QStringLiteral("dc");
     }
-    return QStringLiteral("v(out)");
+    if (plot.isComplex || low.startsWith(QStringLiteral("ac")) ||
+        low.contains(QStringLiteral(" ac ")) || low.contains(QStringLiteral("ac analysis"))) {
+        return QStringLiteral("ac");
+    }
+    return {};
+}
+
+bool parseAxisNumber(const QString &raw, double &out) {
+    const QString s = raw.trimmed();
+    if (s.isEmpty()) {
+        return false;
+    }
+    bool ok = false;
+    const double plain = s.toDouble(&ok);
+    if (ok && std::isfinite(plain)) {
+        out = plain;
+        return true;
+    }
+    // Support SPICE SI suffixes (T, G, Meg, k, m, M, u, µ, n, p, f)
+    static const QRegularExpression re(
+        QStringLiteral("^([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)\\s*([A-Za-zµμ]+)$"));
+    const auto m = re.match(s);
+    if (!m.hasMatch()) {
+        return false;
+    }
+    const double num = m.captured(1).toDouble(&ok);
+    if (!ok || !std::isfinite(num)) {
+        return false;
+    }
+    const QString suf = m.captured(2);
+    const QString low = suf.toLower();
+    double mul = 1.0;
+    if (low == QStringLiteral("meg")) mul = 1e6;
+    else if (low == QStringLiteral("t")) mul = 1e12;
+    else if (low == QStringLiteral("g")) mul = 1e9;
+    else if (low == QStringLiteral("k")) mul = 1e3;
+    else if (low == QStringLiteral("m")) mul = 1e-3;
+    else if (low == QStringLiteral("u") || suf == QStringLiteral("µ") || suf == QStringLiteral("μ")) mul = 1e-6;
+    else if (low == QStringLiteral("n")) mul = 1e-9;
+    else if (low == QStringLiteral("p")) mul = 1e-12;
+    else if (low == QStringLiteral("f")) mul = 1e-15;
+    else return false;
+    out = num * mul;
+    return std::isfinite(out);
+}
+
+QString formatAxisEditValue(double v) {
+    if (!std::isfinite(v)) {
+        return {};
+    }
+    return QString::number(v, 'g', 5);
 }
 
 } // namespace
@@ -70,7 +124,7 @@ PlotWorkspace::PlotWorkspace(QWidget *parent) : QWidget(parent) {
     splitter->addWidget(buildReadoutArea());
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({310, 770});
+    splitter->setSizes({320, 760});
 
     rootLayout->addWidget(splitter, 1);
     setMinimumHeight(140);
@@ -84,7 +138,7 @@ QWidget *PlotWorkspace::buildToolbar() {
 
     toolbar->addWidget(new QLabel(tr(" Analysis: "), this));
     m_analysisCombo = new QComboBox(this);
-    m_analysisCombo->setMinimumWidth(145);
+    m_analysisCombo->setMinimumWidth(140);
     connect(m_analysisCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
             &PlotWorkspace::onAnalysisSelectionChanged);
     toolbar->addWidget(m_analysisCombo);
@@ -96,12 +150,15 @@ QWidget *PlotWorkspace::buildToolbar() {
     };
 
     toolbar->addSeparator();
+    m_newPlotTypeCombo = new QComboBox(this);
+    m_newPlotTypeCombo->addItem(tr("Cartesian"), static_cast<int>(PlotType::Cartesian));
+    m_newPlotTypeCombo->addItem(tr("Polar"), static_cast<int>(PlotType::Polar));
+    m_newPlotTypeCombo->addItem(tr("Smith"), static_cast<int>(PlotType::Smith));
+    m_newPlotTypeCombo->addItem(tr("FFT"), static_cast<int>(PlotType::Fft));
+    m_newPlotTypeCombo->setToolTip(tr("Select the plot type to create with + Plot"));
+    toolbar->addWidget(m_newPlotTypeCombo);
+
     addThemedAction(QStringLiteral("tab-new"), tr("+ Plot"), &PlotWorkspace::onNewPlotTab);
-    addThemedAction(QStringLiteral("office-chart-line"), tr("+ Bode"), &PlotWorkspace::onNewBodeTab);
-    toolbar->addAction(tr("+ Polar"), this, &PlotWorkspace::onNewPolarTab);
-    toolbar->addAction(tr("+ Smith"), this, &PlotWorkspace::onNewSmithTab);
-    toolbar->addAction(tr("+ FFT"), this, &PlotWorkspace::onNewFftTab);
-    addThemedAction(QStringLiteral("view-form-table"), tr("+ Table"), &PlotWorkspace::onNewTableTab);
     addThemedAction(QStringLiteral("view-split-top-bottom"), tr("+ Pane"),
                     &PlotWorkspace::onAddStackedPane);
     addThemedAction(QStringLiteral("insert-image"), tr("Embed"), &PlotWorkspace::onEmbedActivePlot);
@@ -116,6 +173,50 @@ QWidget *PlotWorkspace::buildToolbar() {
     m_cursorsBtn->setCheckable(true);
     connect(m_cursorsBtn, &QToolButton::toggled, this, &PlotWorkspace::onCursorsToggled);
     toolbar->addWidget(m_cursorsBtn);
+
+    m_markerBtn = new QToolButton(this);
+    m_markerBtn->setText(tr("+ Marker"));
+    m_markerBtn->setIcon(QIcon::fromTheme(QStringLiteral("tag")));
+    m_markerBtn->setProperty("qucsse_icon_name", QStringLiteral("tag"));
+    m_markerBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_markerBtn->setCheckable(true);
+    m_markerBtn->setToolTip(
+        tr("Place a persistent Qucs-S marker on a curve (hold Shift to place multiple; right-click or Del to remove)"));
+    connect(m_markerBtn, &QToolButton::toggled, this, &PlotWorkspace::onMarkerModeToggled);
+    toolbar->addWidget(m_markerBtn);
+
+    m_statsBtn = new QToolButton(this);
+    m_statsBtn->setText(tr("Stats"));
+    m_statsBtn->setIcon(QIcon::fromTheme(QStringLiteral("accessories-calculator")));
+    m_statsBtn->setProperty("qucsse_icon_name", QStringLiteral("accessories-calculator"));
+    m_statsBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_statsBtn->setCheckable(true);
+    m_statsBtn->setChecked(false);
+    m_statsBtn->setPopupMode(QToolButton::MenuButtonPopup);
+    m_statsBtn->setToolTip(tr("Toggle optional statistics readout strip (choose metrics from dropdown)"));
+    auto *statsMenu = new QMenu(m_statsBtn);
+    auto makeStatMetric = [&](const QString &label, bool defChecked) {
+        QAction *a = statsMenu->addAction(label);
+        a->setCheckable(true);
+        a->setChecked(defChecked);
+        connect(a, &QAction::toggled, this, [this](bool) {
+            if (auto *c = activeCanvas()) {
+                const auto cr = c->currentCursorReadout();
+                updateReadoutLabels(cr, c->currentActiveTraceStats(), cr.xUnit, cr.yUnit,
+                                    cr.traceLabel);
+            }
+        });
+        return a;
+    };
+    m_statMinAct = makeStatMetric(tr("Min"), true);
+    m_statMaxAct = makeStatMetric(tr("Max"), true);
+    m_statVppAct = makeStatMetric(tr("Vpp"), true);
+    m_statMeanAct = makeStatMetric(tr("Mean"), true);
+    m_statRmsAct = makeStatMetric(tr("RMS"), true);
+    m_statCutoffAct = makeStatMetric(tr("f(-3 dB)"), false);
+    m_statsBtn->setMenu(statsMenu);
+    connect(m_statsBtn, &QToolButton::toggled, this, &PlotWorkspace::onStatsToggled);
+    toolbar->addWidget(m_statsBtn);
 
     toolbar->addSeparator();
     toolbar->addWidget(new QLabel(tr(" Style: "), this));
@@ -140,29 +241,33 @@ QWidget *PlotWorkspace::buildSidebar() {
     m_sidebarScroll = new QScrollArea(this);
     m_sidebarScroll->setWidgetResizable(true);
     m_sidebarScroll->setFrameShape(QFrame::NoFrame);
-    m_sidebarScroll->setMinimumWidth(200);
+    m_sidebarScroll->setMinimumWidth(210);
 
     auto *sidebar = new QWidget(m_sidebarScroll);
     auto *sideLayout = new QVBoxLayout(sidebar);
     sideLayout->setContentsMargins(2, 2, 2, 2);
     sideLayout->setSpacing(6);
 
-    // Vectors & Expression box
+    // 1. Vectors & Expressions
     auto *vecGroup = new QGroupBox(tr("Vectors && Expressions"), sidebar);
     auto *vecLayout = new QVBoxLayout(vecGroup);
     vecLayout->setContentsMargins(6, 6, 6, 6);
     vecLayout->setSpacing(4);
 
     m_vectorsList = new QListWidget(vecGroup);
-    m_vectorsList->setMaximumHeight(110);
-    m_vectorsList->setToolTip(tr("Double-click a vector to plot it in the active pane."));
+    m_vectorsList->setMaximumHeight(115);
+    m_vectorsList->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_vectorsList->setToolTip(
+        tr("Double-click a vector to plot it verbatim. Right-click for dB / phase / real / imag / X-axis shortcuts."));
     connect(m_vectorsList, &QListWidget::itemDoubleClicked, this,
             &PlotWorkspace::onVectorDoubleClicked);
+    connect(m_vectorsList, &QListWidget::customContextMenuRequested, this,
+            &PlotWorkspace::onVectorContextMenu);
     vecLayout->addWidget(m_vectorsList);
 
     auto *exprRow = new QHBoxLayout();
     m_expressionEdit = new QLineEdit(vecGroup);
-    m_expressionEdit->setPlaceholderText(QStringLiteral("dB(v(out)/v(in)), v(in)-v(out)..."));
+    m_expressionEdit->setPlaceholderText(QStringLiteral("v(out), dB(v(out)/v(in)), v(in)-v(out)..."));
     connect(m_expressionEdit, &QLineEdit::returnPressed, this,
             &PlotWorkspace::onAddExpressionTrace);
     auto *addExprBtn = new QPushButton(tr("Add"), vecGroup);
@@ -173,8 +278,8 @@ QWidget *PlotWorkspace::buildSidebar() {
 
     sideLayout->addWidget(vecGroup);
 
-    // Active pane & traces customization box
-    auto *tracesGroup = new QGroupBox(tr("Pane Traces && Style"), sidebar);
+    // 2. Active Pane Traces & Minimal Line Style (Color, Line Style, Width only)
+    auto *tracesGroup = new QGroupBox(tr("Pane Traces && Line Style"), sidebar);
     auto *tracesLayout = new QVBoxLayout(tracesGroup);
     tracesLayout->setContentsMargins(6, 6, 6, 6);
     tracesLayout->setSpacing(4);
@@ -202,7 +307,7 @@ QWidget *PlotWorkspace::buildSidebar() {
     tracesLayout->addLayout(paneRow);
 
     m_tracesList = new QListWidget(tracesGroup);
-    m_tracesList->setMaximumHeight(110);
+    m_tracesList->setMaximumHeight(95);
     connect(m_tracesList, &QListWidget::currentRowChanged, this,
             &PlotWorkspace::onTraceSelectionChanged);
     connect(m_tracesList, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
@@ -223,12 +328,32 @@ QWidget *PlotWorkspace::buildSidebar() {
     });
     tracesLayout->addWidget(m_tracesList);
 
-    auto *styleGrid = new QFormLayout();
-    styleGrid->setSpacing(4);
+    auto *traceForm = new QFormLayout();
+    traceForm->setSpacing(4);
 
-    auto *colorRow = new QHBoxLayout();
+    m_traceExprEdit = new QLineEdit(tracesGroup);
+    m_traceExprEdit->setPlaceholderText(tr("Selected trace expression"));
+    connect(m_traceExprEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onTraceMetaEdited);
+    traceForm->addRow(tr("Expr:"), m_traceExprEdit);
+
+    m_traceLabelEdit = new QLineEdit(tracesGroup);
+    m_traceLabelEdit->setPlaceholderText(tr("Optional custom legend label"));
+    connect(m_traceLabelEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onTraceMetaEdited);
+    traceForm->addRow(tr("Label:"), m_traceLabelEdit);
+
+    auto *lineRow = new QHBoxLayout();
     m_traceColorBtn = new QPushButton(tr("Color"), tracesGroup);
     connect(m_traceColorBtn, &QPushButton::clicked, this, &PlotWorkspace::onTraceColorClicked);
+
+    m_traceLineStyleCombo = new QComboBox(tracesGroup);
+    m_traceLineStyleCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_traceLineStyleCombo->setMinimumContentsLength(5);
+    m_traceLineStyleCombo->addItem(tr("Solid"), static_cast<int>(LineStyle::Solid));
+    m_traceLineStyleCombo->addItem(tr("Dash"), static_cast<int>(LineStyle::Dash));
+    m_traceLineStyleCombo->addItem(tr("Dot"), static_cast<int>(LineStyle::Dot));
+    m_traceLineStyleCombo->addItem(tr("DashDot"), static_cast<int>(LineStyle::DashDot));
+    connect(m_traceLineStyleCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &PlotWorkspace::onTraceStyleEdited);
 
     m_traceWidthSpin = new QDoubleSpinBox(tracesGroup);
     m_traceWidthSpin->setRange(0.5, 6.0);
@@ -241,54 +366,101 @@ QWidget *PlotWorkspace::buildSidebar() {
     auto *removeTraceBtn = new QPushButton(tr("Remove"), tracesGroup);
     connect(removeTraceBtn, &QPushButton::clicked, this, &PlotWorkspace::onRemoveSelectedTrace);
 
-    colorRow->addWidget(m_traceColorBtn);
-    colorRow->addWidget(m_traceWidthSpin);
-    colorRow->addWidget(removeTraceBtn);
-    styleGrid->addRow(tr("Line:"), colorRow);
+    lineRow->addWidget(m_traceColorBtn);
+    lineRow->addWidget(m_traceLineStyleCombo, 1);
+    lineRow->addWidget(m_traceWidthSpin);
+    lineRow->addWidget(removeTraceBtn);
+    traceForm->addRow(tr("Line:"), lineRow);
 
-    auto *styleRow = new QHBoxLayout();
-    m_traceLineStyleCombo = new QComboBox(tracesGroup);
-    m_traceLineStyleCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_traceLineStyleCombo->setMinimumContentsLength(6);
-    m_traceLineStyleCombo->addItem(tr("Solid"), static_cast<int>(LineStyle::Solid));
-    m_traceLineStyleCombo->addItem(tr("Dash"), static_cast<int>(LineStyle::Dash));
-    m_traceLineStyleCombo->addItem(tr("Dot"), static_cast<int>(LineStyle::Dot));
-    m_traceLineStyleCombo->addItem(tr("DashDot"), static_cast<int>(LineStyle::DashDot));
-    connect(m_traceLineStyleCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
-            &PlotWorkspace::onTraceStyleEdited);
+    tracesLayout->addLayout(traceForm);
+    sideLayout->addWidget(tracesGroup);
 
-    m_traceMarkerCombo = new QComboBox(tracesGroup);
-    m_traceMarkerCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_traceMarkerCombo->setMinimumContentsLength(6);
-    m_traceMarkerCombo->addItem(tr("No Marker"), static_cast<int>(MarkerStyle::None));
-    m_traceMarkerCombo->addItem(tr("Circle"), static_cast<int>(MarkerStyle::Circle));
-    m_traceMarkerCombo->addItem(tr("Square"), static_cast<int>(MarkerStyle::Square));
-    m_traceMarkerCombo->addItem(tr("Diamond"), static_cast<int>(MarkerStyle::Diamond));
-    m_traceMarkerCombo->addItem(tr("Cross"), static_cast<int>(MarkerStyle::Cross));
-    connect(m_traceMarkerCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
-            &PlotWorkspace::onTraceStyleEdited);
+    // 3. Manual Plot & Axes Controls
+    auto *axesGroup = new QGroupBox(tr("Plot && Axes"), sidebar);
+    auto *axesLayout = new QVBoxLayout(axesGroup);
+    axesLayout->setContentsMargins(6, 6, 6, 6);
+    axesLayout->setSpacing(4);
 
-    styleRow->addWidget(m_traceLineStyleCombo);
-    styleRow->addWidget(m_traceMarkerCombo);
-    styleGrid->addRow(tr("Style:"), styleRow);
+    auto *metaForm = new QFormLayout();
+    metaForm->setSpacing(4);
 
-    tracesLayout->addLayout(styleGrid);
+    m_figureTitleEdit = new QLineEdit(axesGroup);
+    m_figureTitleEdit->setPlaceholderText(tr("Plot title"));
+    connect(m_figureTitleEdit, &QLineEdit::editingFinished, this,
+            &PlotWorkspace::onFigureMetaEdited);
+    metaForm->addRow(tr("Title:"), m_figureTitleEdit);
+
+    m_tabAnalysisCombo = new QComboBox(axesGroup);
+    m_tabAnalysisCombo->setToolTip(tr("Base simulation analysis for this plot tab"));
+    connect(m_tabAnalysisCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &PlotWorkspace::onTabSourceAnalysisChanged);
+    metaForm->addRow(tr("Source:"), m_tabAnalysisCombo);
+
+    m_xExprEdit = new QLineEdit(axesGroup);
+    m_xExprEdit->setPlaceholderText(tr("Default sweep (or e.g. v(in))"));
+    m_xExprEdit->setToolTip(
+        tr("Leave empty to use the analysis sweep variable (time/frequency), or enter any vector/expression for X-Y plots."));
+    connect(m_xExprEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onFigureMetaEdited);
+    metaForm->addRow(tr("X Axis:"), m_xExprEdit);
+
+    auto *labelsRow = new QHBoxLayout();
+    m_xLabelEdit = new QLineEdit(axesGroup);
+    m_xLabelEdit->setPlaceholderText(tr("X label"));
+    connect(m_xLabelEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onFigureMetaEdited);
+    m_yLabelEdit = new QLineEdit(axesGroup);
+    m_yLabelEdit->setPlaceholderText(tr("Y label"));
+    connect(m_yLabelEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onFigureMetaEdited);
+    labelsRow->addWidget(m_xLabelEdit);
+    labelsRow->addWidget(m_yLabelEdit);
+    metaForm->addRow(tr("Labels:"), labelsRow);
+
+    auto *xRangeRow = new QHBoxLayout();
+    m_xAutoCheck = new QCheckBox(tr("Auto"), axesGroup);
+    m_xAutoCheck->setChecked(true);
+    m_xMinEdit = new QLineEdit(axesGroup);
+    m_xMinEdit->setPlaceholderText(tr("min"));
+    m_xMaxEdit = new QLineEdit(axesGroup);
+    m_xMaxEdit->setPlaceholderText(tr("max"));
+    connect(m_xAutoCheck, &QCheckBox::toggled, this, &PlotWorkspace::onAxisRangesEdited);
+    connect(m_xMinEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onAxisRangesEdited);
+    connect(m_xMaxEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onAxisRangesEdited);
+    xRangeRow->addWidget(m_xAutoCheck);
+    xRangeRow->addWidget(m_xMinEdit, 1);
+    xRangeRow->addWidget(m_xMaxEdit, 1);
+    metaForm->addRow(tr("X Range:"), xRangeRow);
+
+    auto *yRangeRow = new QHBoxLayout();
+    m_yAutoCheck = new QCheckBox(tr("Auto"), axesGroup);
+    m_yAutoCheck->setChecked(true);
+    m_yMinEdit = new QLineEdit(axesGroup);
+    m_yMinEdit->setPlaceholderText(tr("min"));
+    m_yMaxEdit = new QLineEdit(axesGroup);
+    m_yMaxEdit->setPlaceholderText(tr("max"));
+    connect(m_yAutoCheck, &QCheckBox::toggled, this, &PlotWorkspace::onAxisRangesEdited);
+    connect(m_yMinEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onAxisRangesEdited);
+    connect(m_yMaxEdit, &QLineEdit::editingFinished, this, &PlotWorkspace::onAxisRangesEdited);
+    yRangeRow->addWidget(m_yAutoCheck);
+    yRangeRow->addWidget(m_yMinEdit, 1);
+    yRangeRow->addWidget(m_yMaxEdit, 1);
+    metaForm->addRow(tr("Y Range:"), yRangeRow);
+
+    axesLayout->addLayout(metaForm);
 
     auto *axisRow1 = new QHBoxLayout();
-    m_logXCheck = new QCheckBox(tr("Log X"), tracesGroup);
-    m_logYCheck = new QCheckBox(tr("Log Y"), tracesGroup);
-    m_legendCheck = new QCheckBox(tr("Legend"), tracesGroup);
+    m_logXCheck = new QCheckBox(tr("Log X"), axesGroup);
+    m_logYCheck = new QCheckBox(tr("Log Y"), axesGroup);
+    m_legendCheck = new QCheckBox(tr("Legend"), axesGroup);
     axisRow1->addWidget(m_logXCheck);
     axisRow1->addWidget(m_logYCheck);
     axisRow1->addWidget(m_legendCheck);
-    tracesLayout->addLayout(axisRow1);
+    axesLayout->addLayout(axisRow1);
 
     auto *axisRow2 = new QHBoxLayout();
-    m_majorGridCheck = new QCheckBox(tr("Major Grid"), tracesGroup);
-    m_minorGridCheck = new QCheckBox(tr("Minor Grid"), tracesGroup);
+    m_majorGridCheck = new QCheckBox(tr("Major Grid"), axesGroup);
+    m_minorGridCheck = new QCheckBox(tr("Minor Grid"), axesGroup);
     axisRow2->addWidget(m_majorGridCheck);
     axisRow2->addWidget(m_minorGridCheck);
-    tracesLayout->addLayout(axisRow2);
+    axesLayout->addLayout(axisRow2);
 
     connect(m_logXCheck, &QCheckBox::toggled, this, &PlotWorkspace::onAxisSettingsEdited);
     connect(m_logYCheck, &QCheckBox::toggled, this, &PlotWorkspace::onAxisSettingsEdited);
@@ -296,7 +468,8 @@ QWidget *PlotWorkspace::buildSidebar() {
     connect(m_minorGridCheck, &QCheckBox::toggled, this, &PlotWorkspace::onAxisSettingsEdited);
     connect(m_legendCheck, &QCheckBox::toggled, this, &PlotWorkspace::onAxisSettingsEdited);
 
-    sideLayout->addWidget(tracesGroup, 1);
+    sideLayout->addWidget(axesGroup);
+    sideLayout->addStretch(1);
     m_sidebarScroll->setWidget(sidebar);
     return m_sidebarScroll;
 }
@@ -316,7 +489,6 @@ QWidget *PlotWorkspace::buildReadoutArea() {
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &PlotWorkspace::onTabCloseRequested);
     rightLayout->addWidget(m_tabs, 1);
 
-    // Inherit global application font (AGENTS.md: never hardcode FixedFont)
     m_cursorReadoutLabel = new QLabel(rightContainer);
     m_cursorReadoutLabel->setWordWrap(true);
     m_cursorReadoutLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
@@ -326,14 +498,13 @@ QWidget *PlotWorkspace::buildReadoutArea() {
     m_cursorReadoutLabel->setVisible(false);
     rightLayout->addWidget(m_cursorReadoutLabel);
 
-    m_statsReadoutLabel = new QLabel(
-        tr("Run simulation (F5) to populate interactive plots, Bode curves, cursors, and measurements."),
-        rightContainer);
+    m_statsReadoutLabel = new QLabel(rightContainer);
     m_statsReadoutLabel->setWordWrap(true);
     m_statsReadoutLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
     m_statsReadoutLabel->setMinimumWidth(0);
     m_statsReadoutLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_statsReadoutLabel->setContentsMargins(4, 1, 4, 2);
+    m_statsReadoutLabel->setVisible(false);
     rightLayout->addWidget(m_statsReadoutLabel);
 
     return rightContainer;
@@ -352,63 +523,39 @@ void PlotWorkspace::setScrollBarsVisible(bool visible) {
     m_tracesList->setHorizontalScrollBarPolicy(policy);
 }
 
-void PlotWorkspace::setEquationBlocks(const QList<core::CodeBlockInstance> &codeBlocks) {
-    m_equationBlocks = codeBlocks;
-    m_calcContext = CalculationEngine::evaluateEquations(m_dataset, m_equationBlocks);
-    refreshVectorsList();
-    for (int i = 0; i < m_tabs->count(); ++i) {
-        if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
-            c->setEvaluationContext(&m_dataset, &m_calcContext.variablesByLowerName);
-        } else if (auto *rt = qobject_cast<ResultTableTabWidget *>(m_tabs->widget(i))) {
-            rt->refresh(m_dataset, m_calcContext);
-        }
-    }
-}
-
 void PlotWorkspace::setDataset(const simulation::SimulationDataset &dataset) {
     m_dataset = dataset;
-    m_calcContext = CalculationEngine::evaluateEquations(m_dataset, m_equationBlocks);
+    m_calcContext = CalculationEngine::buildContext(m_dataset);
 
     m_syncingUi = true;
+    const QString prevAnalysis = m_analysisCombo->currentText();
     m_analysisCombo->clear();
+    m_tabAnalysisCombo->clear();
     for (int i = 0; i < m_dataset.plots.size(); ++i) {
         const auto &p = m_dataset.plots.at(i);
         const QString name =
             p.plotName.isEmpty() ? tr("Plot %1").arg(i + 1) : p.plotName;
         m_analysisCombo->addItem(name, i);
+        m_tabAnalysisCombo->addItem(name, p.plotName);
+    }
+    const int restoreIdx = m_analysisCombo->findText(prevAnalysis, Qt::MatchFixedString);
+    if (restoreIdx >= 0) {
+        m_analysisCombo->setCurrentIndex(restoreIdx);
     }
     m_syncingUi = false;
 
     refreshVectorsList();
 
-    if (m_dataset.plots.isEmpty()) {
-        for (int i = 0; i < m_tabs->count(); ++i) {
-            if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
-                c->setSourcePlot(nullptr);
-            } else if (auto *rt = qobject_cast<ResultTableTabWidget *>(m_tabs->widget(i))) {
-                rt->refresh(m_dataset, m_calcContext);
+    // KISS / manual rule: never auto-create tabs or auto-plot traces on F5.
+    // Only refresh existing user-created plot tabs.
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
+            const auto *src = findPlotByName(c->figureConfig().sourcePlotName);
+            if (!src && !m_dataset.plots.isEmpty()) {
+                src = &m_dataset.plots.first();
             }
-        }
-        return;
-    }
-
-    if (m_tabs->count() == 0) {
-        for (const auto &plot : m_dataset.plots) {
-            auto fig = PlotFigureConfig::createDefaultForPlot(plot, palette());
-            addFigureTab(std::move(fig), &plot);
-        }
-    } else {
-        for (int i = 0; i < m_tabs->count(); ++i) {
-            if (auto *c = qobject_cast<PlotCanvasWidget *>(m_tabs->widget(i))) {
-                const auto *src = findPlotByName(c->figureConfig().sourcePlotName);
-                if (!src && !m_dataset.plots.isEmpty()) {
-                    src = &m_dataset.plots.first();
-                }
-                c->setFigure(c->figureConfig(), src, &m_dataset,
-                             &m_calcContext.variablesByLowerName);
-            } else if (auto *rt = qobject_cast<ResultTableTabWidget *>(m_tabs->widget(i))) {
-                rt->refresh(m_dataset, m_calcContext);
-            }
+            c->setFigure(c->figureConfig(), src, &m_dataset,
+                         &m_calcContext.variablesByLowerName);
         }
     }
 
@@ -465,7 +612,25 @@ void PlotWorkspace::addFigureTab(PlotFigureConfig config,
                 }
             });
 
-    const int tabIdx = m_tabs->addTab(canvas, canvas->figureConfig().title);
+    connect(canvas, &PlotCanvasWidget::rangesModified, this, [this, canvas]() {
+        if (canvas == activeCanvas()) {
+            syncAxisRangeEdits(canvas);
+        }
+    });
+
+    connect(canvas, &PlotCanvasWidget::markerPlacementModeChanged, this,
+            [this, canvas](bool enabled) {
+                if (canvas == activeCanvas() && m_markerBtn->isChecked() != enabled) {
+                    m_markerBtn->blockSignals(true);
+                    m_markerBtn->setChecked(enabled);
+                    m_markerBtn->blockSignals(false);
+                }
+            });
+
+    const QString tabTitle = canvas->figureConfig().title.isEmpty()
+                                 ? tr("Plot")
+                                 : canvas->figureConfig().title;
+    const int tabIdx = m_tabs->addTab(canvas, tabTitle);
     m_tabs->setCurrentIndex(tabIdx);
 }
 
@@ -482,26 +647,10 @@ void PlotWorkspace::refreshVectorsList() {
     }
     for (const auto &ov : m_calcContext.orderedVariables) {
         auto *item = new QListWidgetItem(
-            QStringLiteral("%1  [eq]").arg(ov.name), m_vectorsList);
+            QStringLiteral("%1  [meas]").arg(ov.name), m_vectorsList);
         item->setData(Qt::UserRole, ov.name);
         item->setData(Qt::UserRole + 1, true);
     }
-}
-
-void PlotWorkspace::onNewTableTab() {
-    auto *tab = new ResultTableTabWidget(m_tabs);
-    core::ResultTableInstance cfg;
-    cfg.id = core::SchematicDocument::generateId(QStringLiteral("table"));
-    cfg.title = tr("Calculations");
-    cfg.complexFormat = core::ComplexFormat::Both;
-    cfg.precision = 4;
-    tab->setTableConfig(cfg);
-    tab->refresh(m_dataset, m_calcContext);
-    connect(tab, &ResultTableTabWidget::embedTableRequested, this,
-            &PlotWorkspace::embedResultTableRequested);
-
-    const int idx = m_tabs->addTab(tab, cfg.title);
-    m_tabs->setCurrentIndex(idx);
 }
 
 void PlotWorkspace::onAnalysisSelectionChanged(int /*index*/) {
@@ -512,149 +661,64 @@ void PlotWorkspace::onAnalysisSelectionChanged(int /*index*/) {
 }
 
 void PlotWorkspace::onNewPlotTab() {
+    const auto plotType =
+        static_cast<PlotType>(m_newPlotTypeCombo->currentData().toInt());
     const auto *plot = selectedAnalysisPlot();
-    if (!plot) {
-        return;
-    }
-    auto fig = PlotFigureConfig::createDefaultForPlot(*plot, palette());
+    const QString srcName = plot ? plot->plotName : QString();
+    auto fig = PlotFigureConfig::createEmptyFigure(plotType, srcName, palette(), plot);
     addFigureTab(std::move(fig), plot);
     syncSidebarFromActiveCanvas();
 }
-
-void PlotWorkspace::createDerivedFigureTab(DerivedPlotKind kind) {
-    const bool requireComplex = (kind != DerivedPlotKind::Fft);
-    const simulation::SimulationPlot *srcPlot = nullptr;
-    if (const auto *sel = selectedAnalysisPlot();
-        sel && (sel->isComplex == requireComplex)) {
-        srcPlot = sel;
-    } else {
-        for (const auto &p : m_dataset.plots) {
-            if (p.isComplex == requireComplex) {
-                srcPlot = &p;
-                break;
-            }
-        }
-    }
-
-    if (!srcPlot || srcPlot->vectors.isEmpty()) {
-        switch (kind) {
-        case DerivedPlotKind::Bode:
-            QMessageBox::information(
-                this, tr("No AC Analysis"),
-                tr("Run a simulation with an .ac directive first to create a Bode plot."));
-            return;
-        case DerivedPlotKind::Polar:
-            QMessageBox::information(
-                this, tr("No AC Analysis"),
-                tr("Run a simulation with an .ac directive to create a Polar plot."));
-            return;
-        case DerivedPlotKind::Smith:
-            QMessageBox::information(
-                this, tr("No AC Analysis"),
-                tr("Run a simulation with an .ac directive to create a Smith Chart."));
-            return;
-        case DerivedPlotKind::Fft:
-            QMessageBox::information(
-                this, tr("No Transient Analysis"),
-                tr("Run a simulation with a .tran directive first to compute an FFT spectrum."));
-            return;
-        }
-    }
-
-    QString target = m_expressionEdit->text().trimmed();
-    if (target.isEmpty()) {
-        if (auto *item = m_vectorsList->currentItem()) {
-            target = item->data(Qt::UserRole).toString();
-        }
-    }
-    if (target.isEmpty()) {
-        target = pickDefaultTargetVector(*srcPlot);
-    }
-
-    PlotFigureConfig fig;
-    switch (kind) {
-    case DerivedPlotKind::Bode:
-        fig = PlotFigureConfig::createBodeFigure(*srcPlot, target, palette());
-        break;
-    case DerivedPlotKind::Polar:
-        fig = PlotFigureConfig::createPolarFigure(*srcPlot, target, palette());
-        break;
-    case DerivedPlotKind::Smith:
-        fig = PlotFigureConfig::createSmithFigure(*srcPlot, target, palette(), 50.0);
-        break;
-    case DerivedPlotKind::Fft:
-        fig = PlotFigureConfig::createFftFigure(*srcPlot, target, palette());
-        break;
-    }
-
-    addFigureTab(std::move(fig), srcPlot);
-    syncSidebarFromActiveCanvas();
-}
-
-void PlotWorkspace::onNewBodeTab() { createDerivedFigureTab(DerivedPlotKind::Bode); }
-void PlotWorkspace::onNewPolarTab() { createDerivedFigureTab(DerivedPlotKind::Polar); }
-void PlotWorkspace::onNewSmithTab() { createDerivedFigureTab(DerivedPlotKind::Smith); }
-void PlotWorkspace::onNewFftTab() { createDerivedFigureTab(DerivedPlotKind::Fft); }
 
 void PlotWorkspace::onEmbedActivePlot() {
     auto *canvas = activeCanvas();
     if (!canvas) {
         QMessageBox::information(
             this, tr("No Active Plot"),
-            tr("Open or generate a plot tab first to embed it on the schematic."));
+            tr("Create a plot tab first (+ Plot) to embed it on the schematic."));
         return;
     }
     emit embedFigureRequested(PlotSerializer::toJson(canvas->figureConfig()));
+}
+
+QString PlotWorkspace::qualifyVectorForCanvas(const QString &vectorName,
+                                              const simulation::SimulationPlot *vecPlot,
+                                              const PlotCanvasWidget *canvas) const {
+    if (!canvas || !vecPlot) {
+        return vectorName;
+    }
+    const QString tabSrc = canvas->figureConfig().sourcePlotName;
+    if (tabSrc.isEmpty() || vecPlot->plotName.compare(tabSrc, Qt::CaseInsensitive) == 0) {
+        return vectorName;
+    }
+    const QString alias = analysisAliasForPlot(*vecPlot);
+    if (!alias.isEmpty()) {
+        return QStringLiteral("%1.%2").arg(alias, vectorName);
+    }
+    return vectorName;
 }
 
 bool PlotWorkspace::probeNet(const QString &netName) {
     if (m_dataset.plots.isEmpty() || netName.trimmed().isEmpty()) {
         return false;
     }
-    const QString vecExpr = QStringLiteral("v(%1)").arg(netName.trimmed());
-
+    // Manual KISS rule: only add trace if a plot tab is already open.
     auto *canvas = activeCanvas();
     if (!canvas) {
-        const auto *plot = selectedAnalysisPlot();
-        if (!plot) {
-            plot = &m_dataset.plots.first();
-        }
-        auto fig = PlotFigureConfig::createDefaultForPlot(*plot, palette(), {vecExpr});
-        addFigureTab(std::move(fig), plot);
-        syncSidebarFromActiveCanvas();
-        return true;
+        return false;
     }
 
+    const QString vecExpr = QStringLiteral("v(%1)").arg(netName.trimmed());
     auto &cfg = canvas->mutableFigureConfig();
     const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    if (!srcPlot) {
+        srcPlot = selectedAnalysisPlot();
+    }
     if (!srcPlot) {
         srcPlot = &m_dataset.plots.first();
     }
     if (!srcPlot->findVector(vecExpr)) {
         return false;
-    }
-
-    if (cfg.isBodeCoupled && cfg.panes.size() >= 2) {
-        const QString dbExpr = QStringLiteral("dB(%1)").arg(vecExpr);
-        const QString phExpr = QStringLiteral("phase(%1)").arg(vecExpr);
-        const int idx0 = static_cast<int>(cfg.panes[0].traces.size());
-        const int idx1 = static_cast<int>(cfg.panes[1].traces.size());
-
-        TraceConfig tMag;
-        tMag.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
-        tMag.expression = dbExpr;
-        tMag.color = PlotFigureConfig::defaultTraceColor(idx0, cfg.themePreset, palette());
-        cfg.panes[0].traces.push_back(std::move(tMag));
-
-        TraceConfig tPh;
-        tPh.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
-        tPh.expression = phExpr;
-        tPh.color = PlotFigureConfig::defaultTraceColor(idx1, cfg.themePreset, palette());
-        cfg.panes[1].traces.push_back(std::move(tPh));
-
-        canvas->reevaluate();
-        syncSidebarFromActiveCanvas();
-        return true;
     }
 
     const int p = std::clamp(canvas->activePaneIndex(), 0,
@@ -664,10 +728,7 @@ bool PlotWorkspace::probeNet(const QString &netName) {
     }
     TraceConfig tr;
     tr.id = PlotFigureConfig::generateId(QStringLiteral("tr"));
-    tr.expression =
-        (srcPlot->isComplex && cfg.plotType == PlotType::Cartesian)
-            ? QStringLiteral("dB(%1)").arg(vecExpr)
-            : vecExpr;
+    tr.expression = qualifyVectorForCanvas(vecExpr, srcPlot, canvas);
     tr.color = PlotFigureConfig::defaultTraceColor(static_cast<int>(cfg.panes[p].traces.size()),
                                                    cfg.themePreset, palette());
     cfg.panes[p].traces.push_back(std::move(tr));
@@ -681,10 +742,16 @@ bool PlotWorkspace::probeCurrent(const QString &designator) {
     if (m_dataset.plots.isEmpty() || designator.trimmed().isEmpty()) {
         return false;
     }
-    const QString curExpr = QStringLiteral("i(%1)").arg(designator.trimmed().toLower());
     auto *canvas = activeCanvas();
-    const auto *srcPlot = canvas ? findPlotByName(canvas->figureConfig().sourcePlotName)
-                                 : selectedAnalysisPlot();
+    if (!canvas) {
+        return false;
+    }
+
+    const QString curExpr = QStringLiteral("i(%1)").arg(designator.trimmed().toLower());
+    const auto *srcPlot = findPlotByName(canvas->figureConfig().sourcePlotName);
+    if (!srcPlot) {
+        srcPlot = selectedAnalysisPlot();
+    }
     if (!srcPlot && !m_dataset.plots.isEmpty()) {
         srcPlot = &m_dataset.plots.first();
     }
@@ -692,8 +759,7 @@ bool PlotWorkspace::probeCurrent(const QString &designator) {
         return false;
     }
 
-    m_expressionEdit->setText(curExpr);
-    onAddExpressionTrace();
+    addTraceExpression(qualifyVectorForCanvas(curExpr, srcPlot, canvas));
     return true;
 }
 
@@ -773,6 +839,14 @@ void PlotWorkspace::onRemoveActivePane() {
     const int p = canvas->activePaneIndex();
     if (p >= 0 && p < cfg.panes.size()) {
         cfg.panes.removeAt(p);
+        // Prune/shift persistent markers referencing removed or shifted panes
+        for (int i = static_cast<int>(cfg.markers.size()) - 1; i >= 0; --i) {
+            if (cfg.markers.at(i).paneIndex == p) {
+                cfg.markers.removeAt(i);
+            } else if (cfg.markers.at(i).paneIndex > p) {
+                cfg.markers[i].paneIndex -= 1;
+            }
+        }
         canvas->setActiveTrace(std::max(0, p - 1), 0);
         canvas->reevaluate();
         syncSidebarFromActiveCanvas();
@@ -788,6 +862,27 @@ void PlotWorkspace::onFitView() {
 void PlotWorkspace::onCursorsToggled(bool checked) {
     if (auto *c = activeCanvas()) {
         c->setCursorsEnabled(checked);
+    }
+}
+
+void PlotWorkspace::onMarkerModeToggled(bool checked) {
+    if (auto *c = activeCanvas()) {
+        c->setMarkerPlacementMode(checked);
+    } else if (checked) {
+        m_markerBtn->setChecked(false);
+    }
+}
+
+void PlotWorkspace::onStatsToggled(bool checked) {
+    m_statsReadoutLabel->setVisible(checked);
+    if (checked) {
+        if (auto *c = activeCanvas()) {
+            const auto cr = c->currentCursorReadout();
+            updateReadoutLabels(cr, c->currentActiveTraceStats(), cr.xUnit, cr.yUnit,
+                                cr.traceLabel);
+        } else {
+            m_statsReadoutLabel->setText(tr("No active trace data."));
+        }
     }
 }
 
@@ -817,7 +912,7 @@ void PlotWorkspace::onExportClicked() {
     auto *canvas = activeCanvas();
     if (!canvas) {
         QMessageBox::information(this, tr("Nothing to Export"),
-                                 tr("Run a simulation and open a plot tab first."));
+                                 tr("Create a plot tab first (+ Plot)."));
         return;
     }
 
@@ -884,22 +979,23 @@ void PlotWorkspace::onExportClicked() {
     }
 }
 
-void PlotWorkspace::onAddExpressionTrace() {
-    auto *canvas = activeCanvas();
-    const QString expr = m_expressionEdit->text().trimmed();
+void PlotWorkspace::addTraceExpression(const QString &rawExpr) {
+    const QString expr = rawExpr.trimmed();
     if (expr.isEmpty()) {
         return;
     }
 
+    auto *canvas = activeCanvas();
     if (!canvas) {
         const auto *plot = selectedAnalysisPlot();
-        if (!plot) {
-            return;
-        }
-        auto fig = PlotFigureConfig::createDefaultForPlot(*plot, palette(), {expr});
+        const auto plotType =
+            static_cast<PlotType>(m_newPlotTypeCombo->currentData().toInt());
+        auto fig = PlotFigureConfig::createEmptyFigure(plotType, plot ? plot->plotName : QString(),
+                                                       palette(), plot);
         addFigureTab(std::move(fig), plot);
-        m_expressionEdit->clear();
-        syncSidebarFromActiveCanvas();
+        canvas = activeCanvas();
+    }
+    if (!canvas) {
         return;
     }
 
@@ -909,8 +1005,10 @@ void PlotWorkspace::onAddExpressionTrace() {
     }
     const int p = std::clamp(canvas->activePaneIndex(), 0, static_cast<int>(cfg.panes.size()) - 1);
 
-    // Validate expression with full dataset + equation variables context
     const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    if (!srcPlot && !m_dataset.plots.isEmpty()) {
+        srcPlot = &m_dataset.plots.first();
+    }
     if (srcPlot) {
         const auto check = ExpressionEngine::evaluate(
             *srcPlot, expr, cfg.xExpression, &m_dataset, &m_calcContext.variablesByLowerName);
@@ -929,8 +1027,16 @@ void PlotWorkspace::onAddExpressionTrace() {
 
     canvas->reevaluate();
     canvas->setActiveTrace(p, static_cast<int>(cfg.panes.at(p).traces.size()) - 1);
-    m_expressionEdit->clear();
     syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::onAddExpressionTrace() {
+    const QString expr = m_expressionEdit->text().trimmed();
+    if (expr.isEmpty()) {
+        return;
+    }
+    addTraceExpression(expr);
+    m_expressionEdit->clear();
 }
 
 void PlotWorkspace::onVectorDoubleClicked() {
@@ -938,28 +1044,59 @@ void PlotWorkspace::onVectorDoubleClicked() {
     if (!item) {
         return;
     }
-    QString expr = item->data(Qt::UserRole).toString();
-    const bool isEquationVar = item->data(Qt::UserRole + 1).toBool();
+    const QString vecName = item->data(Qt::UserRole).toString();
+    const bool isMeasVar = item->data(Qt::UserRole + 1).toBool();
+    const QString expr =
+        isMeasVar ? vecName : qualifyVectorForCanvas(vecName, selectedAnalysisPlot(), activeCanvas());
+    // Manual KISS rule: plot the exact literal vector without auto-wrapping in dB()/phase().
+    addTraceExpression(expr);
+}
 
-    auto *c = activeCanvas();
-    const bool isCartesian = (!c || c->figureConfig().plotType == PlotType::Cartesian);
-    bool isComplexExpr = false;
-    if (isEquationVar) {
-        const auto it = m_calcContext.variablesByLowerName.constFind(expr.toLower());
-        isComplexExpr = (it != m_calcContext.variablesByLowerName.constEnd() && it->isComplex);
-    } else if (const auto *plot = selectedAnalysisPlot()) {
-        isComplexExpr = plot->isComplex;
+void PlotWorkspace::onVectorContextMenu(const QPoint &pos) {
+    QListWidgetItem *item = m_vectorsList->itemAt(pos);
+    if (!item) {
+        return;
+    }
+    const QString vecName = item->data(Qt::UserRole).toString();
+    const bool isMeasVar = item->data(Qt::UserRole + 1).toBool();
+    const auto *plot = selectedAnalysisPlot();
+    const QString qualified =
+        isMeasVar ? vecName : qualifyVectorForCanvas(vecName, plot, activeCanvas());
+
+    bool isComplexVec = false;
+    if (isMeasVar) {
+        const auto it = m_calcContext.variablesByLowerName.constFind(vecName.toLower());
+        isComplexVec = (it != m_calcContext.variablesByLowerName.constEnd() && it->isComplex);
+    } else if (plot) {
+        isComplexVec = plot->isComplex;
     }
 
-    if (isComplexExpr && isCartesian) {
-        if (c && c->figureConfig().isBodeCoupled && c->activePaneIndex() == 1) {
-            expr = QStringLiteral("phase(%1)").arg(expr);
-        } else {
-            expr = QStringLiteral("dB(%1)").arg(expr);
-        }
+    QMenu menu(this);
+    menu.addAction(
+        isComplexVec ? tr("Plot %1 (|v| linear)").arg(qualified) : tr("Plot %1").arg(qualified),
+        this, [this, qualified]() { addTraceExpression(qualified); });
+    if (isComplexVec) {
+        menu.addAction(tr("Plot dB(%1)").arg(qualified), this, [this, qualified]() {
+            addTraceExpression(QStringLiteral("dB(%1)").arg(qualified));
+        });
+        menu.addAction(tr("Plot phase(%1)").arg(qualified), this, [this, qualified]() {
+            addTraceExpression(QStringLiteral("phase(%1)").arg(qualified));
+        });
+        menu.addAction(tr("Plot real(%1)").arg(qualified), this, [this, qualified]() {
+            addTraceExpression(QStringLiteral("real(%1)").arg(qualified));
+        });
+        menu.addAction(tr("Plot imag(%1)").arg(qualified), this, [this, qualified]() {
+            addTraceExpression(QStringLiteral("imag(%1)").arg(qualified));
+        });
     }
-    m_expressionEdit->setText(expr);
-    onAddExpressionTrace();
+    if (activeCanvas() && !isMeasVar) {
+        menu.addSeparator();
+        menu.addAction(tr("Set as X Axis (%1)").arg(qualified), this, [this, qualified]() {
+            m_xExprEdit->setText(qualified);
+            onFigureMetaEdited();
+        });
+    }
+    menu.exec(m_vectorsList->viewport()->mapToGlobal(pos));
 }
 
 void PlotWorkspace::onTabChanged(int /*index*/) {
@@ -975,12 +1112,48 @@ void PlotWorkspace::onTabCloseRequested(int index) {
 }
 
 void PlotWorkspace::syncTraceStyleControls(const TraceConfig &tr) {
+    m_traceExprEdit->setText(tr.expression);
+    m_traceLabelEdit->setText(tr.label);
     m_traceColorBtn->setStyleSheet(traceColorButtonStyle(tr.color));
     m_traceWidthSpin->setValue(tr.lineWidth);
     m_traceLineStyleCombo->setCurrentIndex(
         std::max(0, m_traceLineStyleCombo->findData(static_cast<int>(tr.lineStyle))));
-    m_traceMarkerCombo->setCurrentIndex(
-        std::max(0, m_traceMarkerCombo->findData(static_cast<int>(tr.markerStyle))));
+}
+
+void PlotWorkspace::syncAxisRangeEdits(const PlotCanvasWidget *canvas) {
+    if (!canvas) {
+        return;
+    }
+    const bool prevSync = m_syncingUi;
+    m_syncingUi = true;
+    const auto &cfg = canvas->figureConfig();
+    const auto &lay = canvas->lastLayout();
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+
+    m_xAutoCheck->setChecked(cfg.xAxis.autoRange);
+    const double xMin = cfg.xAxis.autoRange ? lay.xMin : cfg.xAxis.minVal;
+    const double xMax = cfg.xAxis.autoRange ? lay.xMax : cfg.xAxis.maxVal;
+    m_xMinEdit->setText(formatAxisEditValue(xMin));
+    m_xMaxEdit->setText(formatAxisEditValue(xMax));
+    m_xMinEdit->setEnabled(!cfg.xAxis.autoRange);
+    m_xMaxEdit->setEnabled(!cfg.xAxis.autoRange);
+
+    if (p >= 0 && p < cfg.panes.size()) {
+        const auto &yAx = cfg.panes.at(p).yAxis;
+        m_yAutoCheck->setChecked(yAx.autoRange);
+        double yMin = yAx.minVal;
+        double yMax = yAx.maxVal;
+        if (yAx.autoRange && p < lay.yRanges.size()) {
+            yMin = lay.yRanges.at(p).first;
+            yMax = lay.yRanges.at(p).second;
+        }
+        m_yMinEdit->setText(formatAxisEditValue(yMin));
+        m_yMaxEdit->setText(formatAxisEditValue(yMax));
+        m_yMinEdit->setEnabled(!yAx.autoRange);
+        m_yMaxEdit->setEnabled(!yAx.autoRange);
+    }
+    m_syncingUi = prevSync;
 }
 
 void PlotWorkspace::onTraceSelectionChanged() {
@@ -1046,8 +1219,57 @@ void PlotWorkspace::onTraceStyleEdited() {
     auto &tr = cfg.panes[p].traces[t];
     tr.lineWidth = m_traceWidthSpin->value();
     tr.lineStyle = static_cast<LineStyle>(m_traceLineStyleCombo->currentData().toInt());
-    tr.markerStyle = static_cast<MarkerStyle>(m_traceMarkerCombo->currentData().toInt());
     canvas->update();
+}
+
+void PlotWorkspace::onTraceMetaEdited() {
+    if (m_syncingUi) {
+        return;
+    }
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        return;
+    }
+    const int p = canvas->activePaneIndex();
+    const int t = m_tracesList->currentRow();
+    auto &cfg = canvas->mutableFigureConfig();
+    if (p < 0 || p >= cfg.panes.size() || t < 0 || t >= cfg.panes.at(p).traces.size()) {
+        return;
+    }
+
+    const QString newExpr = m_traceExprEdit->text().trimmed();
+    const QString newLabel = m_traceLabelEdit->text().trimmed();
+    auto &trace = cfg.panes[p].traces[t];
+    if (newExpr.isEmpty()) {
+        m_syncingUi = true;
+        m_traceExprEdit->setText(trace.expression);
+        m_syncingUi = false;
+        return;
+    }
+    if (trace.expression == newExpr && trace.label == newLabel) {
+        return;
+    }
+
+    const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    if (!srcPlot && !m_dataset.plots.isEmpty()) {
+        srcPlot = &m_dataset.plots.first();
+    }
+    if (srcPlot && newExpr != trace.expression) {
+        const auto check = ExpressionEngine::evaluate(
+            *srcPlot, newExpr, cfg.xExpression, &m_dataset, &m_calcContext.variablesByLowerName);
+        if (!check.valid) {
+            QMessageBox::warning(this, tr("Invalid Expression"), check.error);
+            m_syncingUi = true;
+            m_traceExprEdit->setText(trace.expression);
+            m_syncingUi = false;
+            return;
+        }
+    }
+
+    trace.expression = newExpr;
+    trace.label = newLabel;
+    canvas->reevaluate();
+    syncSidebarFromActiveCanvas();
 }
 
 void PlotWorkspace::onRemoveSelectedTrace() {
@@ -1062,8 +1284,82 @@ void PlotWorkspace::onRemoveSelectedTrace() {
         return;
     }
     cfg.panes[p].traces.removeAt(t);
+    // Prune/shift persistent markers referencing removed or shifted traces on this pane
+    for (int i = static_cast<int>(cfg.markers.size()) - 1; i >= 0; --i) {
+        if (cfg.markers.at(i).paneIndex == p) {
+            if (cfg.markers.at(i).traceIndex == t) {
+                cfg.markers.removeAt(i);
+            } else if (cfg.markers.at(i).traceIndex > t) {
+                cfg.markers[i].traceIndex -= 1;
+            }
+        }
+    }
     canvas->setActiveTrace(p, std::max(0, t - 1));
     canvas->reevaluate();
+    syncSidebarFromActiveCanvas();
+}
+
+void PlotWorkspace::onFigureMetaEdited() {
+    if (m_syncingUi) {
+        return;
+    }
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        return;
+    }
+    auto &cfg = canvas->mutableFigureConfig();
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+
+    const QString newTitle = m_figureTitleEdit->text().trimmed();
+    const QString newXExpr = m_xExprEdit->text().trimmed();
+    const QString newXLabel = m_xLabelEdit->text().trimmed();
+    const QString newYLabel = m_yLabelEdit->text().trimmed();
+
+    const bool xExprChanged = (cfg.xExpression != newXExpr);
+    cfg.title = newTitle.isEmpty() ? tr("Plot") : newTitle;
+    cfg.xExpression = newXExpr;
+    cfg.xAxis.label = newXLabel;
+    if (xExprChanged) {
+        cfg.xAxis.unit.clear();
+        if (cfg.xAxis.label.isEmpty() && !newXExpr.isEmpty()) {
+            cfg.xAxis.label = newXExpr;
+        }
+    }
+    if (p >= 0 && p < cfg.panes.size()) {
+        cfg.panes[p].yAxis.label = newYLabel;
+        if (cfg.panes.size() == 1) {
+            cfg.panes[p].title = cfg.title;
+        }
+    }
+    const int curIdx = m_tabs->currentIndex();
+    if (curIdx >= 0) {
+        m_tabs->setTabText(curIdx, cfg.title);
+    }
+    if (xExprChanged) {
+        canvas->reevaluate();
+    } else {
+        canvas->update();
+    }
+}
+
+void PlotWorkspace::onTabSourceAnalysisChanged(int index) {
+    if (m_syncingUi || index < 0) {
+        return;
+    }
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        return;
+    }
+    const QString plotName = m_tabAnalysisCombo->itemData(index).toString();
+    auto &cfg = canvas->mutableFigureConfig();
+    cfg.sourcePlotName = plotName;
+    const auto *src = findPlotByName(plotName);
+    if (src && cfg.xExpression.isEmpty() && !src->vectors.isEmpty()) {
+        cfg.xAxis.label = src->vectors.first().name;
+        cfg.xAxis.unit = SiFormatter::inferUnitFromType(src->vectors.first().type);
+    }
+    canvas->setSourcePlot(src);
     syncSidebarFromActiveCanvas();
 }
 
@@ -1089,6 +1385,52 @@ void PlotWorkspace::onAxisSettingsEdited() {
     canvas->autoscaleAll();
 }
 
+void PlotWorkspace::onAxisRangesEdited() {
+    if (m_syncingUi) {
+        return;
+    }
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        return;
+    }
+    auto &cfg = canvas->mutableFigureConfig();
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+
+    const bool xAuto = m_xAutoCheck->isChecked();
+    cfg.xAxis.autoRange = xAuto;
+    m_xMinEdit->setEnabled(!xAuto);
+    m_xMaxEdit->setEnabled(!xAuto);
+    if (!xAuto) {
+        double lo = cfg.xAxis.minVal;
+        double hi = cfg.xAxis.maxVal;
+        if (parseAxisNumber(m_xMinEdit->text(), lo) && parseAxisNumber(m_xMaxEdit->text(), hi) &&
+            hi > lo) {
+            cfg.xAxis.minVal = lo;
+            cfg.xAxis.maxVal = hi;
+        }
+    }
+
+    if (p >= 0 && p < cfg.panes.size()) {
+        auto &yAx = cfg.panes[p].yAxis;
+        const bool yAuto = m_yAutoCheck->isChecked();
+        yAx.autoRange = yAuto;
+        m_yMinEdit->setEnabled(!yAuto);
+        m_yMaxEdit->setEnabled(!yAuto);
+        if (!yAuto) {
+            double lo = yAx.minVal;
+            double hi = yAx.maxVal;
+            if (parseAxisNumber(m_yMinEdit->text(), lo) &&
+                parseAxisNumber(m_yMaxEdit->text(), hi) && hi > lo) {
+                yAx.minVal = lo;
+                yAx.maxVal = hi;
+            }
+        }
+    }
+    canvas->update();
+    syncAxisRangeEdits(canvas);
+}
+
 void PlotWorkspace::syncSidebarFromActiveCanvas() {
     m_syncingUi = true;
     m_paneSelectorCombo->clear();
@@ -1097,22 +1439,35 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
     auto *canvas = activeCanvas();
     if (!canvas) {
         m_cursorsBtn->setChecked(false);
+        m_markerBtn->setChecked(false);
         m_cursorReadoutLabel->setVisible(false);
+        m_traceExprEdit->clear();
+        m_traceLabelEdit->clear();
+        m_figureTitleEdit->clear();
+        m_xExprEdit->clear();
+        m_xLabelEdit->clear();
+        m_yLabelEdit->clear();
+        m_xMinEdit->clear();
+        m_xMaxEdit->clear();
+        m_yMinEdit->clear();
+        m_yMaxEdit->clear();
         m_syncingUi = false;
         return;
     }
 
     const auto &cfg = canvas->figureConfig();
     m_cursorsBtn->setChecked(canvas->cursorsEnabled());
+    m_markerBtn->setChecked(canvas->markerPlacementMode());
     m_presetCombo->setCurrentIndex(
         std::max(0, m_presetCombo->findData(static_cast<int>(cfg.themePreset))));
 
-    for (int i = 0; i < m_dataset.plots.size(); ++i) {
-        if (m_dataset.plots.at(i).plotName.compare(cfg.sourcePlotName, Qt::CaseInsensitive) == 0) {
-            m_analysisCombo->setCurrentIndex(i);
-            refreshVectorsList();
-            break;
-        }
+    m_figureTitleEdit->setText(cfg.title);
+    m_xExprEdit->setText(cfg.xExpression);
+    m_xLabelEdit->setText(cfg.xAxis.label);
+
+    const int tabSrcIdx = m_tabAnalysisCombo->findData(cfg.sourcePlotName);
+    if (tabSrcIdx >= 0) {
+        m_tabAnalysisCombo->setCurrentIndex(tabSrcIdx);
     }
 
     for (int p = 0; p < cfg.panes.size(); ++p) {
@@ -1126,6 +1481,7 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
 
     if (activePane >= 0 && activePane < cfg.panes.size()) {
         const auto &pane = cfg.panes.at(activePane);
+        m_yLabelEdit->setText(pane.yAxis.label);
         for (const auto &tr : pane.traces) {
             auto *item = new QListWidgetItem(tr.displayLabel(), m_tracesList);
             item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
@@ -1136,6 +1492,9 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
         if (activeTr < m_tracesList->count()) {
             m_tracesList->setCurrentRow(activeTr);
             syncTraceStyleControls(pane.traces.at(activeTr));
+        } else {
+            m_traceExprEdit->clear();
+            m_traceLabelEdit->clear();
         }
 
         m_logXCheck->setChecked(cfg.xAxis.logScale);
@@ -1145,6 +1504,7 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
         m_legendCheck->setChecked(pane.showLegend);
     }
 
+    syncAxisRangeEdits(canvas);
     m_syncingUi = false;
 
     const auto cr = canvas->currentCursorReadout();
@@ -1178,22 +1538,42 @@ void PlotWorkspace::updateReadoutLabels(const CursorReadout &cr,
         m_cursorReadoutLabel->setToolTip(cursorText);
     }
 
+    if (!m_statsBtn->isChecked()) {
+        m_statsReadoutLabel->setVisible(false);
+        return;
+    }
+
+    m_statsReadoutLabel->setVisible(true);
     if (!stats.valid) {
         m_statsReadoutLabel->setText(tr("No active trace data."));
         m_statsReadoutLabel->setToolTip(QString());
         return;
     }
 
-    QString summary =
-        QStringLiteral("[%1]  Min: %2  Max: %3  Vpp: %4  Mean: %5  RMS: %6")
-            .arg(traceLabel, SiFormatter::format(stats.minVal, yUnit),
-                 SiFormatter::format(stats.maxVal, yUnit),
-                 SiFormatter::format(stats.peakToPeak, yUnit),
-                 SiFormatter::format(stats.mean, yUnit), SiFormatter::format(stats.rms, yUnit));
-    if (stats.hasCutoff3dB) {
-        summary += QStringLiteral("  |  f(-3dB): %1")
-                       .arg(SiFormatter::format(stats.cutoff3dBFreq, xUnit));
+    QStringList parts;
+    if (m_statMinAct && m_statMinAct->isChecked()) {
+        parts << QStringLiteral("Min: %1").arg(SiFormatter::format(stats.minVal, yUnit));
     }
+    if (m_statMaxAct && m_statMaxAct->isChecked()) {
+        parts << QStringLiteral("Max: %1").arg(SiFormatter::format(stats.maxVal, yUnit));
+    }
+    if (m_statVppAct && m_statVppAct->isChecked()) {
+        parts << QStringLiteral("Vpp: %1").arg(SiFormatter::format(stats.peakToPeak, yUnit));
+    }
+    if (m_statMeanAct && m_statMeanAct->isChecked()) {
+        parts << QStringLiteral("Mean: %1").arg(SiFormatter::format(stats.mean, yUnit));
+    }
+    if (m_statRmsAct && m_statRmsAct->isChecked()) {
+        parts << QStringLiteral("RMS: %1").arg(SiFormatter::format(stats.rms, yUnit));
+    }
+    if (m_statCutoffAct && m_statCutoffAct->isChecked() && stats.hasCutoff3dB) {
+        parts << QStringLiteral("f(-3dB): %1")
+                     .arg(SiFormatter::format(stats.cutoff3dBFreq, xUnit));
+    }
+
+    const QString summary = parts.isEmpty()
+                                ? tr("[%1] Select metrics from the Stats menu.").arg(traceLabel)
+                                : QStringLiteral("[%1]  %2").arg(traceLabel, parts.join(QStringLiteral("  ")));
     m_statsReadoutLabel->setText(summary);
     m_statsReadoutLabel->setToolTip(summary);
 }

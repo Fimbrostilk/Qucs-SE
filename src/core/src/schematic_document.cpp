@@ -162,14 +162,6 @@ void SchematicDocument::addEmbeddedPlot(EmbeddedPlotInstance plot) { addWithId(m
 bool SchematicDocument::removeEmbeddedPlot(const QString &id) { return removeById(m_embeddedPlots, id); }
 void SchematicDocument::clearEmbeddedPlots() { m_embeddedPlots.clear(); }
 
-// Result tables
-const QList<ResultTableInstance> &SchematicDocument::resultTables() const { return m_resultTables; }
-ResultTableInstance *SchematicDocument::findResultTable(const QString &id) { return findById(m_resultTables, id); }
-const ResultTableInstance *SchematicDocument::findResultTable(const QString &id) const { return findById(m_resultTables, id); }
-void SchematicDocument::addResultTable(ResultTableInstance table) { addWithId(m_resultTables, std::move(table), QStringLiteral("table")); }
-bool SchematicDocument::removeResultTable(const QString &id) { return removeById(m_resultTables, id); }
-void SchematicDocument::clearResultTables() { m_resultTables.clear(); }
-
 // Symbolic cards
 const QList<SymbolicCardInstance> &SchematicDocument::symbolicCards() const { return m_symbolicCards; }
 SymbolicCardInstance *SchematicDocument::findSymbolicCard(const QString &id) { return findById(m_symbolicCards, id); }

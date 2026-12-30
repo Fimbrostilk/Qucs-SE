@@ -64,6 +64,27 @@ void AddEmbeddedPlotCommand::redo() {
     m_canvas->notifyDocumentMutated({m_plot.id});
 }
 
+ResizeEmbeddedPlotCommand::ResizeEmbeddedPlotCommand(SchematicCanvas *canvas,
+                                                     QString plotId,
+                                                     QSizeF oldSize,
+                                                     QSizeF newSize)
+    : QUndoCommand(QObject::tr("Resize Embedded Plot")), m_canvas(canvas),
+      m_plotId(std::move(plotId)), m_oldSize(oldSize), m_newSize(newSize) {}
+
+void ResizeEmbeddedPlotCommand::undo() {
+    if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(m_plotId)) {
+        ep->size = m_oldSize;
+    }
+    m_canvas->notifyDocumentMutated({m_plotId});
+}
+
+void ResizeEmbeddedPlotCommand::redo() {
+    if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(m_plotId)) {
+        ep->size = m_newSize;
+    }
+    m_canvas->notifyDocumentMutated({m_plotId});
+}
+
 AddCodeBlockCommand::AddCodeBlockCommand(SchematicCanvas *canvas, core::CodeBlockInstance block)
     : QUndoCommand(QObject::tr("Add Code Block '%1'").arg(block.title)), m_canvas(canvas),
       m_block(std::move(block)) {}
@@ -76,21 +97,6 @@ void AddCodeBlockCommand::undo() {
 void AddCodeBlockCommand::redo() {
     m_canvas->mutableDocument().addCodeBlock(m_block);
     m_canvas->notifyDocumentMutated({m_block.id});
-}
-
-AddResultTableCommand::AddResultTableCommand(SchematicCanvas *canvas,
-                                             core::ResultTableInstance table)
-    : QUndoCommand(QObject::tr("Add Results Table '%1'").arg(table.title)), m_canvas(canvas),
-      m_table(std::move(table)) {}
-
-void AddResultTableCommand::undo() {
-    m_canvas->mutableDocument().removeResultTable(m_table.id);
-    m_canvas->notifyDocumentMutated();
-}
-
-void AddResultTableCommand::redo() {
-    m_canvas->mutableDocument().addResultTable(m_table);
-    m_canvas->notifyDocumentMutated({m_table.id});
 }
 
 AddSymbolicCardCommand::AddSymbolicCardCommand(SchematicCanvas *canvas,
@@ -154,12 +160,11 @@ DeleteItemsCommand::DeleteItemsCommand(SchematicCanvas *canvas,
                                        QList<core::NetLabel> labels,
                                        QList<core::EmbeddedPlotInstance> embeddedPlots,
                                        QList<core::CodeBlockInstance> codeBlocks,
-                                       QList<core::ResultTableInstance> resultTables,
                                        QList<core::SymbolicCardInstance> symbolicCards)
     : QUndoCommand(QObject::tr("Delete Selection")), m_canvas(canvas),
       m_components(std::move(components)), m_wires(std::move(wires)), m_labels(std::move(labels)),
       m_embeddedPlots(std::move(embeddedPlots)), m_codeBlocks(std::move(codeBlocks)),
-      m_resultTables(std::move(resultTables)), m_symbolicCards(std::move(symbolicCards)) {}
+      m_symbolicCards(std::move(symbolicCards)) {}
 
 void DeleteItemsCommand::undo() {
     auto &doc = m_canvas->mutableDocument();
@@ -168,7 +173,6 @@ void DeleteItemsCommand::undo() {
     for (const auto &l : m_labels) doc.addLabel(l);
     for (const auto &ep : m_embeddedPlots) doc.addEmbeddedPlot(ep);
     for (const auto &cb : m_codeBlocks) doc.addCodeBlock(cb);
-    for (const auto &rt : m_resultTables) doc.addResultTable(rt);
     for (const auto &sc : m_symbolicCards) doc.addSymbolicCard(sc);
     m_canvas->notifyDocumentMutated();
 }
@@ -180,7 +184,6 @@ void DeleteItemsCommand::redo() {
     for (const auto &l : m_labels) doc.removeLabel(l.id);
     for (const auto &ep : m_embeddedPlots) doc.removeEmbeddedPlot(ep.id);
     for (const auto &cb : m_codeBlocks) doc.removeCodeBlock(cb.id);
-    for (const auto &rt : m_resultTables) doc.removeResultTable(rt.id);
     for (const auto &sc : m_symbolicCards) doc.removeSymbolicCard(sc.id);
     m_canvas->notifyDocumentMutated();
 }
@@ -225,11 +228,6 @@ void MoveItemsCommand::apply(bool isRedo) {
         case TargetKind::CodeBlock:
             if (auto *cb = doc.findCodeBlock(e.id)) {
                 cb->position = targetPos;
-            }
-            break;
-        case TargetKind::ResultTable:
-            if (auto *rt = doc.findResultTable(e.id)) {
-                rt->position = targetPos;
             }
             break;
         case TargetKind::SymbolicCard:
@@ -393,46 +391,6 @@ bool EditCodeBlockCommand::mergeWith(const QUndoCommand *other) {
     }
     m_newState = next->m_newState;
     setText(QObject::tr("Edit Code Block '%1'").arg(m_newState.title));
-    return true;
-}
-
-EditResultTableCommand::EditResultTableCommand(SchematicCanvas *canvas,
-                                               QString tableId,
-                                               core::ResultTableInstance oldState,
-                                               core::ResultTableInstance newState,
-                                               bool mergeable)
-    : QUndoCommand(QObject::tr("Edit Results Table '%1'").arg(newState.title)), m_canvas(canvas),
-      m_tableId(std::move(tableId)), m_oldState(std::move(oldState)),
-      m_newState(std::move(newState)), m_mergeable(mergeable) {}
-
-void EditResultTableCommand::undo() {
-    if (auto *rt = m_canvas->mutableDocument().findResultTable(m_tableId)) {
-        *rt = m_oldState;
-    }
-    m_canvas->notifyDocumentMutated({m_tableId});
-}
-
-void EditResultTableCommand::redo() {
-    if (auto *rt = m_canvas->mutableDocument().findResultTable(m_tableId)) {
-        *rt = m_newState;
-    }
-    m_canvas->notifyDocumentMutated({m_tableId});
-}
-
-int EditResultTableCommand::id() const {
-    return m_mergeable ? static_cast<int>(UndoCommandId::EditResultTable) : -1;
-}
-
-bool EditResultTableCommand::mergeWith(const QUndoCommand *other) {
-    if (!m_mergeable || other->id() != id()) {
-        return false;
-    }
-    const auto *next = static_cast<const EditResultTableCommand *>(other);
-    if (!next->m_mergeable || next->m_tableId != m_tableId) {
-        return false;
-    }
-    m_newState = next->m_newState;
-    setText(QObject::tr("Edit Results Table '%1'").arg(m_newState.title));
     return true;
 }
 

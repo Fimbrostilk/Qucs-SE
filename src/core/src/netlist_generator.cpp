@@ -383,11 +383,11 @@ NetlistResult NetlistGenerator::generate(const SchematicDocument &doc,
     lines << QString();
 
     // Sort enabled SPICE code blocks into Header and Footer groups by order (stable).
-    // Post-simulation "equations" blocks and "lcapy_code" blocks are not emitted to SPICE.
+    // "lcapy_code" blocks are not emitted to SPICE.
     QList<const CodeBlockInstance *> headerBlocks;
     QList<const CodeBlockInstance *> footerBlocks;
     for (const auto &cb : doc.codeBlocks()) {
-        if (!cb.enabled || cb.isEquationsBlock() || cb.isLcapyBlock()) {
+        if (!cb.enabled || cb.isLcapyBlock()) {
             continue;
         }
         if (dialect == NetlistDialect::Xyce &&

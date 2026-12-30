@@ -175,8 +175,44 @@ void NgspiceRunner::runNetlistForEngine(const QString &engineId,
     m_activeEngineName = info.displayName.isEmpty() ? key : info.displayName;
     m_activeNetlistPath = QDir(workDir).filePath(QStringLiteral("qucsse_sim.cir"));
     m_activeRawPath = QDir(workDir).filePath(QStringLiteral("qucsse_sim.raw"));
+    m_expectedWriteRawPaths.clear();
+    m_runStartTime = QDateTime::currentDateTimeUtc();
     m_accumulatedLog.clear();
     m_aborted = false;
+
+    // Detect any explicit `write <file>` commands in the user's netlist (e.g. inside .control)
+    // without modifying the netlist, so Qucs-SE can load user-written .raw files transparently.
+    {
+        static const QRegularExpression writeRe(
+            QStringLiteral("^\\s*write\\s+(?:\"([^\"]+)\"|'([^']+)'|([^\\s;]+))"),
+            QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression lineSplitRe(QStringLiteral("\\r?\\n"));
+        const QString canonicalDefault = QFileInfo(m_activeRawPath).absoluteFilePath();
+        for (const QString &rawLine : netlist.split(lineSplitRe)) {
+            const QString trimmed = rawLine.trimmed();
+            if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('*')) ||
+                trimmed.startsWith(QLatin1Char(';'))) {
+                continue;
+            }
+            const auto wm = writeRe.match(trimmed);
+            if (!wm.hasMatch()) {
+                continue;
+            }
+            QString target = wm.captured(1);
+            if (target.isEmpty()) target = wm.captured(2);
+            if (target.isEmpty()) target = wm.captured(3);
+            target = target.trimmed();
+            if (target.isEmpty() || target.startsWith(QLatin1Char('$'))) {
+                continue;
+            }
+            const QFileInfo targetFi(QDir(workDir), target);
+            const QString absTarget = targetFi.absoluteFilePath();
+            if (absTarget.compare(canonicalDefault, Qt::CaseInsensitive) != 0 &&
+                !m_expectedWriteRawPaths.contains(absTarget, Qt::CaseInsensitive)) {
+                m_expectedWriteRawPaths.push_back(absTarget);
+            }
+        }
+    }
 
     QFile::remove(m_activeRawPath);
 
@@ -251,17 +287,43 @@ void NgspiceRunner::onProcessFinished(int exitCode, QProcess::ExitStatus exitSta
     const QList<SimulationMeasurement> logMeas =
         parseLogMeasurements(m_accumulatedLog, m_activeEngineId);
 
+    QStringList rawCandidates;
     if (QFileInfo::exists(m_activeRawPath) && QFileInfo(m_activeRawPath).size() > 0) {
-        QString parseErr;
-        auto parsed = RawFileParser::parseFile(m_activeRawPath, &parseErr);
-        if (parsed.has_value()) {
-            res.dataset = std::move(*parsed);
-            res.dataset.measurements = logMeas;
+        rawCandidates.push_back(m_activeRawPath);
+    }
+    const QDateTime freshnessThreshold = m_runStartTime.addSecs(-2);
+    for (const QString &extraPath : m_expectedWriteRawPaths) {
+        const QFileInfo fi(extraPath);
+        if (fi.exists() && fi.size() > 0 && fi.lastModified().toUTC() >= freshnessThreshold) {
+            rawCandidates.push_back(extraPath);
+        }
+    }
+
+    if (!rawCandidates.isEmpty()) {
+        QString firstParseErr;
+        bool anyParsed = false;
+        for (const QString &rawPath : rawCandidates) {
+            QString parseErr;
+            auto parsed = RawFileParser::parseFile(rawPath, &parseErr);
+            if (parsed.has_value()) {
+                if (!anyParsed) {
+                    res.rawFilePath = rawPath;
+                }
+                for (auto &plot : parsed->plots) {
+                    res.dataset.plots.push_back(std::move(plot));
+                }
+                anyParsed = true;
+            } else if (firstParseErr.isEmpty()) {
+                firstParseErr = parseErr;
+            }
+        }
+        res.dataset.measurements = logMeas;
+        if (anyParsed) {
             res.success = true;
         } else {
             res.success = false;
-            res.errorMessage =
-                QStringLiteral("Simulation ran, but failed to parse .raw file: %1").arg(parseErr);
+            res.errorMessage = QStringLiteral("Simulation ran, but failed to parse .raw file: %1")
+                                   .arg(firstParseErr);
         }
     } else {
         res.dataset.measurements = logMeas;
@@ -272,13 +334,7 @@ void NgspiceRunner::onProcessFinished(int exitCode, QProcess::ExitStatus exitSta
             hasControl = QString::fromUtf8(nf.readAll())
                              .contains(QStringLiteral(".control"), Qt::CaseInsensitive);
         }
-        if (hasControl) {
-            res.errorMessage = QStringLiteral(
-                "%1 finished with a .control block and wrote no .raw file. "
-                "For post-simulation math use an Equations block (Simulation → Equations Block), "
-                "or add 'run' and 'write' inside .control.")
-                                   .arg(m_activeEngineName);
-        } else {
+        if (!hasControl && logMeas.isEmpty()) {
             res.errorMessage = QStringLiteral(
                 "%1 finished with exit code 0, but no .raw data file was produced "
                 "(check analysis directives like .tran or .ac).")

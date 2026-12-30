@@ -25,14 +25,14 @@ Qucs-SE/
 ├── docs/
 │   ├── architecture.md       # Module graph & dependency rules
 │   ├── roadmap.md            # Phased vertical slices
-│   ├── adr/                  # Architecture Decision Records (0001–0014)
+│   ├── adr/                  # Architecture Decision Records (0001–0015)
 │   └── spec/                 # Subsystem specifications
 ├── examples/                 # Starter circuits, bilingual tutorials (en/, es/) & notebooks (.ipynb)
 ├── src/
 │   ├── core/                 # Pure domain model (NO QtWidgets, NO KF6)
 │   ├── simulation/           # Simulator interfaces & NGSpice/Xyce/SpiceOpus/Lcapy registry (NO QtWidgets)
 │   ├── schematic/            # Qt GraphicsView schematic canvas, appearance & tools
-│   ├── plotting/             # Waveform viewer, math expressions & calculation tables
+│   ├── plotting/             # Manual waveform viewer, persistent markers & math expressions
 │   ├── integrations/         # Optional KF6 (Kate/KIO) + Kate-style Qt 6 editor + Python/Lcapy/TeX bridge
 │   └── app/                  # MainWindow, AppTheme, docks, KDE-style preferences, dialogs, entry point
 ├── symbols/                  # CircuiTikZ-style symbol library (.sym.json)

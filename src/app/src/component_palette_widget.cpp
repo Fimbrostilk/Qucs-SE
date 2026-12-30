@@ -154,29 +154,15 @@ ComponentPaletteWidget::ComponentPaletteWidget(QWidget *parent) : QWidget(parent
             return;
         }
         const QString symbolId = item->data(0, Qt::UserRole).toString();
-        if (symbolId == QStringLiteral("__special:spice_code_block__")) {
+        if (symbolId == QStringLiteral("__special:spice_code_block__") ||
+            symbolId == QStringLiteral("__special:lcapy_code_block__")) {
             emit codeBlockModeRequested();
-            return;
-        }
-        if (symbolId == QStringLiteral("__special:equations_block__")) {
-            emit equationsBlockModeRequested();
-            return;
-        }
-        if (symbolId == QStringLiteral("__special:result_table__")) {
-            emit resultTableModeRequested();
             return;
         }
         if (symbolId.startsWith(QStringLiteral("__livedisp:"))) {
             const QString mode = item->data(0, Qt::UserRole + 1).toString();
             const QString title = item->data(0, Qt::UserRole + 2).toString();
             emit liveDisplayRequested(mode, title);
-            return;
-        }
-        if (symbolId.startsWith(QStringLiteral("__simbox:"))) {
-            const QString boxTitle = item->data(0, Qt::UserRole + 1).toString();
-            const QString boxCode = item->data(0, Qt::UserRole + 2).toString();
-            const QString boxKind = item->data(0, Qt::UserRole + 3).toString();
-            emit simulationBoxRequested(boxTitle, boxCode, boxKind);
             return;
         }
         if (!symbolId.isEmpty()) {
@@ -285,137 +271,42 @@ void ComponentPaletteWidget::populate() {
         catItem->setExpanded(true);
     }
 
-    // Engine-specific Simulation Boxes (KISS Qucs-S style)
+    // Minimal KISS Simulation blocks: one code block + one Results Display block per engine
     struct SpecialItem {
         QString label;
         QString id;
         QString keywords;
         QString tip;
         QString icon;
-        QString boxTitle;
-        QString boxCode;
-        QString boxKind;
+        QString mode;
+        QString defaultTitle;
     };
 
     QList<SpecialItem> specials;
     const bool isLcapy = (m_activeEngineId == QStringLiteral("lcapy"));
     if (isLcapy) {
         specials = {
-            {tr("Impedance Z(s) / Z(jω)"), QStringLiteral("__simbox:lcapy_z__"),
-             QStringLiteral("lcapy symbolic impedance z omega"),
-             tr("Symbolic port impedance Z(s), Z(jω) and optional ω/f evaluation."),
-             QStringLiteral("accessories-calculator"), QStringLiteral("Impedance Z(s)"),
-             QStringLiteral("Z = cct_z('in', 0, symbolic=True)\n"
-                            "show('Z(s)', Z(s).simplify())\n"
-                            "show('Z(jω)', Z(j * omega).simplify())\n"
-                            "# eval_at('Z', Z, omega=4, unit='Z')"),
-             QStringLiteral("lcapy_code")},
-            {tr("Transfer Function H(s)"), QStringLiteral("__simbox:lcapy_h__"),
-             QStringLiteral("lcapy symbolic transfer h poles zeros"),
-             tr("Symbolic transfer function H(s), H(jω), and poles."),
-             QStringLiteral("accessories-calculator"), QStringLiteral("Transfer H(s)"),
-             QStringLiteral("H = cct_sym.transfer('in', 0, 'out', 0)\n"
-                            "show('H(s)', H(s).simplify())\n"
-                            "show('H(jω)', H(j * omega).simplify())\n"
-                            "show('Poles', H(s).poles())"),
-             QStringLiteral("lcapy_code")},
-            {tr("Node Voltage V(s)"), QStringLiteral("__simbox:lcapy_v__"),
-             QStringLiteral("lcapy symbolic node voltage v"),
-             tr("Symbolic Laplace node voltage V(node)(s)."),
-             QStringLiteral("accessories-calculator"), QStringLiteral("Node Voltage"),
-             QStringLiteral("V = cct_sym['out'].V(s).simplify()\n"
-                            "show('V(out)(s)', V)"),
-             QStringLiteral("lcapy_code")},
-            {tr("Thevenin Equivalent"), QStringLiteral("__simbox:lcapy_th__"),
-             QStringLiteral("lcapy symbolic thevenin voc zth"),
-             tr("Symbolic Thevenin equivalent Voc(s) and Zth(s)."),
-             QStringLiteral("accessories-calculator"), QStringLiteral("Thevenin"),
-             QStringLiteral("th = cct_sym.thevenin('out', 0)\n"
-                            "show('V_th(s)', th.Voc(s).simplify())\n"
-                            "show('Z_th(s)', th.Z(s).simplify())"),
-             QStringLiteral("lcapy_code")},
-            {tr("Norton Equivalent"), QStringLiteral("__simbox:lcapy_no__"),
-             QStringLiteral("lcapy symbolic norton isc yn"),
-             tr("Symbolic Norton equivalent Isc(s) and Yn(s)."),
-             QStringLiteral("accessories-calculator"), QStringLiteral("Norton"),
-             QStringLiteral("no = cct_sym.norton('out', 0)\n"
-                            "show('I_N(s)', no.Isc(s).simplify())\n"
-                            "show('Y_N(s)', no.Y(s).simplify())"),
-             QStringLiteral("lcapy_code")},
-            {tr("Nodal Equations"), QStringLiteral("__simbox:lcapy_nodal__"),
-             QStringLiteral("lcapy symbolic nodal equations kcl"),
-             tr("Display all symbolic nodal equations for the circuit."),
-             QStringLiteral("accessories-calculator"), QStringLiteral("Nodal Equations"),
-             QStringLiteral("show_nodal(cct_sym)"), QStringLiteral("lcapy_code")},
-            {tr("s-Domain Model (draw)"), QStringLiteral("__simbox:lcapy_smodel__"),
-             QStringLiteral("lcapy symbolic s_model ac_model kill draw diagram circuit"),
-             tr("Transform the circuit into its Laplace s-domain model and render it with draw()."),
-             QStringLiteral("draw-freehand"), QStringLiteral("s-Domain Model"),
-             QStringLiteral("sm = cct_sym.s_model()\n"
-                            "draw('s-Domain Model', sm)"),
-             QStringLiteral("lcapy_code")},
-            {tr("Lcapy Custom Script"), QStringLiteral("__simbox:lcapy_custom__"),
-             QStringLiteral("lcapy python script custom symbolic code"),
-             tr("Free Python/Lcapy script box with cct, cct_sym, s, j, omega, show(), eval_at()."),
-             QStringLiteral("code-context"), QStringLiteral("Lcapy Script"),
-             QStringLiteral("# cct (exact/numeric) & cct_sym (symbolic) are ready\n"
-                            "# show('label', expr)\n"),
-             QStringLiteral("lcapy_code")},
-            {tr("Live Output — show()"), QStringLiteral("__livedisp:show__"),
-             QStringLiteral("lcapy live display show output latex symbolic auto update"),
-             tr("On-canvas block that dynamically displays show() LaTeX results on every F5."),
+            {tr("Lcapy Script"), QStringLiteral("__special:lcapy_code_block__"),
+             QStringLiteral("lcapy python script symbolic code"),
+             tr("Editable Python/Lcapy script block (cct, cct_sym, s, j, omega, show(), draw())."),
+             QStringLiteral("code-context"), QString(), QString()},
+            {tr("Results Display"), QStringLiteral("__livedisp:show__"),
+             QStringLiteral("lcapy results display show draw variables raw output latex"),
+             tr("On-canvas Results Display block (show(), draw(), variables, or raw stdout; auto-updates on F5)."),
              QStringLiteral("view-preview"), QStringLiteral("live_show"),
-             QStringLiteral("Lcapy Output"), QString()},
-            {tr("Live Diagram — draw()"), QStringLiteral("__livedisp:draw__"),
-             QStringLiteral("lcapy live display draw diagram s_model circuit auto update"),
-             tr("On-canvas block that dynamically displays draw() / s_model() diagrams on every F5."),
-             QStringLiteral("view-preview"), QStringLiteral("live_draw"),
-             QStringLiteral("Lcapy Diagram"), QString()},
-            {tr("Live Variables (LaTeX)"), QStringLiteral("__livedisp:vars__"),
-             QStringLiteral("lcapy live display variables latex print auto update"),
-             tr("On-canvas block that dynamically prints selected variables in LaTeX (or numeric in SPICE) on F5."),
-             QStringLiteral("view-preview"), QStringLiteral("live_vars"),
-             QStringLiteral("Variables"), QString()},
+             tr("Results Display")},
         };
     } else {
         specials = {
-            {tr("Transient (.tran)"), QStringLiteral("__simbox:spice_tran__"),
-             QStringLiteral("simulation transient tran time spice"),
-             tr("Place a Transient simulation box (.tran)."),
-             QStringLiteral("code-context"), QStringLiteral("Transient"),
-             QStringLiteral(".tran 5u 2m"), QStringLiteral("spice_code")},
-            {tr("AC Sweep (.ac)"), QStringLiteral("__simbox:spice_ac__"),
-             QStringLiteral("simulation ac frequency bode sweep spice"),
-             tr("Place an AC frequency sweep simulation box (.ac)."),
-             QStringLiteral("code-context"), QStringLiteral("AC Sweep"),
-             QStringLiteral(".ac dec 20 10 1Meg"), QStringLiteral("spice_code")},
-            {tr("DC Sweep (.dc)"), QStringLiteral("__simbox:spice_dc__"),
-             QStringLiteral("simulation dc sweep spice"),
-             tr("Place a DC sweep simulation box (.dc)."),
-             QStringLiteral("code-context"), QStringLiteral("DC Sweep"),
-             QStringLiteral(".dc V1 0 5 0.1"), QStringLiteral("spice_code")},
-            {tr("Operating Point (.op)"), QStringLiteral("__simbox:spice_op__"),
-             QStringLiteral("simulation op operating point bias spice"),
-             tr("Place a DC Operating Point box (.op)."),
-             QStringLiteral("code-context"), QStringLiteral("Operating Point"),
-             QStringLiteral(".op"), QStringLiteral("spice_code")},
             {tr("SPICE Code Block"), QStringLiteral("__special:spice_code_block__"),
-             QStringLiteral("simulation directives spice param control model include"),
-             tr("Editable SPICE directives block emitted to the simulator netlist."),
-             QStringLiteral("code-context"), QString(), QString(), QString()},
-            {tr("Equations Block (fx)"), QStringLiteral("__special:equations_block__"),
-             QStringLiteral("simulation equations math calc formula impedance z"),
-             tr("Post-simulation equations block (Qucs-S style: e.g. Z = ac.v(ch1)/(ac.v(ch2)/100))."),
-             QStringLiteral("accessories-calculator"), QString(), QString(), QString()},
-            {tr("Results Table (Σ)"), QStringLiteral("__special:result_table__"),
-             QStringLiteral("simulation table tabular results calculations impedance complex"),
-             tr("On-canvas calculations table showing Polar/Rectangular complex values, scalars, or sweeps."),
-             QStringLiteral("view-form-table"), QString(), QString(), QString()},
-            {tr("Live Variable Display"), QStringLiteral("__livedisp:vars__"),
-             QStringLiteral("simulation live display variables print values latex auto update"),
-             tr("On-canvas block that dynamically prints variable values on F5 (formatted in SPICE, LaTeX in Lcapy)."),
-             QStringLiteral("view-preview"), QStringLiteral("live_vars"),
-             QStringLiteral("Variables"), QString()},
+             QStringLiteral("simulation directives spice tran ac dc op param control meas model include"),
+             tr("Editable SPICE directives / .control block emitted directly to the simulator netlist."),
+             QStringLiteral("code-context"), QString(), QString()},
+            {tr("Results Display"), QStringLiteral("__livedisp:raw__"),
+             QStringLiteral("simulation results display raw output stdout log variables meas"),
+             tr("On-canvas Results Display block (raw simulator stdout/log or formatted variables/.meas on F5)."),
+             QStringLiteral("view-preview"), QStringLiteral("live_raw"),
+             tr("Results Display")},
         };
     }
 
@@ -439,10 +330,9 @@ void ComponentPaletteWidget::populate() {
         for (const auto &s : matchedSpecials) {
             auto *item = new QTreeWidgetItem(simCat, {s.label});
             item->setData(0, Qt::UserRole, s.id);
-            if (!s.boxKind.isEmpty() || s.id.startsWith(QStringLiteral("__livedisp:"))) {
-                item->setData(0, Qt::UserRole + 1, s.boxTitle);
-                item->setData(0, Qt::UserRole + 2, s.boxCode);
-                item->setData(0, Qt::UserRole + 3, s.boxKind);
+            if (s.id.startsWith(QStringLiteral("__livedisp:"))) {
+                item->setData(0, Qt::UserRole + 1, s.mode);
+                item->setData(0, Qt::UserRole + 2, s.defaultTitle);
             }
             item->setToolTip(0, s.tip);
             item->setIcon(0, AppTheme::icon(s.icon, QStringLiteral("text-x-script")));

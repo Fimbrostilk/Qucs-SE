@@ -12,8 +12,6 @@ add_executable(qucs-se
     src/component_properties_dialog.cpp
     src/code_block_properties_dialog.h
     src/code_block_properties_dialog.cpp
-    src/result_table_properties_dialog.h
-    src/result_table_properties_dialog.cpp
     src/display_card_properties_dialog.h
     src/display_card_properties_dialog.cpp
     src/tex_block_dialog.h

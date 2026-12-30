@@ -36,10 +36,23 @@ void drawLegendBox(QPainter *painter,
                    const QFont &tickFont,
                    qreal inset = 8.0);
 
+RenderedMarkerHit drawMarkerCallout(QPainter *painter,
+                                    const QRectF &boundsRect,
+                                    const QPointF &anchorPos,
+                                    const QPointF &labelOffset,
+                                    const QStringList &lines,
+                                    const QColor &traceColor,
+                                    const PlotPaletteColors &colors,
+                                    const QFont &tickFont,
+                                    const QString &markerId,
+                                    int markerIndex,
+                                    bool selected);
+
 PlotRenderLayout renderPolarOrSmith(QPainter *painter,
                                     const QRectF &targetRect,
                                     const PlotFigureConfig &config,
                                     const EvaluatedFigure &evaluated,
-                                    const PlotPaletteColors &colors);
+                                    const PlotPaletteColors &colors,
+                                    const CursorOverlayState &cursors);
 
 } // namespace qucsse::plotting::detail

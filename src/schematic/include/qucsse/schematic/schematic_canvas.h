@@ -22,9 +22,9 @@ namespace qucsse::schematic {
 class CodeBlockGraphicsItem;
 class ComponentGraphicsItem;
 class ComponentTextGraphicsItem;
+class EmbeddedPlotGraphicsItem;
 class NetLabelGraphicsItem;
 class NetLabelTagGraphicsItem;
-class ResultTableGraphicsItem;
 class SymbolicCardGraphicsItem;
 
 enum class EditorMode {
@@ -33,7 +33,6 @@ enum class EditorMode {
     DrawWire,
     PlaceLabel,
     PlaceCodeBlock,
-    PlaceResultTable,
     PlaceSymbolicCard,
     MoveText,
     Probe,
@@ -84,7 +83,6 @@ public:
     QString selectedComponentId() const;
     QString selectedLabelId() const;
     QString selectedCodeBlockId() const;
-    QString selectedResultTableId() const;
     QString selectedSymbolicCardId() const;
 
     void updateComponentProperties(const QString &compId,
@@ -92,16 +90,17 @@ public:
                                    const QMap<QString, QString> &params);
     void updateComponentInstance(const core::ComponentInstance &updated, bool mergeable = false);
     void updateCodeBlockInstance(const core::CodeBlockInstance &updated, bool mergeable = false);
-    void updateResultTableInstance(const core::ResultTableInstance &updated, bool mergeable = false);
     void updateLabelName(const QString &labelId, const QString &name, bool mergeable = false);
     void updateDocumentMetadata(const QString &title,
                                 const QStringList &directives,
                                 bool mergeable = false);
     void updateDocumentTitle(const QString &title, bool mergeable = false);
     void setSimulationDataset(const simulation::SimulationDataset &dataset);
+    void setSimulationOutput(const simulation::SimulationDataset &dataset, const QString &rawLog);
+    void setRawSimulationOutput(const QString &rawLog);
     void addEmbeddedPlot(const QJsonObject &figureJson);
+    void resizeEmbeddedPlot(const QString &plotId, const QSizeF &newSize);
     void addCodeBlockAtSuggestedPos(core::CodeBlockInstance block);
-    void addResultTableAtSuggestedPos(core::ResultTableInstance table);
     void addSymbolicCard(core::SymbolicCardInstance card);
     void addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance card);
     void updateSymbolicCardInstance(const core::SymbolicCardInstance &updated,
@@ -127,11 +126,9 @@ public slots:
                              const QString &initialCode = QStringLiteral(".tran 5u 2m"),
                              core::CodeBlockPlacement placement = core::CodeBlockPlacement::Footer,
                              const QString &kind = QStringLiteral("spice_code"));
-    void startPlaceEquationsBlock();
     void startPlaceLcapyBlock(const QString &title, const QString &initialCode);
-    void startPlaceResultTable();
-    void startPlaceLiveDisplay(const QString &mode = QStringLiteral("live_vars"),
-                               const QString &title = QStringLiteral("Live Display"),
+    void startPlaceLiveDisplay(const QString &mode = QStringLiteral("live_raw"),
+                               const QString &title = QStringLiteral("Results Display"),
                                const QString &targetFilter = QString(),
                                const QString &variablesText = QString());
     void startPlaceTexBlock();
@@ -154,7 +151,6 @@ signals:
     void componentDoubleClicked(const QString &componentId);
     void labelDoubleClicked(const QString &labelId);
     void codeBlockDoubleClicked(const QString &codeBlockId);
-    void resultTableDoubleClicked(const QString &resultTableId);
     void symbolicCardDoubleClicked(const QString &cardId);
     void texBlockPlacementRequested(const QPointF &scenePos);
     void embeddedPlotDoubleClicked(const QString &embeddedPlotId);
@@ -189,11 +185,11 @@ private:
     void updateGhostComponent(const QPointF &scenePos);
     void updateGhostLabel(const QPointF &scenePos);
     void updateGhostCodeBlock(const QPointF &scenePos);
-    void updateGhostResultTable(const QPointF &scenePos);
     void updateGhostSymbolicCard(const QPointF &scenePos);
     void updateWirePreview(const QPointF &scenePos);
-    void refreshCalculatedTables();
+    void refreshLiveResults();
     void updateLiveVarsCards();
+    void updateLiveRawCards();
     QPointF suggestItemPosition(const QPointF &emptyFallback,
                                 bool placeBelow = false,
                                 qreal offset = 40.0) const;
@@ -206,6 +202,7 @@ private:
     const core::SymbolLibrary *m_symbolLibrary = nullptr;
     const ICodeSyntaxProvider *m_codeSyntaxProvider = nullptr;
     simulation::SimulationDataset m_simulationDataset;
+    QString m_rawSimulationLog;
     plotting::CalculationContext m_calcContext;
     QUndoStack *m_undoStack = nullptr;
 
@@ -230,13 +227,20 @@ private:
     NetLabelGraphicsItem *m_ghostLabelAnchor = nullptr;
     NetLabelTagGraphicsItem *m_ghostLabelTag = nullptr;
 
-    // PlaceCodeBlock / PlaceResultTable state
+    // PlaceCodeBlock / PlaceSymbolicCard state
     core::CodeBlockInstance m_placeCodeBlockTemplate;
     CodeBlockGraphicsItem *m_ghostCodeBlock = nullptr;
-    core::ResultTableInstance m_placeResultTableTemplate;
-    ResultTableGraphicsItem *m_ghostResultTable = nullptr;
     core::SymbolicCardInstance m_placeSymbolicCardTemplate;
     SymbolicCardGraphicsItem *m_ghostSymbolicCard = nullptr;
+
+    // Interactive resize state for EmbeddedPlot & SymbolicCard items
+    enum class ResizeTarget { None, EmbeddedPlot, SymbolicCard };
+    ResizeTarget m_resizeTarget = ResizeTarget::None;
+    QString m_resizingItemId;
+    QSizeF m_resizeStartSize;
+    QPointF m_resizeStartScenePos;
+    EmbeddedPlotGraphicsItem *m_resizingPlotItem = nullptr;
+    SymbolicCardGraphicsItem *m_resizingCardItem = nullptr;
 
     // DrawWire state
     bool m_wireDrawing = false;
