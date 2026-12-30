@@ -683,7 +683,7 @@ void MainWindow::setupMenusAndToolbars() {
                                             }
                                         });
     schMenu->addSeparator();
-    schMenu->addAction(tr("Load Starter RC Low-Pass Filter"), this,
+    schMenu->addAction(tr("Load Starter RLC Filter"), this,
                        &MainWindow::loadStarterRcFilter);
 
     // View menu
@@ -1296,7 +1296,8 @@ bool MainWindow::saveSchematicCanvas(schematic::SchematicCanvas *canvas, bool fo
     const bool hasDefaultTitle =
         prevTitle.trimmed().isEmpty() ||
         prevTitle.compare(QStringLiteral("Untitled"), Qt::CaseInsensitive) == 0 ||
-        prevTitle.compare(QStringLiteral("RC Low-Pass Filter"), Qt::CaseInsensitive) == 0;
+        prevTitle.compare(QStringLiteral("RC Low-Pass Filter"), Qt::CaseInsensitive) == 0 ||
+        prevTitle.compare(QStringLiteral("RLC Band-Pass Filter"), Qt::CaseInsensitive) == 0;
     const bool shouldSyncTitle = forceSaveAs || pathChanged || hasDefaultTitle;
     bool titleChanged = false;
     if (shouldSyncTitle) {
@@ -1461,13 +1462,25 @@ void MainWindow::loadStarterRcFilter() {
 #endif
 
     core::SchematicDocument starterDoc = core::SchematicDocument::createStarterRcFilter();
+    bool loadedStarter = false;
     for (const QString &path : candidatePaths) {
         if (QFileInfo::exists(path)) {
             auto loaded = core::SchematicSerializer::loadFromFile(path);
             if (loaded.has_value()) {
                 loaded->setFilePath(QString());
                 starterDoc = std::move(*loaded);
+                loadedStarter = true;
                 break;
+            }
+        }
+    }
+    if (!loadedStarter) {
+        QFile resFile(QStringLiteral(":/examples/circuit.qse.json"));
+        if (resFile.open(QIODevice::ReadOnly)) {
+            auto loaded = core::SchematicSerializer::fromJsonBytes(resFile.readAll());
+            if (loaded.has_value()) {
+                loaded->setFilePath(QString());
+                starterDoc = std::move(*loaded);
             }
         }
     }
@@ -1484,6 +1497,13 @@ void MainWindow::loadStarterRcFilter() {
         }
     } else {
         createSchematicTab(std::move(starterDoc), true);
+    }
+
+    if (m_canvas && m_canvas->scene()) {
+        const QRectF bounds = m_canvas->scene()->itemsBoundingRect();
+        if (!bounds.isEmpty()) {
+            m_canvas->centerOn(bounds.center());
+        }
     }
 }
 

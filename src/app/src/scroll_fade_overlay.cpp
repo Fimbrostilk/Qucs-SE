@@ -2,6 +2,7 @@
 
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
+#include <QApplication>
 #include <QEvent>
 #include <QLinearGradient>
 #include <QPainter>
@@ -9,6 +10,10 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTextEdit>
+#include <QWheelEvent>
+
+#include <algorithm>
+#include <cmath>
 
 namespace qucsse::app {
 
@@ -49,6 +54,39 @@ ScrollFadeOverlay::ScrollFadeOverlay(QAbstractScrollArea *area, int fadeExtentPx
 }
 
 bool ScrollFadeOverlay::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::Wheel && m_area) {
+        auto *we = static_cast<QWheelEvent *>(event);
+        if (we->modifiers() & Qt::ShiftModifier) {
+            if (QScrollBar *hb = m_area->horizontalScrollBar();
+                hb && hb->maximum() > hb->minimum()) {
+                const int pixDelta =
+                    (we->pixelDelta().x() != 0) ? we->pixelDelta().x() : we->pixelDelta().y();
+                const int angDelta =
+                    (we->angleDelta().x() != 0) ? we->angleDelta().x() : we->angleDelta().y();
+                if (pixDelta != 0 || angDelta != 0) {
+                    int step = 0;
+                    if (pixDelta != 0) {
+                        step = pixDelta;
+                    } else {
+                        const int span = hb->maximum() - hb->minimum();
+                        const int minStep = (span >= 80) ? 16 : 1;
+                        const int baseStep = std::max(hb->singleStep(), minStep);
+                        const int lines = std::max(1, QApplication::wheelScrollLines());
+                        step = static_cast<int>(std::lround(
+                            (static_cast<double>(angDelta) / 120.0) *
+                            static_cast<double>(baseStep * lines)));
+                        if (step == 0) {
+                            step = (angDelta > 0) ? 1 : -1;
+                        }
+                    }
+                    hb->setValue(hb->value() - step);
+                    we->accept();
+                    return true;
+                }
+            }
+        }
+    }
+
     switch (event->type()) {
     case QEvent::Resize:
     case QEvent::Show:

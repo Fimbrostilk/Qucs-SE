@@ -78,7 +78,8 @@ class TestQucsSePythonPackage(unittest.TestCase):
 
         num_out = to_lcapy_netlist(sch, symbolic=False, include_hints=False)
         self.assertIn("R1 in out 1000", num_out["netlist"])
-        self.assertIn("C1 out 0 1e-07", num_out["netlist"])
+        self.assertIn("C1 out 0 1e-09", num_out["netlist"])
+        self.assertIn("L1 out 0 0.001", num_out["netlist"])
 
     def test_exact_coordinate_circuitikz_export(self) -> None:
         sch = load_schematic(REPO_ROOT / "examples" / "circuit.qse.json")
@@ -166,7 +167,7 @@ class TestQucsSePythonPackage(unittest.TestCase):
             symbolic=True,
         )
         self.assertTrue(tr["ok"], tr.get("error"))
-        self.assertIn("C1*R1*s + 1", tr["summary_text"])
+        self.assertIn("C1*L1*R1*s**2 + L1*s + R1", tr["summary_text"])
 
         imp = run_symbolic_analysis(
             sch,
@@ -243,7 +244,7 @@ class TestQucsSePythonPackage(unittest.TestCase):
 
         run = run_lcapy_script(built["script"], schematic=sch, render_svg=False)
         self.assertTrue(run["ok"], run.get("error"))
-        self.assertIn("C1*R1*s + 1", run["summary_text"])
+        self.assertIn("C1*L1*R1*s**2 + L1*s + R1", run["summary_text"])
         self.assertIn("dB", run["summary_text"])
         var_names = {v["name"] for v in run["variables"]}
         self.assertIn("H", var_names)

@@ -209,18 +209,20 @@ def build_tutorial_01(lang: str) -> Dict[str, Any]:
     )
     tex_welcome = (
         r"""\textbf{Bienvenido a Qucs-SE} (Qucs-S Evolution).\\
-Este bloque fue escrito con \LaTeX{} y trae su SVG precompilado, por lo que puedes leer este tutorial incluso sin tener \texttt{MiKTeX}, \texttt{TeX Live} ni \texttt{Python} instalados.\\[4pt]
+Este bloque fue escrito con \LaTeX{} y trae su SVG precompilado, por lo que puedes leer este tutorial sin tener \texttt{MiKTeX}, \texttt{TeX Live} ni \texttt{Python} instalados.\\[4pt]
+\textbf{Filosofía KISS:} en la paleta solo necesitas \texttt{SPICE Code Block} (o \texttt{Lcapy Script}) y \texttt{Results Display}.\\[3pt]
 \textbf{Atajos esenciales:}\\
-$\bullet$ \texttt{W}: dibujar cable \quad $\bullet$ \texttt{L}: etiqueta de nodo\\
+$\bullet$ \texttt{W}: cable \quad $\bullet$ \texttt{G}: tierra (\texttt{Ground}) \quad $\bullet$ \texttt{L}: nodo\\
 $\bullet$ \texttt{R} / \texttt{M}: rotar / espejo \quad $\bullet$ \texttt{K}: mover texto\\
-$\bullet$ \texttt{F5}: ejecutar el simulador activo \quad $\bullet$ \texttt{Esc}: volver a Select"""
+$\bullet$ \texttt{P}: sonda \quad $\bullet$ \texttt{F5}: simular \quad $\bullet$ \texttt{Esc}: seleccionar"""
         if es
         else r"""\textbf{Welcome to Qucs-SE} (Qucs-S Evolution).\\
 This card was typeset with \LaTeX{} and embeds its precompiled SVG, so you can read this guide right away without \texttt{MiKTeX}, \texttt{TeX Live}, or \texttt{Python} installed.\\[4pt]
+\textbf{KISS workflow:} the Simulation palette keeps only \texttt{SPICE Code Block} (or \texttt{Lcapy Script}) and \texttt{Results Display}.\\[3pt]
 \textbf{Essential shortcuts:}\\
-$\bullet$ \texttt{W}: draw wire \quad $\bullet$ \texttt{L}: net label\\
+$\bullet$ \texttt{W}: wire \quad $\bullet$ \texttt{G}: ground (\texttt{0}) \quad $\bullet$ \texttt{L}: net label\\
 $\bullet$ \texttt{R} / \texttt{M}: rotate / mirror \quad $\bullet$ \texttt{K}: move label\\
-$\bullet$ \texttt{F5}: run active simulator \quad $\bullet$ \texttt{Esc}: Select mode"""
+$\bullet$ \texttt{P}: probe \quad $\bullet$ \texttt{F5}: simulate \quad $\bullet$ \texttt{Esc}: select"""
     )
 
     tex_setup = (
@@ -241,14 +243,14 @@ Con \textbf{NGSpice} seleccionado en la barra superior, presiona \texttt{F5}. El
 \[
 V_{\mathrm{out}} = V_1 \cdot \frac{R_2}{R_1 + R_2} = 10 \cdot \frac{1\,\mathrm{k}\Omega}{2\,\mathrm{k}\Omega} = 5\,\mathrm{V}
 \]
-Verifica el resultado en la tarjeta \texttt{Live Variables} o en \texttt{View $\rightarrow$ Output}."""
+Verifica el resultado en el bloque \texttt{Results Display} (arrastrable desde su esquina inferior derecha) o en \texttt{View $\rightarrow$ Output}."""
         if es
         else r"""\textbf{Quick Test (Voltage Divider):}\\
 With \textbf{NGSpice} selected in the toolbar, press \texttt{F5}. The expected voltage at node \texttt{out} is:
 \[
 V_{\mathrm{out}} = V_1 \cdot \frac{R_2}{R_1 + R_2} = 10 \cdot \frac{1\,\mathrm{k}\Omega}{2\,\mathrm{k}\Omega} = 5\,\mathrm{V}
 \]
-Check the result in the \texttt{Live Variables} card or in \texttt{View $\rightarrow$ Output}."""
+Check the result in the resizable \texttt{Results Display} card or in \texttt{View $\rightarrow$ Output}."""
     )
 
     return {
@@ -358,23 +360,23 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
     )
 
     tex_steps = (
-        r"""\textbf{Cómo simular y graficar:}\\
-1. Presiona \texttt{F5} con el motor \textbf{NGSpice}: la gráfica embebida en el esquemático se actualizará al instante y se abrirá \texttt{Plot Workspace}.\\
-2. Presiona \texttt{P} (modo \textbf{Probe}) y haz clic en el nodo \texttt{out} o sobre \texttt{R1} para graficar $v(\mathrm{out})$ o $i(R_1)$.\\
-3. Haz doble clic en la gráfica embebida para editarla, añadir un diagrama de Bode (\texttt{.ac}) o exportarla a SVG/PNG."""
+        r"""\textbf{Flujo manual de simulación y gráficas:}\\
+1. Presiona \texttt{F5} con \textbf{NGSpice}: la gráfica embebida se actualiza al instante (\texttt{Plot Workspace} es 100\% manual y no se abre solo).\\
+2. Abre \texttt{View $\rightarrow$ Plot Workspace}, pulsa \texttt{+ Plot} (y \texttt{+ Pane} para apilar análisis con eje X independiente) y haz doble clic en cualquier vector (clic derecho para \texttt{dB}/\texttt{phase}).\\
+3. Usa \texttt{+ Marker} para fijar marcadores persistentes (también arrastrables en gráficas embebidas) y \texttt{P} (\textbf{Probe}) para sondar nodos cuando haya una pestaña abierta."""
         if es
-        else r"""\textbf{How to simulate and plot:}\\
-1. Press \texttt{F5} with \textbf{NGSpice} selected: the embedded plot updates immediately and \texttt{Plot Workspace} opens.\\
-2. Press \texttt{P} (\textbf{Probe} mode) and click node \texttt{out} or \texttt{R1} to plot $v(\mathrm{out})$ or $i(R_1)$ interactively.\\
-3. Double-click the embedded plot to edit traces, create a Bode plot from \texttt{.ac}, or export SVG/PNG."""
+        else r"""\textbf{Manual simulation \& plotting workflow:}\\
+1. Press \texttt{F5} with \textbf{NGSpice}: the embedded plot refreshes immediately (\texttt{Plot Workspace} stays 100\% manual and never auto-opens).\\
+2. Open \texttt{View $\rightarrow$ Plot Workspace}, click \texttt{+ Plot} (and \texttt{+ Pane} to stack panes with independent X axes), then double-click any vector (right-click for \texttt{dB}/\texttt{phase}).\\
+3. Use \texttt{+ Marker} for persistent curve callouts (also draggable on embedded plots) and \texttt{P} (\textbf{Probe}) to add nodes to an open plot tab."""
     )
 
     tran_figure = {
-        "id": "fig-rc-tran",
-        "title": "Respuesta Transitoria (1 kHz)" if es else "Transient Response (1 kHz)",
+        "id": "fig-rc-tran-ac",
+        "title": "Filtro RC — Transitorio y AC" if es else "RC Filter — Transient & AC",
         "sourcePlotName": "Transient Analysis",
         "plotType": "cartesian",
-        "xExpression": "time",
+        "xExpression": "",
         "xAxis": {
             "label": "time",
             "unit": "s",
@@ -391,7 +393,19 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
         "smithInputIsImpedance": False,
         "panes": [
             {
-                "title": "",
+                "title": "Respuesta Transitoria (1 kHz)" if es else "Transient Response (1 kHz)",
+                "sourcePlotName": "Transient Analysis",
+                "xExpression": "",
+                "xAxis": {
+                    "label": "time",
+                    "unit": "s",
+                    "logScale": False,
+                    "autoRange": True,
+                    "minVal": 0.0,
+                    "maxVal": 1.0,
+                    "showMajorGrid": True,
+                    "showMinorGrid": True,
+                },
                 "showLegend": True,
                 "yAxis": {
                     "label": "Voltage",
@@ -425,6 +439,55 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
                         "visible": True,
                     },
                 ],
+            },
+            {
+                "title": "Respuesta en Frecuencia (AC)" if es else "Frequency Response (AC)",
+                "sourcePlotName": "AC Analysis",
+                "xExpression": "",
+                "xAxis": {
+                    "label": "frequency",
+                    "unit": "Hz",
+                    "logScale": True,
+                    "autoRange": True,
+                    "minVal": 10.0,
+                    "maxVal": 100000.0,
+                    "showMajorGrid": True,
+                    "showMinorGrid": True,
+                },
+                "showLegend": True,
+                "yAxis": {
+                    "label": "Gain",
+                    "unit": "dB",
+                    "logScale": False,
+                    "autoRange": True,
+                    "minVal": -40.0,
+                    "maxVal": 5.0,
+                    "showMajorGrid": True,
+                    "showMinorGrid": True,
+                },
+                "traces": [
+                    {
+                        "id": "tr-ac-db",
+                        "expression": "dB(v(out))",
+                        "label": "dB(v(out))",
+                        "color": "#ff80ed99",
+                        "lineWidth": 2.0,
+                        "lineStyle": 0,
+                        "markerStyle": 0,
+                        "visible": True,
+                    },
+                ],
+            },
+        ],
+        "markers": [
+            {
+                "id": "mk-fc",
+                "paneIndex": 1,
+                "traceIndex": 0,
+                "xValue": 1591.55,
+                "offsetX": 36.0,
+                "offsetY": -28.0,
+                "customLabel": "fc (-3 dB)",
             }
         ],
     }
@@ -469,8 +532,8 @@ Source $V_1$ drives both a $1\,\mathrm{kHz}$ sine wave for \texttt{.tran} and an
                 "id": "eplot-tran",
                 "x": 160,
                 "y": -40,
-                "width": 400.0,
-                "height": 250.0,
+                "width": 440.0,
+                "height": 340.0,
                 "figure": tran_figure,
             }
         ],
@@ -635,14 +698,14 @@ def build_tutorial_04(lang: str) -> Dict[str, Any]:
     tex_guide = (
         r"""\textbf{Motor Simbólico Lcapy en Qucs-SE:}\\
 1. Selecciona \textbf{Lcapy (Symbolic)} en el selector de simulador de la barra superior.\\
-2. Escribe consultas Python en un bloque \textbf{Lcapy Script} usando \texttt{cct} (valores numéricos/fracciones) o \texttt{cct\_sym} (puramente simbólico).\\
-3. Los bloques \textbf{Live Output} (\texttt{show()}) y \textbf{Live Diagram} (\texttt{draw()}) se actualizan solos sobre el esquemático cada vez que presionas \texttt{F5}.\\[4pt]
-\textbf{Tip:} En \texttt{View $\rightarrow$ Output $\rightarrow$ Python Variables} puedes inspeccionar todas las variables creadas por el intérprete."""
+2. Escribe consultas Python en un bloque \textbf{Lcapy Script} usando \texttt{cct} (valores exactos/fracciones) o \texttt{cct\_sym} (simbólico).\\
+3. Coloca bloques \textbf{Results Display} en modo \texttt{Lcapy show()}, \texttt{Lcapy draw()} o \texttt{Raw Output}: se actualizan al presionar \texttt{F5} y se redimensionan desde la esquina inferior derecha.\\[4pt]
+\textbf{Tip:} En \texttt{View $\rightarrow$ Output $\rightarrow$ Python Variables} puedes inspeccionar todas las variables del intérprete."""
         if es
         else r"""\textbf{Lcapy Symbolic Engine in Qucs-SE:}\\
 1. Select \textbf{Lcapy (Symbolic)} in the toolbar engine selector.\\
 2. Write Python queries inside a \textbf{Lcapy Script} block using \texttt{cct} (exact numeric/fraction values) or \texttt{cct\_sym} (purely symbolic).\\
-3. \textbf{Live Output} (\texttt{show()}) and \textbf{Live Diagram} (\texttt{draw()}) cards refresh automatically on the canvas every time you press \texttt{F5}.\\[4pt]
+3. Place \textbf{Results Display} cards in \texttt{Lcapy show()}, \texttt{Lcapy draw()}, or \texttt{Raw Output} mode: they refresh on \texttt{F5} and resize from the bottom-right grip.\\[4pt]
 \textbf{Tip:} Inspect all live Python variables in \texttt{View $\rightarrow$ Output $\rightarrow$ Python Variables}."""
     )
 
@@ -870,6 +933,7 @@ def precompile_and_verify_tutorial(doc: Dict[str, Any], out_path: Path) -> None:
                 raw = Path(tmp) / "test.raw"
                 cir.write_text(netlist_text, encoding="utf-8")
                 run_kwargs: Dict[str, Any] = {
+                    "cwd": tmp,
                     "capture_output": True,
                     "text": True,
                     "encoding": "utf-8",
@@ -879,8 +943,12 @@ def precompile_and_verify_tutorial(doc: Dict[str, Any], out_path: Path) -> None:
                 }
                 if os.name == "nt":
                     run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                proc = subprocess.run([ngspice, "-b", "-r", str(raw), str(cir)], **run_kwargs)
-                if proc.returncode != 0 or not raw.exists() or raw.stat().st_size == 0:
+                has_control = ".control" in netlist_text.lower()
+                cmd = [ngspice, "-b", str(cir)] if has_control else [ngspice, "-b", "-r", str(raw), str(cir)]
+                proc = subprocess.run(cmd, **run_kwargs)
+                raw_candidates = [raw, Path(tmp) / "qucsse_sim.raw"]
+                has_raw = any(p.exists() and p.stat().st_size > 0 for p in raw_candidates)
+                if proc.returncode != 0 or not has_raw:
                     raise RuntimeError(
                         f"NGSpice verification failed for {out_path.name}:\n{proc.stdout}\n{proc.stderr}"
                     )
