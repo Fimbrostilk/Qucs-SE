@@ -399,6 +399,16 @@ void SchematicCanvas::resizeEmbeddedPlot(const QString &plotId, const QSizeF &ne
     m_undoStack->push(new ResizeEmbeddedPlotCommand(this, plotId, ep->size, clamped));
 }
 
+void SchematicCanvas::updateEmbeddedPlotFigure(const QString &plotId,
+                                               const QJsonObject &newFigureJson) {
+    const auto *ep = m_document.findEmbeddedPlot(plotId);
+    if (!ep || ep->figureJson == newFigureJson) {
+        return;
+    }
+    m_undoStack->push(
+        new UpdateEmbeddedPlotFigureCommand(this, plotId, ep->figureJson, newFigureJson));
+}
+
 void SchematicCanvas::addCodeBlockAtSuggestedPos(core::CodeBlockInstance block) {
     if (block.id.isEmpty()) {
         block.id = core::SchematicDocument::generateId(QStringLiteral("code"));

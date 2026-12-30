@@ -179,6 +179,10 @@ void SchematicCanvas::clearInteractivePreviews() {
     m_resizingItemId.clear();
     m_resizingPlotItem = nullptr;
     m_resizingCardItem = nullptr;
+    m_markerDragMode = EmbeddedMarkerDrag::None;
+    m_markerDragPlotId.clear();
+    m_markerDragIndex = -1;
+    m_markerDragPlotItem = nullptr;
 
     if (m_movingCompTextItem) {
         m_movingCompTextItem->setPos(m_movingCompTextItem->baseAnchorScenePos() +
@@ -227,7 +231,8 @@ void SchematicCanvas::applyModeCursor() {
 }
 
 bool SchematicCanvas::shouldShowCrosshair() const {
-    if (!m_hasCrosshairPos || m_panning || m_resizeTarget != ResizeTarget::None) {
+    if (!m_hasCrosshairPos || m_panning || m_resizeTarget != ResizeTarget::None ||
+        m_markerDragMode != EmbeddedMarkerDrag::None) {
         return false;
     }
     switch (m_mode) {
@@ -775,8 +780,8 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
         if (QGraphicsItem *hit = itemAt(event->pos())) {
             if (hit->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
                 auto *ep = static_cast<EmbeddedPlotGraphicsItem *>(hit);
-                if (ep->resizeHandleRect().adjusted(-4.0, -4.0, 4.0, 4.0)
-                        .contains(ep->mapFromScene(scenePos))) {
+                const QPointF localPos = ep->mapFromScene(scenePos);
+                if (ep->resizeHandleRect().adjusted(-4.0, -4.0, 4.0, 4.0).contains(localPos)) {
                     scene()->clearSelection();
                     ep->setSelected(true);
                     m_resizeTarget = ResizeTarget::EmbeddedPlot;
@@ -785,6 +790,33 @@ void SchematicCanvas::mousePressEvent(QMouseEvent *event) {
                     m_resizeStartScenePos = scenePos;
                     m_resizingPlotItem = ep;
                     viewport()->setCursor(Qt::SizeFDiagCursor);
+                    event->accept();
+                    return;
+                }
+                const int hitAnchor = ep->hitTestMarkerAnchor(localPos);
+                if (hitAnchor >= 0) {
+                    scene()->clearSelection();
+                    ep->setSelected(true);
+                    m_markerDragMode = EmbeddedMarkerDrag::Anchor;
+                    m_markerDragPlotId = ep->plotId();
+                    m_markerDragIndex = hitAnchor;
+                    m_markerDragStartLocalPos = localPos;
+                    m_markerDragPlotItem = ep;
+                    viewport()->setCursor(Qt::SizeHorCursor);
+                    event->accept();
+                    return;
+                }
+                const int hitBox = ep->hitTestMarkerBox(localPos);
+                if (hitBox >= 0) {
+                    scene()->clearSelection();
+                    ep->setSelected(true);
+                    m_markerDragMode = EmbeddedMarkerDrag::Box;
+                    m_markerDragPlotId = ep->plotId();
+                    m_markerDragIndex = hitBox;
+                    m_markerDragStartLocalPos = localPos;
+                    m_markerDragStartOffset = ep->markerLabelOffset(hitBox);
+                    m_markerDragPlotItem = ep;
+                    viewport()->setCursor(Qt::ClosedHandCursor);
                     event->accept();
                     return;
                 }
@@ -843,6 +875,19 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
     m_crosshairScenePos = (m_mode == EditorMode::MoveText) ? snapToStep(scenePos, kTextSnapStep)
                                                            : snapped;
 
+    if (m_markerDragMode != EmbeddedMarkerDrag::None && m_markerDragPlotItem) {
+        const QPointF localPos = m_markerDragPlotItem->mapFromScene(scenePos);
+        if (m_markerDragMode == EmbeddedMarkerDrag::Box) {
+            m_markerDragPlotItem->setMarkerLabelOffset(
+                m_markerDragIndex,
+                m_markerDragStartOffset + (localPos - m_markerDragStartLocalPos));
+        } else if (m_markerDragMode == EmbeddedMarkerDrag::Anchor) {
+            m_markerDragPlotItem->moveMarkerAnchorToLocalPos(m_markerDragIndex, localPos);
+        }
+        event->accept();
+        return;
+    }
+
     if (m_resizeTarget != ResizeTarget::None) {
         const QPointF delta = scenePos - m_resizeStartScenePos;
         const int step = std::max(5, m_gridStep / 2);
@@ -876,22 +921,36 @@ void SchematicCanvas::mouseMoveEvent(QMouseEvent *event) {
     } else {
         QGraphicsView::mouseMoveEvent(event);
         if (m_mode == EditorMode::Select && !m_trackingMove) {
-            bool overGrip = false;
+            Qt::CursorShape hoverCursor = Qt::ArrowCursor;
+            bool hasHoverCursor = false;
             if (QGraphicsItem *hit = itemAt(event->pos())) {
                 if (hit->type() == static_cast<int>(ItemKind::EmbeddedPlot)) {
                     auto *ep = static_cast<EmbeddedPlotGraphicsItem *>(hit);
-                    overGrip = ep->resizeHandleRect()
-                                   .adjusted(-4.0, -4.0, 4.0, 4.0)
-                                   .contains(ep->mapFromScene(scenePos));
+                    const QPointF localPos = ep->mapFromScene(scenePos);
+                    if (ep->resizeHandleRect()
+                            .adjusted(-4.0, -4.0, 4.0, 4.0)
+                            .contains(localPos)) {
+                        hoverCursor = Qt::SizeFDiagCursor;
+                        hasHoverCursor = true;
+                    } else if (ep->hitTestMarkerAnchor(localPos) >= 0) {
+                        hoverCursor = Qt::SizeHorCursor;
+                        hasHoverCursor = true;
+                    } else if (ep->hitTestMarkerBox(localPos) >= 0) {
+                        hoverCursor = Qt::OpenHandCursor;
+                        hasHoverCursor = true;
+                    }
                 } else if (hit->type() == static_cast<int>(ItemKind::SymbolicCard)) {
                     auto *sc = static_cast<SymbolicCardGraphicsItem *>(hit);
                     const QRectF grip = sc->resizeHandleRect();
-                    overGrip = !grip.isEmpty() && grip.adjusted(-4.0, -4.0, 4.0, 4.0)
-                                                      .contains(sc->mapFromScene(scenePos));
+                    if (!grip.isEmpty() && grip.adjusted(-4.0, -4.0, 4.0, 4.0)
+                                               .contains(sc->mapFromScene(scenePos))) {
+                        hoverCursor = Qt::SizeFDiagCursor;
+                        hasHoverCursor = true;
+                    }
                 }
             }
-            if (overGrip) {
-                viewport()->setCursor(Qt::SizeFDiagCursor);
+            if (hasHoverCursor) {
+                viewport()->setCursor(hoverCursor);
             } else {
                 viewport()->unsetCursor();
             }
@@ -912,6 +971,23 @@ void SchematicCanvas::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::MiddleButton && m_panning) {
         m_panning = false;
         applyModeCursor();
+        event->accept();
+        return;
+    }
+
+    if (event->button() == Qt::LeftButton && m_markerDragMode != EmbeddedMarkerDrag::None) {
+        const QString plotId = m_markerDragPlotId;
+        const QJsonObject updatedJson =
+            m_markerDragPlotItem ? m_markerDragPlotItem->serializedFigureJson() : QJsonObject{};
+        m_markerDragMode = EmbeddedMarkerDrag::None;
+        m_markerDragPlotId.clear();
+        m_markerDragIndex = -1;
+        m_markerDragPlotItem = nullptr;
+        viewport()->unsetCursor();
+
+        if (!updatedJson.isEmpty()) {
+            updateEmbeddedPlotFigure(plotId, updatedJson);
+        }
         event->accept();
         return;
     }

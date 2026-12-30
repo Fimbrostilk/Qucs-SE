@@ -100,6 +100,7 @@ public:
     void setRawSimulationOutput(const QString &rawLog);
     void addEmbeddedPlot(const QJsonObject &figureJson);
     void resizeEmbeddedPlot(const QString &plotId, const QSizeF &newSize);
+    void updateEmbeddedPlotFigure(const QString &plotId, const QJsonObject &newFigureJson);
     void addCodeBlockAtSuggestedPos(core::CodeBlockInstance block);
     void addSymbolicCard(core::SymbolicCardInstance card);
     void addSymbolicCardAtSuggestedPos(core::SymbolicCardInstance card);
@@ -241,6 +242,15 @@ private:
     QPointF m_resizeStartScenePos;
     EmbeddedPlotGraphicsItem *m_resizingPlotItem = nullptr;
     SymbolicCardGraphicsItem *m_resizingCardItem = nullptr;
+
+    // Interactive persistent marker drag state on EmbeddedPlot items
+    enum class EmbeddedMarkerDrag { None, Box, Anchor };
+    EmbeddedMarkerDrag m_markerDragMode = EmbeddedMarkerDrag::None;
+    QString m_markerDragPlotId;
+    int m_markerDragIndex = -1;
+    QPointF m_markerDragStartLocalPos;
+    QPointF m_markerDragStartOffset;
+    EmbeddedPlotGraphicsItem *m_markerDragPlotItem = nullptr;
 
     // DrawWire state
     bool m_wireDrawing = false;

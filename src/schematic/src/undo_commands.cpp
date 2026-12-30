@@ -85,6 +85,27 @@ void ResizeEmbeddedPlotCommand::redo() {
     m_canvas->notifyDocumentMutated({m_plotId});
 }
 
+UpdateEmbeddedPlotFigureCommand::UpdateEmbeddedPlotFigureCommand(SchematicCanvas *canvas,
+                                                                 QString plotId,
+                                                                 QJsonObject oldFigureJson,
+                                                                 QJsonObject newFigureJson)
+    : QUndoCommand(QObject::tr("Move Plot Marker")), m_canvas(canvas), m_plotId(std::move(plotId)),
+      m_oldFigureJson(std::move(oldFigureJson)), m_newFigureJson(std::move(newFigureJson)) {}
+
+void UpdateEmbeddedPlotFigureCommand::undo() {
+    if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(m_plotId)) {
+        ep->figureJson = m_oldFigureJson;
+    }
+    m_canvas->notifyDocumentMutated({m_plotId});
+}
+
+void UpdateEmbeddedPlotFigureCommand::redo() {
+    if (auto *ep = m_canvas->mutableDocument().findEmbeddedPlot(m_plotId)) {
+        ep->figureJson = m_newFigureJson;
+    }
+    m_canvas->notifyDocumentMutated({m_plotId});
+}
+
 AddCodeBlockCommand::AddCodeBlockCommand(SchematicCanvas *canvas, core::CodeBlockInstance block)
     : QUndoCommand(QObject::tr("Add Code Block '%1'").arg(block.title)), m_canvas(canvas),
       m_block(std::move(block)) {}

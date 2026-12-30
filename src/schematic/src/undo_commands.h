@@ -78,6 +78,22 @@ private:
     QSizeF m_newSize;
 };
 
+class UpdateEmbeddedPlotFigureCommand final : public QUndoCommand {
+public:
+    UpdateEmbeddedPlotFigureCommand(SchematicCanvas *canvas,
+                                    QString plotId,
+                                    QJsonObject oldFigureJson,
+                                    QJsonObject newFigureJson);
+    void undo() override;
+    void redo() override;
+
+private:
+    SchematicCanvas *m_canvas = nullptr;
+    QString m_plotId;
+    QJsonObject m_oldFigureJson;
+    QJsonObject m_newFigureJson;
+};
+
 class AddCodeBlockCommand final : public QUndoCommand {
 public:
     AddCodeBlockCommand(SchematicCanvas *canvas, core::CodeBlockInstance block);

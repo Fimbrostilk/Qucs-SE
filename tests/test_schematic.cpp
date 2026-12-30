@@ -102,6 +102,16 @@ private slots:
         canvas.undoStack()->undo();
         QCOMPARE(canvas.document().findSymbolicCard(QStringLiteral("disp-1"))->size,
                  QSizeF(300.0, 140.0));
+
+        // Updating embedded plot figure JSON (e.g. moving a marker) pushes undoable command
+        QJsonObject movedMarkerFig = ep.figureJson;
+        movedMarkerFig[QStringLiteral("title")] = QStringLiteral("Moved Marker");
+        canvas.updateEmbeddedPlotFigure(QStringLiteral("ep-1"), movedMarkerFig);
+        QCOMPARE(canvas.document().findEmbeddedPlot(QStringLiteral("ep-1"))->figureJson,
+                 movedMarkerFig);
+        canvas.undoStack()->undo();
+        QCOMPARE(canvas.document().findEmbeddedPlot(QStringLiteral("ep-1"))->figureJson,
+                 ep.figureJson);
     }
 
     void liveRawAndLiveVarsDisplayRefreshOnSimulationOutput() {

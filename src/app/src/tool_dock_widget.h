@@ -43,6 +43,7 @@ private:
     QWidget *m_floatingBody = nullptr;
     bool m_poppedOut = false;
     bool m_transitioning = false;
+    bool m_wasFloatingMaximized = false;
 };
 
 } // namespace qucsse::app

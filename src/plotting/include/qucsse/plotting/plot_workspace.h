@@ -68,6 +68,7 @@ private slots:
     void onTraceMetaEdited();
     void onRemoveSelectedTrace();
     void onFigureMetaEdited();
+    void onPaneTitleEdited();
     void onTabSourceAnalysisChanged(int index);
     void onAxisSettingsEdited();
     void onAxisRangesEdited();
@@ -128,6 +129,7 @@ private:
 
     // Sidebar controls — Manual Figure & Axes controls
     QLineEdit *m_figureTitleEdit = nullptr;
+    QLineEdit *m_paneTitleEdit = nullptr;
     QComboBox *m_tabAnalysisCombo = nullptr;
     QLineEdit *m_xExprEdit = nullptr;
     QLineEdit *m_xLabelEdit = nullptr;

@@ -167,10 +167,33 @@ void ToolDockWidget::popOut() {
     m_floatingBody->layout()->addWidget(m_panelWidget);
     m_panelWidget->show();
 
+    // Reset any stale native maximized window state before applying normal geometry so Windows
+    // always sends a clean WM_SIZE and resizes the Qt backing store to the full maximized area.
+    m_floatingWindow->setWindowState(Qt::WindowNoState);
     m_floatingWindow->resize(preferredSize);
-    m_floatingWindow->showNormal();
+    if (m_wasFloatingMaximized) {
+        m_floatingWindow->showMaximized();
+    } else {
+        m_floatingWindow->showNormal();
+    }
     m_floatingWindow->raise();
     m_floatingWindow->activateWindow();
+
+    QPointer<QWidget> winPtr(m_floatingWindow);
+    QPointer<QWidget> bodyPtr(m_floatingBody);
+    QTimer::singleShot(0, this, [winPtr, bodyPtr]() {
+        if (!winPtr) {
+            return;
+        }
+        if (winPtr->layout()) {
+            winPtr->layout()->invalidate();
+            winPtr->layout()->activate();
+        }
+        if (bodyPtr) {
+            bodyPtr->updateGeometry();
+        }
+        winPtr->update();
+    });
 
     m_poppedOut = true;
     toggleViewAction()->setChecked(true);
@@ -184,6 +207,10 @@ void ToolDockWidget::dockBack(bool showDocked) {
     m_transitioning = true;
 
     if (m_floatingWindow) {
+        m_wasFloatingMaximized = m_floatingWindow->isMaximized();
+        if (m_wasFloatingMaximized) {
+            m_floatingWindow->setWindowState(Qt::WindowNoState);
+        }
         m_floatingWindow->hide();
     }
     if (m_panelWidget && m_floatingBody && m_floatingBody->layout()) {
@@ -240,6 +267,11 @@ bool ToolDockWidget::eventFilter(QObject *watched, QEvent *event) {
                 QApplication::restoreOverrideCursor();
             }
             m_floatingWindow->unsetCursor();
+            if (m_floatingWindow->layout()) {
+                m_floatingWindow->layout()->invalidate();
+                m_floatingWindow->layout()->activate();
+            }
+            m_floatingWindow->update();
         }
     }
     return QDockWidget::eventFilter(watched, event);

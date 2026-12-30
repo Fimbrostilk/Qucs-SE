@@ -4,6 +4,7 @@
 #include "qucsse/core/symbol_definition.h"
 #include "qucsse/plotting/calculation_engine.h"
 #include "qucsse/plotting/plot_model.h"
+#include "qucsse/plotting/plot_renderer.h"
 #include "qucsse/schematic/code_syntax_highlighter.h"
 #include "qucsse/schematic/schematic_appearance.h"
 #include "qucsse/simulation/simulation_dataset.h"
@@ -237,6 +238,13 @@ public:
     QSizeF displaySize() const { return m_instance.size; }
     void setDisplaySize(const QSizeF &newSize);
 
+    int hitTestMarkerAnchor(const QPointF &localPos) const;
+    int hitTestMarkerBox(const QPointF &localPos) const;
+    QPointF markerLabelOffset(int markerIndex) const;
+    void setMarkerLabelOffset(int markerIndex, const QPointF &offset);
+    bool moveMarkerAnchorToLocalPos(int markerIndex, const QPointF &localPos);
+    QJsonObject serializedFigureJson() const;
+
     void refreshDataset(const simulation::SimulationDataset *dataset,
                         const plotting::CalculationContext *context = nullptr);
 
@@ -247,6 +255,7 @@ private:
     core::EmbeddedPlotInstance m_instance;
     plotting::PlotFigureConfig m_figureConfig;
     plotting::EvaluatedFigure m_evaluated;
+    mutable plotting::PlotRenderLayout m_lastLayout;
     int m_gridStep = 20;
     QPointF m_dragStartPos;
 };

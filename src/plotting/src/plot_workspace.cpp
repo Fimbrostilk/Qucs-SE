@@ -385,10 +385,16 @@ QWidget *PlotWorkspace::buildSidebar() {
     metaForm->setSpacing(4);
 
     m_figureTitleEdit = new QLineEdit(axesGroup);
-    m_figureTitleEdit->setPlaceholderText(tr("Plot title"));
+    m_figureTitleEdit->setPlaceholderText(tr("Tab title"));
     connect(m_figureTitleEdit, &QLineEdit::editingFinished, this,
             &PlotWorkspace::onFigureMetaEdited);
-    metaForm->addRow(tr("Title:"), m_figureTitleEdit);
+    metaForm->addRow(tr("Tab Title:"), m_figureTitleEdit);
+
+    m_paneTitleEdit = new QLineEdit(axesGroup);
+    m_paneTitleEdit->setPlaceholderText(tr("Active pane title"));
+    connect(m_paneTitleEdit, &QLineEdit::editingFinished, this,
+            &PlotWorkspace::onPaneTitleEdited);
+    metaForm->addRow(tr("Pane Title:"), m_paneTitleEdit);
 
     m_tabAnalysisCombo = new QComboBox(axesGroup);
     m_tabAnalysisCombo->setToolTip(tr("Base simulation analysis for this plot tab"));
@@ -1330,6 +1336,12 @@ void PlotWorkspace::onFigureMetaEdited() {
         cfg.panes[p].yAxis.label = newYLabel;
         if (cfg.panes.size() == 1) {
             cfg.panes[p].title = cfg.title;
+            m_syncingUi = true;
+            m_paneTitleEdit->setText(cfg.panes[p].title);
+            if (p < m_paneSelectorCombo->count()) {
+                m_paneSelectorCombo->setItemText(p, cfg.panes[p].title);
+            }
+            m_syncingUi = false;
         }
     }
     const int curIdx = m_tabs->currentIndex();
@@ -1341,6 +1353,42 @@ void PlotWorkspace::onFigureMetaEdited() {
     } else {
         canvas->update();
     }
+}
+
+void PlotWorkspace::onPaneTitleEdited() {
+    if (m_syncingUi) {
+        return;
+    }
+    auto *canvas = activeCanvas();
+    if (!canvas) {
+        return;
+    }
+    auto &cfg = canvas->mutableFigureConfig();
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+    if (p < 0 || p >= cfg.panes.size()) {
+        return;
+    }
+
+    const QString newPaneTitle = m_paneTitleEdit->text().trimmed();
+    cfg.panes[p].title = newPaneTitle;
+
+    const QString comboLabel =
+        newPaneTitle.isEmpty() ? tr("Pane %1").arg(p + 1) : newPaneTitle;
+    m_syncingUi = true;
+    if (p < m_paneSelectorCombo->count()) {
+        m_paneSelectorCombo->setItemText(p, comboLabel);
+    }
+    if (cfg.panes.size() == 1) {
+        cfg.title = newPaneTitle.isEmpty() ? tr("Plot") : newPaneTitle;
+        m_figureTitleEdit->setText(cfg.title);
+        const int curIdx = m_tabs->currentIndex();
+        if (curIdx >= 0) {
+            m_tabs->setTabText(curIdx, cfg.title);
+        }
+    }
+    m_syncingUi = false;
+    canvas->update();
 }
 
 void PlotWorkspace::onTabSourceAnalysisChanged(int index) {
@@ -1444,6 +1492,7 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
         m_traceExprEdit->clear();
         m_traceLabelEdit->clear();
         m_figureTitleEdit->clear();
+        m_paneTitleEdit->clear();
         m_xExprEdit->clear();
         m_xLabelEdit->clear();
         m_yLabelEdit->clear();
@@ -1481,6 +1530,7 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
 
     if (activePane >= 0 && activePane < cfg.panes.size()) {
         const auto &pane = cfg.panes.at(activePane);
+        m_paneTitleEdit->setText(pane.title);
         m_yLabelEdit->setText(pane.yAxis.label);
         for (const auto &tr : pane.traces) {
             auto *item = new QListWidgetItem(tr.displayLabel(), m_tracesList);

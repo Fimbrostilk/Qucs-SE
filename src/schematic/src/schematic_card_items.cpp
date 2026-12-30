@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
+#include <limits>
 
 #ifdef QUCSSE_HAVE_QT_SVG
 #include <QSvgRenderer>
@@ -170,6 +172,112 @@ void EmbeddedPlotGraphicsItem::setDisplaySize(const QSizeF &newSize) {
     update();
 }
 
+int EmbeddedPlotGraphicsItem::hitTestMarkerAnchor(const QPointF &localPos) const {
+    for (int i = static_cast<int>(m_lastLayout.markerHits.size()) - 1; i >= 0; --i) {
+        const auto &h = m_lastLayout.markerHits.at(i);
+        const QPointF d = localPos - h.anchorPos;
+        if (d.x() * d.x() + d.y() * d.y() <= 10.0 * 10.0) {
+            return h.markerIndex;
+        }
+    }
+    return -1;
+}
+
+int EmbeddedPlotGraphicsItem::hitTestMarkerBox(const QPointF &localPos) const {
+    for (int i = static_cast<int>(m_lastLayout.markerHits.size()) - 1; i >= 0; --i) {
+        const auto &h = m_lastLayout.markerHits.at(i);
+        if (h.boxRect.adjusted(-2.0, -2.0, 2.0, 2.0).contains(localPos)) {
+            return h.markerIndex;
+        }
+    }
+    return -1;
+}
+
+QPointF EmbeddedPlotGraphicsItem::markerLabelOffset(int markerIndex) const {
+    if (markerIndex < 0 || markerIndex >= m_figureConfig.markers.size()) {
+        return {};
+    }
+    return m_figureConfig.markers.at(markerIndex).labelOffset;
+}
+
+void EmbeddedPlotGraphicsItem::setMarkerLabelOffset(int markerIndex, const QPointF &offset) {
+    if (markerIndex < 0 || markerIndex >= m_figureConfig.markers.size()) {
+        return;
+    }
+    m_figureConfig.markers[markerIndex].labelOffset = offset;
+    update();
+}
+
+bool EmbeddedPlotGraphicsItem::moveMarkerAnchorToLocalPos(int markerIndex, const QPointF &localPos) {
+    if (markerIndex < 0 || markerIndex >= m_figureConfig.markers.size()) {
+        return false;
+    }
+    auto &mk = m_figureConfig.markers[markerIndex];
+    const bool isCircular = (m_figureConfig.plotType == plotting::PlotType::Polar ||
+                             m_figureConfig.plotType == plotting::PlotType::Smith);
+    if (isCircular) {
+        if (m_figureConfig.panes.isEmpty() || m_evaluated.panes.isEmpty() ||
+            m_lastLayout.polarRadius <= 0.0) {
+            return false;
+        }
+        const int t = mk.traceIndex;
+        const auto &pEval = m_evaluated.panes.first();
+        if (t < 0 || t >= pEval.traces.size() || !pEval.traces.at(t).valid) {
+            return false;
+        }
+        const bool isSmith = (m_figureConfig.plotType == plotting::PlotType::Smith);
+        const double scale = isSmith ? 1.0 : std::max(1e-18, m_lastLayout.polarMaxMag);
+        const auto &tr = pEval.traces.at(t);
+        const qsizetype n = tr.isComplex ? tr.complexY.size() : tr.y.size();
+        double bestDist2 = std::numeric_limits<double>::max();
+        double bestX = mk.xValue;
+        bool found = false;
+        for (qsizetype i = 0; i < n && i < tr.x.size(); ++i) {
+            std::complex<double> val =
+                tr.isComplex ? tr.complexY.at(i) : std::complex<double>(tr.y.at(i), 0.0);
+            if (!std::isfinite(val.real()) || !std::isfinite(val.imag())) {
+                continue;
+            }
+            if (isSmith && m_figureConfig.smithInputIsImpedance) {
+                const std::complex<double> z0(std::max(1e-6, m_figureConfig.smithZ0), 0.0);
+                const std::complex<double> denom = val + z0;
+                if (std::abs(denom) < 1e-18) {
+                    continue;
+                }
+                val = (val - z0) / denom;
+            }
+            const QPointF pt(
+                m_lastLayout.polarCenter.x() + m_lastLayout.polarRadius * (val.real() / scale),
+                m_lastLayout.polarCenter.y() - m_lastLayout.polarRadius * (val.imag() / scale));
+            const QPointF d = pt - localPos;
+            const double d2 = d.x() * d.x() + d.y() * d.y();
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestX = tr.x.at(i);
+                found = true;
+            }
+        }
+        if (found) {
+            mk.xValue = bestX;
+            update();
+        }
+        return found;
+    }
+
+    if (mk.paneIndex < 0 || mk.paneIndex >= m_lastLayout.paneRects.size()) {
+        return false;
+    }
+    const QRectF &pr = m_lastLayout.paneRects.at(mk.paneIndex);
+    const double clampedX = std::clamp(localPos.x(), pr.left(), pr.right());
+    mk.xValue = m_lastLayout.screenToDataX(clampedX, pr);
+    update();
+    return true;
+}
+
+QJsonObject EmbeddedPlotGraphicsItem::serializedFigureJson() const {
+    return plotting::PlotSerializer::toJson(m_figureConfig);
+}
+
 QRectF EmbeddedPlotGraphicsItem::boundingRect() const {
     return QRectF(0.0, 0.0, m_instance.size.width(), m_instance.size.height())
         .adjusted(-2.0, -2.0, 2.0, 2.0);
@@ -183,7 +291,7 @@ void EmbeddedPlotGraphicsItem::paint(QPainter *painter,
     const QRectF rect(0.0, 0.0, m_instance.size.width(), m_instance.size.height());
     const bool selected = (option->state & QStyle::State_Selected);
 
-    plotting::PlotRenderer::render(painter, rect, m_figureConfig, m_evaluated, pal);
+    m_lastLayout = plotting::PlotRenderer::render(painter, rect, m_figureConfig, m_evaluated, pal);
 
     painter->save();
     const QColor borderCol =
