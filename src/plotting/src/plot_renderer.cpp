@@ -119,58 +119,62 @@ bool isMonotonicX(const QVector<double> &xs) {
 void resolveRanges(const PlotFigureConfig &config,
                    const EvaluatedFigure &evaluated,
                    PlotRenderLayout &layout) {
-    layout.xLog = config.xAxis.logScale;
-    double xMin = std::numeric_limits<double>::max();
-    double xMax = std::numeric_limits<double>::lowest();
+    const int paneCount = static_cast<int>(config.panes.size());
+    layout.xRanges.resize(paneCount);
+    layout.xLogs.resize(paneCount);
+    layout.yRanges.resize(paneCount);
+    layout.yLogs.resize(paneCount);
 
-    if (config.xAxis.autoRange) {
-        for (int p = 0; p < config.panes.size() && p < evaluated.panes.size(); ++p) {
-            const auto &pCfg = config.panes.at(p);
-            const auto &pEval = evaluated.panes.at(p);
-            for (int t = 0; t < pCfg.traces.size() && t < pEval.traces.size(); ++t) {
-                if (!pCfg.traces.at(t).visible || !pEval.traces.at(t).valid) {
-                    continue;
-                }
-                for (double x : pEval.traces.at(t).x) {
-                    if (!std::isfinite(x) || (layout.xLog && x <= 0.0)) {
+    for (int p = 0; p < paneCount; ++p) {
+        const auto &pCfg = config.panes.at(p);
+        const auto &xAx = config.effectiveXAxis(p);
+        const bool xLog = xAx.logScale;
+        layout.xLogs[p] = xLog;
+
+        double xMin = std::numeric_limits<double>::max();
+        double xMax = std::numeric_limits<double>::lowest();
+
+        if (xAx.autoRange) {
+            if (p < evaluated.panes.size()) {
+                const auto &pEval = evaluated.panes.at(p);
+                for (int t = 0; t < pCfg.traces.size() && t < pEval.traces.size(); ++t) {
+                    if (!pCfg.traces.at(t).visible || !pEval.traces.at(t).valid) {
                         continue;
                     }
-                    xMin = std::min(xMin, x);
-                    xMax = std::max(xMax, x);
+                    for (double x : pEval.traces.at(t).x) {
+                        if (!std::isfinite(x) || (xLog && x <= 0.0)) {
+                            continue;
+                        }
+                        xMin = std::min(xMin, x);
+                        xMax = std::max(xMax, x);
+                    }
                 }
             }
-        }
-        if (xMin > xMax) {
-            xMin = layout.xLog ? 1.0 : 0.0;
-            xMax = layout.xLog ? 1e6 : 1.0;
-        } else if (std::abs(xMax - xMin) < 1e-30) {
-            if (layout.xLog) {
-                xMin = std::max(1e-12, xMin * 0.5);
-                xMax = xMax * 2.0;
-            } else {
-                xMin -= 0.5;
-                xMax += 0.5;
+            if (xMin > xMax) {
+                xMin = xLog ? 1.0 : 0.0;
+                xMax = xLog ? 1e6 : 1.0;
+            } else if (std::abs(xMax - xMin) < 1e-30) {
+                if (xLog) {
+                    xMin = std::max(1e-12, xMin * 0.5);
+                    xMax = xMax * 2.0;
+                } else {
+                    xMin -= 0.5;
+                    xMax += 0.5;
+                }
+            }
+        } else {
+            xMin = xAx.minVal;
+            xMax = xAx.maxVal;
+            if (xLog) {
+                xMin = std::max(1e-18, xMin);
+                xMax = std::max(xMin * 10.0, xMax);
+            } else if (xMax <= xMin) {
+                xMax = xMin + 1.0;
             }
         }
-    } else {
-        xMin = config.xAxis.minVal;
-        xMax = config.xAxis.maxVal;
-        if (layout.xLog) {
-            xMin = std::max(1e-18, xMin);
-            xMax = std::max(xMin * 10.0, xMax);
-        } else if (xMax <= xMin) {
-            xMax = xMin + 1.0;
-        }
-    }
 
-    layout.xMin = xMin;
-    layout.xMax = xMax;
+        layout.xRanges[p] = {xMin, xMax};
 
-    layout.yRanges.resize(config.panes.size());
-    layout.yLogs.resize(config.panes.size());
-
-    for (int p = 0; p < config.panes.size(); ++p) {
-        const auto &pCfg = config.panes.at(p);
         const bool yLog = pCfg.yAxis.logScale;
         layout.yLogs[p] = yLog;
 
@@ -224,6 +228,12 @@ void resolveRanges(const PlotFigureConfig &config,
         }
         layout.yRanges[p] = {yMin, yMax};
     }
+
+    if (paneCount > 0) {
+        layout.xMin = layout.xRanges.first().first;
+        layout.xMax = layout.xRanges.first().second;
+        layout.xLog = layout.xLogs.first();
+    }
 }
 
 void drawPaneGrid(QPainter *painter,
@@ -237,14 +247,15 @@ void drawPaneGrid(QPainter *painter,
                   const QList<double> &yMajorTicks,
                   const QList<double> &yMinorTicks) {
     const auto &paneCfg = config.panes.at(paneIdx);
+    const auto &xAx = config.effectiveXAxis(paneIdx);
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, false);
     painter->setClipRect(pr);
 
-    if (config.xAxis.showMinorGrid && !xMinorTicks.isEmpty()) {
+    if (xAx.showMinorGrid && !xMinorTicks.isEmpty()) {
         painter->setPen(QPen(colors.minorGrid, 1.0));
         for (double xv : xMinorTicks) {
-            const qreal sx = layout.dataToScreenX(xv, pr);
+            const qreal sx = layout.dataToScreenX(xv, pr, paneIdx);
             painter->drawLine(QPointF(sx, pr.top()), QPointF(sx, pr.bottom()));
         }
     }
@@ -256,10 +267,10 @@ void drawPaneGrid(QPainter *painter,
         }
     }
 
-    if (config.xAxis.showMajorGrid) {
+    if (xAx.showMajorGrid) {
         painter->setPen(QPen(colors.majorGrid, 1.0, Qt::DotLine));
         for (double xv : xMajorTicks) {
-            const qreal sx = layout.dataToScreenX(xv, pr);
+            const qreal sx = layout.dataToScreenX(xv, pr, paneIdx);
             painter->drawLine(QPointF(sx, pr.top()), QPointF(sx, pr.bottom()));
         }
     }
@@ -283,18 +294,20 @@ void drawTraceMarkers(QPainter *painter,
     if (trCfg.markerStyle == MarkerStyle::None || trEval.x.isEmpty()) {
         return;
     }
+    const bool xLog = layout.xLogForPane(paneIdx);
     const qsizetype step =
         std::max<qsizetype>(1, trEval.x.size() / std::max(1, pixelCols / 12));
     painter->setBrush(trCfg.color);
     for (qsizetype i = 0; i < trEval.x.size(); i += step) {
         const double xv = trEval.x.at(i);
         const double yv = trEval.y.at(i);
-        if (!std::isfinite(xv) || !std::isfinite(yv) || (layout.xLog && xv <= 0.0) ||
+        if (!std::isfinite(xv) || !std::isfinite(yv) || (xLog && xv <= 0.0) ||
             (layout.yLogs.at(paneIdx) && yv <= 0.0)) {
             continue;
         }
         drawMarker(painter, trCfg.markerStyle,
-                   QPointF(layout.dataToScreenX(xv, pr), layout.dataToScreenY(yv, paneIdx)), 3.2);
+                   QPointF(layout.dataToScreenX(xv, pr, paneIdx), layout.dataToScreenY(yv, paneIdx)),
+                   3.2);
     }
 }
 
@@ -309,6 +322,9 @@ void drawPaneTraces(QPainter *painter,
     }
     const auto &evalPane = evaluated.panes.at(paneIdx);
     const int pixelCols = std::max(1, static_cast<int>(std::ceil(pr.width())));
+    const bool xLog = layout.xLogForPane(paneIdx);
+    const double xMin = layout.xMinForPane(paneIdx);
+    const double xMax = layout.xMaxForPane(paneIdx);
 
     for (int t = 0; t < paneCfg.traces.size() && t < evalPane.traces.size(); ++t) {
         const auto &trCfg = paneCfg.traces.at(t);
@@ -331,12 +347,13 @@ void drawPaneTraces(QPainter *painter,
             for (qsizetype i = 0; i < trEval.x.size(); ++i) {
                 const double xv = trEval.x.at(i);
                 const double yv = trEval.y.at(i);
-                if (!std::isfinite(xv) || !std::isfinite(yv) || (layout.xLog && xv <= 0.0) ||
+                if (!std::isfinite(xv) || !std::isfinite(yv) || (xLog && xv <= 0.0) ||
                     (layout.yLogs.at(paneIdx) && yv <= 0.0)) {
                     penDown = false;
                     continue;
                 }
-                const QPointF pt(layout.dataToScreenX(xv, pr), layout.dataToScreenY(yv, paneIdx));
+                const QPointF pt(layout.dataToScreenX(xv, pr, paneIdx),
+                                 layout.dataToScreenY(yv, paneIdx));
                 if (!penDown) {
                     path.moveTo(pt);
                     penDown = true;
@@ -362,18 +379,18 @@ void drawPaneTraces(QPainter *painter,
             for (qsizetype i = 0; i < trEval.x.size(); ++i) {
                 const double xv = trEval.x.at(i);
                 const double yv = trEval.y.at(i);
-                if (!std::isfinite(xv) || !std::isfinite(yv) || (layout.xLog && xv <= 0.0) ||
+                if (!std::isfinite(xv) || !std::isfinite(yv) || (xLog && xv <= 0.0) ||
                     (layout.yLogs.at(paneIdx) && yv <= 0.0)) {
                     continue;
                 }
-                const qreal sx = layout.dataToScreenX(xv, pr);
+                const qreal sx = layout.dataToScreenX(xv, pr, paneIdx);
                 const qreal sy = layout.dataToScreenY(yv, paneIdx);
-                if (xv < layout.xMin) {
+                if (xv < xMin) {
                     hasLeftEdge = true;
                     leftEdgePt = QPointF(sx, sy);
                     continue;
                 }
-                if (xv > layout.xMax) {
+                if (xv > xMax) {
                     if (!hasRightEdge) {
                         hasRightEdge = true;
                         rightEdgePt = QPointF(sx, sy);
@@ -428,6 +445,7 @@ void drawPaneTraces(QPainter *painter,
 void drawPaneCursors(QPainter *painter,
                      const QRectF &pr,
                      int paneIdx,
+                     const PlotFigureConfig &config,
                      const EvaluatedFigure &evaluated,
                      const PlotRenderLayout &layout,
                      const PlotPaletteColors &colors,
@@ -436,15 +454,30 @@ void drawPaneCursors(QPainter *painter,
     if (!cursors.enabled) {
         return;
     }
+    const int activeP = std::clamp(cursors.activePaneIndex, 0,
+                                   std::max(0, static_cast<int>(config.panes.size()) - 1));
+    if (paneIdx != activeP) {
+        // Only mirror cursors across panes that share the same X domain & scale
+        const bool sameScale = (layout.xLogForPane(paneIdx) == layout.xLogForPane(activeP));
+        const bool sameSource =
+            (config.effectiveSourcePlotName(paneIdx).compare(
+                 config.effectiveSourcePlotName(activeP), Qt::CaseInsensitive) == 0);
+        const bool sameXExpr =
+            (config.effectiveXExpression(paneIdx) == config.effectiveXExpression(activeP));
+        if (!sameScale || !sameSource || !sameXExpr) {
+            return;
+        }
+    }
+
     auto drawCursor = [&](double xVal, const QColor &col, Qt::PenStyle ps, const QString &tag) {
-        const qreal sx = layout.dataToScreenX(xVal, pr);
+        const qreal sx = layout.dataToScreenX(xVal, pr, paneIdx);
         if (sx < pr.left() - 1.0 || sx > pr.right() + 1.0) {
             return;
         }
         painter->setPen(QPen(col, 1.4, ps));
         painter->drawLine(QPointF(sx, pr.top()), QPointF(sx, pr.bottom()));
 
-        if (paneIdx == 0) {
+        if (paneIdx == activeP) {
             painter->setFont(tickFont);
             painter->setBrush(col);
             const QRectF tagRect(sx + 3.0, pr.top() + 3.0, 22.0, 15.0);
@@ -453,7 +486,7 @@ void drawPaneCursors(QPainter *painter,
             painter->drawText(tagRect, Qt::AlignCenter, tag);
         }
 
-        if (paneIdx == cursors.activePaneIndex && paneIdx < evaluated.panes.size() &&
+        if (paneIdx == activeP && paneIdx < evaluated.panes.size() &&
             cursors.activeTraceIndex >= 0 &&
             cursors.activeTraceIndex < evaluated.panes.at(paneIdx).traces.size()) {
             double yAt = 0.0;
@@ -533,68 +566,75 @@ void drawPaneAxesAndLabels(QPainter *painter,
         painter->restore();
     }
 
-    // X axis tick labels on bottom pane
-    if (paneIdx == paneCount - 1) {
-        double xOffset = 0.0;
-        if (!layout.xLog) {
-            const double xSpan = layout.xMax - layout.xMin;
-            const double xRef = std::max(std::abs(layout.xMin), std::abs(layout.xMax));
-            if (xRef > 1e-12 && xSpan > 0.0 && (xSpan / xRef) < 0.02) {
-                const double stepPow = std::pow(10.0, std::ceil(std::log10(xSpan)));
-                xOffset = std::floor(layout.xMin / stepPow) * stepPow;
-            }
-        }
-
-        painter->setFont(tickFont);
-        painter->setPen(colors.text);
-        for (double xv : xMajorTicks) {
-            const qreal sx = layout.dataToScreenX(xv, pr);
-            if (sx < pr.left() - 2.0 || sx > pr.right() + 2.0) {
-                continue;
-            }
-            const QString txt = SiFormatter::formatTick(xv - xOffset, layout.xLog);
-            painter->drawText(QRectF(sx - 34.0, pr.bottom() + 4.0, 68.0, 16.0), Qt::AlignCenter,
-                              txt);
-        }
-
-        if (!config.xAxis.label.isEmpty() || !config.xAxis.unit.isEmpty() ||
-            std::abs(xOffset) > 1e-18) {
-            QString xTitle =
-                config.xAxis.unit.isEmpty()
-                    ? config.xAxis.label
-                    : QStringLiteral("%1 (%2)").arg(config.xAxis.label, config.xAxis.unit);
-            if (std::abs(xOffset) > 1e-18) {
-                const QString offStr = SiFormatter::format(xOffset, config.xAxis.unit, 4);
-                xTitle += QStringLiteral("  [+%1]").arg(offStr);
-            }
-            painter->setFont(labelFont);
-            painter->drawText(QRectF(pr.left(), pr.bottom() + 21.0, pr.width(), 18.0),
-                              Qt::AlignCenter, xTitle);
+    // X axis tick labels & title for every pane independently
+    const auto &xAx = config.effectiveXAxis(paneIdx);
+    const bool xLog = layout.xLogForPane(paneIdx);
+    const double xMin = layout.xMinForPane(paneIdx);
+    const double xMax = layout.xMaxForPane(paneIdx);
+    double xOffset = 0.0;
+    if (!xLog) {
+        const double xSpan = xMax - xMin;
+        const double xRef = std::max(std::abs(xMin), std::abs(xMax));
+        if (xRef > 1e-12 && xSpan > 0.0 && (xSpan / xRef) < 0.02) {
+            const double stepPow = std::pow(10.0, std::ceil(std::log10(xSpan)));
+            xOffset = std::floor(xMin / stepPow) * stepPow;
         }
     }
+
+    painter->setFont(tickFont);
+    painter->setPen(colors.text);
+    for (double xv : xMajorTicks) {
+        const qreal sx = layout.dataToScreenX(xv, pr, paneIdx);
+        if (sx < pr.left() - 2.0 || sx > pr.right() + 2.0) {
+            continue;
+        }
+        const QString txt = SiFormatter::formatTick(xv - xOffset, xLog);
+        painter->drawText(QRectF(sx - 34.0, pr.bottom() + 3.0, 68.0, 15.0), Qt::AlignCenter, txt);
+    }
+
+    if (!xAx.label.isEmpty() || !xAx.unit.isEmpty() || std::abs(xOffset) > 1e-18) {
+        QString xTitle =
+            xAx.unit.isEmpty()
+                ? xAx.label
+                : (xAx.label.isEmpty()
+                       ? xAx.unit
+                       : QStringLiteral("%1 (%2)").arg(xAx.label, xAx.unit));
+        if (std::abs(xOffset) > 1e-18) {
+            const QString offStr = SiFormatter::format(xOffset, xAx.unit, 4);
+            xTitle += QStringLiteral("  [+%1]").arg(offStr);
+        }
+        painter->setFont(labelFont);
+        painter->drawText(QRectF(pr.left(), pr.bottom() + 18.0, pr.width(), 17.0), Qt::AlignCenter,
+                          xTitle);
+    }
+    Q_UNUSED(paneCount);
 }
 
 } // namespace
 
-double PlotRenderLayout::dataToScreenX(double x, const QRectF &paneRect) const {
-    if (xLog) {
-        const double lMin = safeLog10(xMin);
-        const double lMax = safeLog10(xMax);
+double PlotRenderLayout::dataToScreenX(double x, const QRectF &paneRect, int paneIndex) const {
+    const double minX = xMinForPane(paneIndex);
+    const double maxX = xMaxForPane(paneIndex);
+    if (xLogForPane(paneIndex)) {
+        const double lMin = safeLog10(minX);
+        const double lMax = safeLog10(maxX);
         const double span = std::max(1e-12, lMax - lMin);
         return paneRect.left() + ((safeLog10(x) - lMin) / span) * paneRect.width();
     }
-    const double span = std::max(1e-30, xMax - xMin);
-    return paneRect.left() + ((x - xMin) / span) * paneRect.width();
+    const double span = std::max(1e-30, maxX - minX);
+    return paneRect.left() + ((x - minX) / span) * paneRect.width();
 }
 
-double PlotRenderLayout::screenToDataX(double sx, const QRectF &paneRect) const {
+double PlotRenderLayout::screenToDataX(double sx, const QRectF &paneRect, int paneIndex) const {
+    const double minX = xMinForPane(paneIndex);
+    const double maxX = xMaxForPane(paneIndex);
     const double t = (sx - paneRect.left()) / std::max(1.0, paneRect.width());
-    if (xLog) {
-        const double lMin = safeLog10(xMin);
-        const double lMax = safeLog10(xMax);
+    if (xLogForPane(paneIndex)) {
+        const double lMin = safeLog10(minX);
+        const double lMax = safeLog10(maxX);
         return std::pow(10.0, lMin + t * (lMax - lMin));
     }
-    return xMin + t * (xMax - xMin);
+    return minX + t * (maxX - minX);
 }
 
 double PlotRenderLayout::dataToScreenY(double y, int paneIndex) const {
@@ -669,8 +709,8 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
     const qreal leftMargin = 70.0;
     const qreal rightMargin = 18.0;
     const qreal topMargin = 26.0;
-    const qreal bottomMargin = 42.0;
-    const qreal paneGap = 24.0;
+    const qreal bottomMargin = 40.0;
+    const qreal paneGap = (paneCount > 1) ? ((targetRect.height() < 340.0) ? 48.0 : 58.0) : 24.0;
 
     const qreal availH =
         std::max<qreal>(40.0, targetRect.height() - topMargin - bottomMargin -
@@ -684,15 +724,6 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         layout.paneRects.push_back(QRectF(targetRect.left() + leftMargin, yTop, plotW, paneH));
     }
 
-    QList<double> xMajorTicks;
-    QList<double> xMinorTicks;
-    if (layout.xLog) {
-        computeLogTicks(layout.xMin, layout.xMax, xMajorTicks, xMinorTicks);
-    } else {
-        xMajorTicks =
-            computeLinearTicks(layout.xMin, layout.xMax, std::max(3, static_cast<int>(plotW / 95)));
-    }
-
     QFont tickFont = painter->font();
     tickFont.setPointSizeF(8.5);
     QFont labelFont = painter->font();
@@ -704,6 +735,15 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         const auto &paneCfg = config.panes.at(p);
 
         painter->fillRect(pr, colors.plotBackground);
+
+        QList<double> xMajorTicks;
+        QList<double> xMinorTicks;
+        if (layout.xLogForPane(p)) {
+            computeLogTicks(layout.xMinForPane(p), layout.xMaxForPane(p), xMajorTicks, xMinorTicks);
+        } else {
+            xMajorTicks = computeLinearTicks(layout.xMinForPane(p), layout.xMaxForPane(p),
+                                             std::max(3, static_cast<int>(plotW / 95)));
+        }
 
         QList<double> yMajorTicks;
         QList<double> yMinorTicks;
@@ -722,7 +762,7 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         painter->save();
         painter->setClipRect(pr);
         drawPaneTraces(painter, pr, p, paneCfg, evaluated, layout);
-        drawPaneCursors(painter, pr, p, evaluated, layout, colors, cursors, tickFont);
+        drawPaneCursors(painter, pr, p, config, evaluated, layout, colors, cursors, tickFont);
 
         if (paneCfg.traces.isEmpty()) {
             QColor hintCol = colors.text;
@@ -772,19 +812,20 @@ PlotRenderLayout PlotRenderer::render(QPainter *painter,
         if (!TraceMeasurements::sampleAtX(trEval, mk.xValue, yVal) || !std::isfinite(yVal)) {
             continue;
         }
-        if ((layout.xLog && mk.xValue <= 0.0) || (layout.yLogs.at(p) && yVal <= 0.0)) {
+        if ((layout.xLogForPane(p) && mk.xValue <= 0.0) || (layout.yLogs.at(p) && yVal <= 0.0)) {
             continue;
         }
 
         const QRectF &pr = layout.paneRects.at(p);
-        const qreal sx = layout.dataToScreenX(mk.xValue, pr);
+        const qreal sx = layout.dataToScreenX(mk.xValue, pr, p);
         const qreal sy = layout.dataToScreenY(yVal, p);
         if (sx < pr.left() - 2.0 || sx > pr.right() + 2.0 ||
             sy < pr.top() - 2.0 || sy > pr.bottom() + 2.0) {
             continue;
         }
 
-        const QString xUnit = config.xAxis.unit.isEmpty() ? trEval.xUnit : config.xAxis.unit;
+        const auto &xAx = config.effectiveXAxis(p);
+        const QString xUnit = xAx.unit.isEmpty() ? trEval.xUnit : xAx.unit;
         const QString yUnit = paneCfg.yAxis.unit.isEmpty() ? trEval.yUnit : paneCfg.yAxis.unit;
         const QString header =
             mk.customLabel.trimmed().isEmpty() ? trCfg.displayLabel() : mk.customLabel.trimmed();

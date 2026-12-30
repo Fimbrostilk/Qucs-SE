@@ -348,6 +348,66 @@ private slots:
             qucsse::plotting::PlotType::Cartesian, ac.plotName, pal, &ac);
         QCOMPARE(emptyFig.panes.size(), 1);
         QVERIFY(emptyFig.panes.first().traces.isEmpty());
+
+        // 5. Independent per-pane Source, X label, X log scale and X range (Transient + AC stacked)
+        qucsse::simulation::SimulationDataset multiDs;
+        const auto tranPlot = makeSyntheticTransientPlot();
+        const auto acSweepPlot = makeSyntheticRcAcPlot();
+        multiDs.plots.push_back(tranPlot);
+        multiDs.plots.push_back(acSweepPlot);
+
+        qucsse::plotting::PlotFigureConfig stacked =
+            qucsse::plotting::PlotFigureConfig::createEmptyFigure(
+                qucsse::plotting::PlotType::Cartesian, tranPlot.plotName, pal, &tranPlot);
+        stacked.panes[0].title = QStringLiteral("Transient");
+        stacked.panes[0].xAxis.label = QStringLiteral("time");
+        qucsse::plotting::TraceConfig tTran;
+        tTran.id = QStringLiteral("tr-t");
+        tTran.expression = QStringLiteral("v(out)");
+        tTran.color = QColor(QStringLiteral("#4CC9F0"));
+        stacked.panes[0].traces.push_back(tTran);
+
+        qucsse::plotting::PlotPaneConfig acPane;
+        acPane.title = QStringLiteral("AC");
+        acPane.sourcePlotName = acSweepPlot.plotName;
+        acPane.xAxis.label = QStringLiteral("frequency");
+        acPane.xAxis.unit = QStringLiteral("Hz");
+        acPane.xAxis.logScale = true;
+        acPane.hasCustomXAxis = true;
+        qucsse::plotting::TraceConfig tAc;
+        tAc.id = QStringLiteral("tr-a");
+        tAc.expression = QStringLiteral("v(out)");
+        tAc.color = QColor(QStringLiteral("#F77F00"));
+        acPane.traces.push_back(tAc);
+        stacked.panes.push_back(acPane);
+
+        const auto stackedJson = qucsse::plotting::PlotSerializer::toJson(stacked);
+        const auto stackedRestored = qucsse::plotting::PlotSerializer::fromJson(stackedJson);
+        QVERIFY(stackedRestored.has_value());
+        QCOMPARE(stackedRestored->panes.size(), 2);
+        QCOMPARE(stackedRestored->effectiveSourcePlotName(0), tranPlot.plotName);
+        QCOMPARE(stackedRestored->effectiveSourcePlotName(1), acSweepPlot.plotName);
+        QCOMPARE(stackedRestored->effectiveXAxis(0).label, QStringLiteral("time"));
+        QCOMPARE(stackedRestored->effectiveXAxis(1).label, QStringLiteral("frequency"));
+        QCOMPARE(stackedRestored->effectiveXAxis(0).logScale, false);
+        QCOMPARE(stackedRestored->effectiveXAxis(1).logScale, true);
+
+        const auto evalStacked = qucsse::plotting::EvaluatedFigure::evaluate(
+            *stackedRestored, &multiDs.plots.at(0), &multiDs);
+        QCOMPARE(evalStacked.panes.size(), 2);
+        QVERIFY(evalStacked.panes.at(0).traces.first().valid);
+        QVERIFY(evalStacked.panes.at(1).traces.first().valid);
+
+        QImage stackedImg(640, 480, QImage::Format_ARGB32);
+        QPainter sp(&stackedImg);
+        const auto stackedLayout = qucsse::plotting::PlotRenderer::render(
+            &sp, QRectF(0, 0, 640, 480), *stackedRestored, evalStacked, pal);
+        QCOMPARE(stackedLayout.xRanges.size(), 2);
+        QCOMPARE(stackedLayout.xLogs.size(), 2);
+        QCOMPARE(stackedLayout.xLogForPane(0), false);
+        QCOMPARE(stackedLayout.xLogForPane(1), true);
+        QVERIFY(stackedLayout.xMaxForPane(0) < 1.0);    // time in ms
+        QVERIFY(stackedLayout.xMaxForPane(1) > 1000.0); // frequency in Hz
     }
 
     void spiceSuffixesComplexMathInterpolationAndEscaping() {

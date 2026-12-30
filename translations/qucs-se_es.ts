@@ -186,12 +186,12 @@
         <translation>Se copiaron %1 línea(s)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_renderer.cpp" line="655" />
+        <location filename="../src/plotting/src/plot_renderer.cpp" line="695" />
         <source>Run simulation (F5) or add traces to display waveforms.</source>
         <translation>Ejecuta la simulación (F5) o añade trazas para mostrar formas de onda.</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_renderer.cpp" line="734" />
+        <location filename="../src/plotting/src/plot_renderer.cpp" line="774" />
         <source>Double-click a vector or enter an expression to plot.</source>
         <translation>Haz doble clic en un vector o escribe una expresión para graficar.</translation>
     </message>
@@ -1566,8 +1566,8 @@ Desmárcalo para editar manualmente antes de ejecutar (F5).</translation>
     </message>
     <message>
         <location filename="../src/app/src/main_window.cpp" line="1055" />
-        <location filename="../src/app/src/main_window.cpp" line="1346" />
-        <location filename="../src/app/src/main_window.cpp" line="1383" />
+        <location filename="../src/app/src/main_window.cpp" line="1373" />
+        <location filename="../src/app/src/main_window.cpp" line="1410" />
         <source>Untitled Circuit</source>
         <translation>Circuito sin título</translation>
     </message>
@@ -1637,90 +1637,90 @@ Desmárcalo para editar manualmente antes de ejecutar (F5).</translation>
         <translation>Se abrió «%1» — presiona F5 para simular o Ctrl+S para guardar tu propia copia.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1273" />
+        <location filename="../src/app/src/main_window.cpp" line="1274" />
         <source>Save Schematic As</source>
         <translation>Guardar esquemático como</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1274" />
+        <location filename="../src/app/src/main_window.cpp" line="1275" />
         <source>Qucs-SE Schematic (*.qse.json);;All Files (*)</source>
         <translation>Esquemático Qucs-SE (*.qse.json);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1289" />
+        <location filename="../src/app/src/main_window.cpp" line="1309" />
         <source>Save Schematic Failed</source>
         <translation>Error al guardar esquemático</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1298" />
+        <location filename="../src/app/src/main_window.cpp" line="1325" />
         <source>Saved schematic to %1</source>
         <translation>Esquemático guardado en %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1332" />
-        <location filename="../src/app/src/main_window.cpp" line="1362" />
+        <location filename="../src/app/src/main_window.cpp" line="1359" />
+        <location filename="../src/app/src/main_window.cpp" line="1389" />
         <source>Unsaved Changes</source>
         <translation>Cambios sin guardar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1333" />
+        <location filename="../src/app/src/main_window.cpp" line="1360" />
         <source>Notebook '%1' has unsaved changes.
 Do you want to save them before closing?</source>
         <translation>El cuaderno '%1' tiene cambios sin guardar.
 ¿Deseas guardarlos antes de cerrar?</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1363" />
+        <location filename="../src/app/src/main_window.cpp" line="1390" />
         <source>Schematic '%1' has unsaved changes.
 Do you want to save them before closing?</source>
         <translation>El esquemático «%1» tiene cambios sin guardar.
 ¿Deseas guardarlos antes de cerrar?</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1449" />
+        <location filename="../src/app/src/main_window.cpp" line="1476" />
         <source>Open Project Folder</source>
         <translation>Abrir carpeta de proyecto</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1454" />
+        <location filename="../src/app/src/main_window.cpp" line="1481" />
         <source>Project folder: %1</source>
         <translation>Carpeta de proyecto: %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1460" />
+        <location filename="../src/app/src/main_window.cpp" line="1487" />
         <source>Open File in Editor</source>
         <translation>Abrir archivo en el editor</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1461" />
+        <location filename="../src/app/src/main_window.cpp" line="1488" />
         <source>SPICE &amp; Text Files (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;All Files (*)</source>
         <translation>Archivos SPICE y de texto (*.cir *.sp *.spice *.net *.tex *.py *.json *.txt);;Todos los archivos (*)</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1474" />
-        <location filename="../src/app/src/main_window.cpp" line="1490" />
+        <location filename="../src/app/src/main_window.cpp" line="1501" />
+        <location filename="../src/app/src/main_window.cpp" line="1517" />
         <source>Saved %1</source>
         <translation>Guardado %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1476" />
-        <location filename="../src/app/src/main_window.cpp" line="1492" />
+        <location filename="../src/app/src/main_window.cpp" line="1503" />
+        <location filename="../src/app/src/main_window.cpp" line="1519" />
         <source>Save Failed</source>
         <translation>Error al guardar</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1477" />
-        <location filename="../src/app/src/main_window.cpp" line="1493" />
+        <location filename="../src/app/src/main_window.cpp" line="1504" />
+        <location filename="../src/app/src/main_window.cpp" line="1520" />
         <source>Could not save file: %1</source>
         <translation>No se pudo guardar el archivo: %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1483" />
+        <location filename="../src/app/src/main_window.cpp" line="1510" />
         <source>Save Editor File As</source>
         <translation>Guardar archivo del editor como</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1485" />
+        <location filename="../src/app/src/main_window.cpp" line="1512" />
         <source>SPICE Netlist (*.cir *.sp *.spice);;All Files (*)</source>
         <translation>Netlist SPICE (*.cir *.sp *.spice);;Todos los archivos (*)</translation>
     </message>
@@ -1890,42 +1890,42 @@ Do you want to save them before closing?</source>
         <translation>Se cargaron %1 símbolos (%2 avisos).</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1559" />
+        <location filename="../src/app/src/main_window.cpp" line="1586" />
         <source>Display block updated. Press F5 to refresh live Lcapy output.</source>
         <translation>Bloque de visualización actualizado. Presiona F5 para refrescar la salida en vivo de Lcapy.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1571" />
+        <location filename="../src/app/src/main_window.cpp" line="1598" />
         <source>TeX</source>
         <translation>TeX</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1586" />
+        <location filename="../src/app/src/main_window.cpp" line="1613" />
         <source>Added TeX block.</source>
         <translation>Bloque TeX añadido.</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1599" />
+        <location filename="../src/app/src/main_window.cpp" line="1626" />
         <source>Edit Net Label</source>
         <translation>Editar etiqueta de nodo</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1599" />
+        <location filename="../src/app/src/main_window.cpp" line="1626" />
         <source>Net name (e.g. in, out, vcc, 0):</source>
         <translation>Nombre del nodo (p. ej. in, out, vcc, 0):</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1612" />
+        <location filename="../src/app/src/main_window.cpp" line="1639" />
         <source>About %1</source>
         <translation>Acerca de %1</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1619" />
+        <location filename="../src/app/src/main_window.cpp" line="1646" />
         <source>&lt;h3&gt;%1 %2&lt;/h3&gt;&lt;p&gt;Modern, clean-room electronic schematic, SPICE simulation, and symbolic analysis studio.&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; MIT&lt;/p&gt;&lt;p&gt;&lt;b&gt;Loaded Symbols:&lt;/b&gt; %3&lt;/p&gt;&lt;p&gt;&lt;b&gt;Active Backends:&lt;/b&gt;&lt;br&gt;• Text Editor: %4&lt;br&gt;• File Browser: %5&lt;br&gt;• NGSpice: %6&lt;br&gt;• Python / Lcapy: %7&lt;/p&gt;</source>
         <translation>&lt;h3&gt;%1 %2&lt;/h3&gt;&lt;p&gt;Entorno moderno de captura esquemática electrónica, simulación SPICE y análisis simbólico.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licencia:&lt;/b&gt; MIT&lt;/p&gt;&lt;p&gt;&lt;b&gt;Símbolos cargados:&lt;/b&gt; %3&lt;/p&gt;&lt;p&gt;&lt;b&gt;Motores activos:&lt;/b&gt;&lt;br&gt;• Editor de texto: %4&lt;br&gt;• Explorador de archivos: %5&lt;br&gt;• NGSpice: %6&lt;br&gt;• Python / Lcapy: %7&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../src/app/src/main_window.cpp" line="1631" />
+        <location filename="../src/app/src/main_window.cpp" line="1658" />
         <source>Not detected</source>
         <translation>No detectado</translation>
     </message>
@@ -4671,22 +4671,22 @@ E1 out 0 inp inm {gain}
 <context>
     <name>qucsse::plotting::PlotCanvasWidget</name>
     <message>
-        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="466" />
+        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="476" />
         <source>Delete Marker</source>
         <translation>Eliminar marca</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="473" />
+        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="483" />
         <source>Add Marker Here</source>
         <translation>Añadir marca aquí</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="477" />
+        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="487" />
         <source>Clear All Markers</source>
         <translation>Borrar todas las marcas</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="481" />
+        <location filename="../src/plotting/src/plot_canvas_widget.cpp" line="491" />
         <source>Fit / Autoscale (F)</source>
         <translation>Ajustar / Autoescalar (F)</translation>
     </message>
@@ -4809,11 +4809,6 @@ E1 out 0 inp inm {gain}
         <translation>Gráfica &amp;&amp; Ejes</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="400" />
-        <source>Base simulation analysis for this plot tab</source>
-        <translation>Análisis de simulación base para esta pestaña de gráfica</translation>
-    </message>
-    <message>
         <location filename="../src/plotting/src/plot_workspace.cpp" line="403" />
         <source>Source:</source>
         <translation>Fuente:</translation>
@@ -4878,8 +4873,8 @@ E1 out 0 inp inm {gain}
     </message>
     <message>
         <location filename="../src/plotting/src/plot_workspace.cpp" line="637" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1326" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1383" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1340" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1406" />
         <source>Plot</source>
         <translation>Gráfica</translation>
     </message>
@@ -4889,12 +4884,12 @@ E1 out 0 inp inm {gain}
         <translation>Crea primero una pestaña de gráfica (+ Gráfica) para incrustarla en el esquemático.</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="921" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="933" />
         <source>Create a plot tab first (+ Plot).</source>
         <translation>Crea primero una pestaña de gráfica (+ Gráfica).</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1625" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1685" />
         <source>[%1] Select metrics from the Stats menu.</source>
         <translation>[%1] Selecciona métricas en el menú Estadísticas.</translation>
     </message>
@@ -5029,6 +5024,11 @@ E1 out 0 inp inm {gain}
         <translation>Título del panel:</translation>
     </message>
     <message>
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="400" />
+        <source>Base simulation analysis for the active pane</source>
+        <translation>Análisis de simulación base para el panel activo</translation>
+    </message>
+    <message>
         <location filename="../src/plotting/src/plot_workspace.cpp" line="456" />
         <source>Log X</source>
         <translation>Log X</translation>
@@ -5055,7 +5055,7 @@ E1 out 0 inp inm {gain}
     </message>
     <message>
         <location filename="../src/plotting/src/plot_workspace.cpp" line="543" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1082" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1095" />
         <source>Plot %1</source>
         <translation>Gráfica %1</translation>
     </message>
@@ -5065,111 +5065,111 @@ E1 out 0 inp inm {gain}
         <translation>Sin gráfica activa</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="828" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1377" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1524" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="831" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1400" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1574" />
         <source>Pane %1</source>
         <translation>Subpanel %1</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="829" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="841" />
         <source>Signal</source>
         <translation>Señal</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="920" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="932" />
         <source>Nothing to Export</source>
         <translation>Nada que exportar</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="926" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="938" />
         <source>Export Plot</source>
         <translation>Exportar gráfica</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="931" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="943" />
         <source>SVG Vector Image (*.svg)</source>
         <translation>Imagen vectorial SVG (*.svg)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="933" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="945" />
         <source>PDF Document (*.pdf)</source>
         <translation>Documento PDF (*.pdf)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="934" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="946" />
         <source>PNG High-Resolution Image (*.png)</source>
         <translation>Imagen PNG de alta resolución (*.png)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="935" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="947" />
         <source>CSV Data Table (*.csv)</source>
         <translation>Tabla de datos CSV (*.csv)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="938" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="950" />
         <source>Format:</source>
         <translation>Formato:</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="942" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="954" />
         <source>Use Publication (White Background / LaTeX) style</source>
         <translation>Usar estilo de publicación (fondo blanco / LaTeX)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="959" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="971" />
         <source>Export Plot As</source>
         <translation>Exportar gráfica como</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="984" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="996" />
         <source>Export Failed</source>
         <translation>Error al exportar</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1022" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1267" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1035" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1282" />
         <source>Invalid Expression</source>
         <translation>Expresión inválida</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1082" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1095" />
         <source>Plot %1 (|v| linear)</source>
         <translation>Graficar %1 (|v| lineal)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1085" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1098" />
         <source>Plot dB(%1)</source>
         <translation>Graficar dB(%1)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1088" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1101" />
         <source>Plot phase(%1)</source>
         <translation>Graficar phase(%1)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1091" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1104" />
         <source>Plot real(%1)</source>
         <translation>Graficar real(%1)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1094" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1107" />
         <source>Plot imag(%1)</source>
         <translation>Graficar imag(%1)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1100" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1113" />
         <source>Set as X Axis (%1)</source>
         <translation>Usar como eje X (%1)</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1201" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1215" />
         <source>Select Trace Color</source>
         <translation>Seleccionar color de traza</translation>
     </message>
     <message>
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="890" />
-        <location filename="../src/plotting/src/plot_workspace.cpp" line="1598" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="902" />
+        <location filename="../src/plotting/src/plot_workspace.cpp" line="1658" />
         <source>No active trace data.</source>
         <translation>Sin datos de traza activos.</translation>
     </message>
@@ -5177,67 +5177,67 @@ E1 out 0 inp inm {gain}
 <context>
     <name>qucsse::schematic::SchematicCanvas</name>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="263" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="307" />
         <source>Mode: Select</source>
         <translation>Modo: Seleccionar</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="281" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="325" />
         <source>Mode: Place %1</source>
         <translation>Modo: Colocar %1</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="293" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="337" />
         <source>Mode: Wire</source>
         <translation>Modo: Cable</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="303" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="347" />
         <source>Mode: Label</source>
         <translation>Modo: Etiqueta</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="325" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="369" />
         <source>Mode: Place Lcapy Script</source>
         <translation>Modo: Colocar Script Lcapy</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="326" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="370" />
         <source>Mode: Place SPICE Code Block</source>
         <translation>Modo: Colocar Bloque SPICE</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="354" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="398" />
         <source>Mode: Place Results Display (Raw Output)</source>
         <translation>Modo: Colocar Bloque de Resultados (Salida cruda)</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="356" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="400" />
         <source>Mode: Place Results Display (Diagram)</source>
         <translation>Modo: Colocar Bloque de Resultados (Diagrama)</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="358" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="402" />
         <source>Mode: Place Results Display (Lcapy Output)</source>
         <translation>Modo: Colocar Bloque de Resultados (Salida Lcapy)</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="359" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="403" />
         <source>Mode: Place Results Display</source>
         <translation>Modo: Colocar Bloque de Resultados</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="377" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="421" />
         <source>Mode: Place TeX</source>
         <translation>Modo: Colocar TeX</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="387" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="431" />
         <source>Mode: Move Label</source>
         <translation>Modo: Mover etiqueta</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="397" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="441" />
         <source>Mode: Probe</source>
         <translation>Modo: Sonda</translation>
     </message>
@@ -5257,12 +5257,12 @@ E1 out 0 inp inm {gain}
         <translation>Espejo</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="680" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="724" />
         <source>Place Net Label</source>
         <translation>Colocar etiqueta de nodo</translation>
     </message>
     <message>
-        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="680" />
+        <location filename="../src/schematic/src/schematic_canvas_interaction.cpp" line="724" />
         <source>Net name (e.g. in, out, vcc, 0):</source>
         <translation>Nombre del nodo (p. ej. in, out, vcc, 0):</translation>
     </message>

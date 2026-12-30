@@ -34,6 +34,8 @@ struct PlotRenderLayout {
     double xMin = 0.0;
     double xMax = 1.0;
     bool xLog = false;
+    QList<QPair<double, double>> xRanges;
+    QList<bool> xLogs;
     QList<QPair<double, double>> yRanges;
     QList<bool> yLogs;
     QList<RenderedMarkerHit> markerHits;
@@ -41,8 +43,18 @@ struct PlotRenderLayout {
     qreal polarRadius = 0.0;
     double polarMaxMag = 1.0;
 
-    double dataToScreenX(double x, const QRectF &paneRect) const;
-    double screenToDataX(double sx, const QRectF &paneRect) const;
+    double xMinForPane(int paneIndex) const {
+        return (paneIndex >= 0 && paneIndex < xRanges.size()) ? xRanges.at(paneIndex).first : xMin;
+    }
+    double xMaxForPane(int paneIndex) const {
+        return (paneIndex >= 0 && paneIndex < xRanges.size()) ? xRanges.at(paneIndex).second : xMax;
+    }
+    bool xLogForPane(int paneIndex) const {
+        return (paneIndex >= 0 && paneIndex < xLogs.size()) ? xLogs.at(paneIndex) : xLog;
+    }
+
+    double dataToScreenX(double x, const QRectF &paneRect, int paneIndex = -1) const;
+    double screenToDataX(double sx, const QRectF &paneRect, int paneIndex = -1) const;
     double dataToScreenY(double y, int paneIndex) const;
     double screenToDataY(double sy, int paneIndex) const;
     int paneAtY(double sy) const;

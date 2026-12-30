@@ -269,7 +269,7 @@ bool EmbeddedPlotGraphicsItem::moveMarkerAnchorToLocalPos(int markerIndex, const
     }
     const QRectF &pr = m_lastLayout.paneRects.at(mk.paneIndex);
     const double clampedX = std::clamp(localPos.x(), pr.left(), pr.right());
-    mk.xValue = m_lastLayout.screenToDataX(clampedX, pr);
+    mk.xValue = m_lastLayout.screenToDataX(clampedX, pr, mk.paneIndex);
     update();
     return true;
 }

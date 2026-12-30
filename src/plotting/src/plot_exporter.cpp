@@ -168,8 +168,8 @@ bool PlotExporter::exportCsv(const QString &filePath,
             }
             if (!xVec) {
                 xVec = &tr.x;
-                const QString xHeader =
-                    config.xAxis.label.isEmpty() ? QStringLiteral("x") : config.xAxis.label;
+                const auto &effX = config.effectiveXAxis(p);
+                const QString xHeader = effX.label.isEmpty() ? QStringLiteral("x") : effX.label;
                 columns.push_back({xHeader, xVec});
             }
             columns.push_back({paneCfg.traces.at(t).displayLabel(), &tr.y});

@@ -102,9 +102,19 @@ QJsonObject PlotSerializer::toJson(const PlotFigureConfig &config) {
     root.insert(QStringLiteral("smithInputIsImpedance"), config.smithInputIsImpedance);
 
     QJsonArray panesArr;
-    for (const auto &pane : config.panes) {
+    for (int p = 0; p < config.panes.size(); ++p) {
+        const auto &pane = config.panes.at(p);
         QJsonObject po;
         po.insert(QStringLiteral("title"), pane.title);
+        const QString effSrc = config.effectiveSourcePlotName(p);
+        if (!effSrc.isEmpty()) {
+            po.insert(QStringLiteral("sourcePlotName"), effSrc);
+        }
+        const QString effXExpr = config.effectiveXExpression(p);
+        if (!effXExpr.isEmpty()) {
+            po.insert(QStringLiteral("xExpression"), effXExpr);
+        }
+        po.insert(QStringLiteral("xAxis"), axisToJson(config.effectiveXAxis(p)));
         po.insert(QStringLiteral("yAxis"), axisToJson(pane.yAxis));
         po.insert(QStringLiteral("showLegend"), pane.showLegend);
 
@@ -172,6 +182,16 @@ std::optional<PlotFigureConfig> PlotSerializer::fromJson(const QJsonObject &obj)
         const QJsonObject po = pv.toObject();
         PlotPaneConfig pane;
         pane.title = po.value(QStringLiteral("title")).toString();
+        pane.sourcePlotName = po.contains(QStringLiteral("sourcePlotName"))
+                                  ? po.value(QStringLiteral("sourcePlotName")).toString()
+                                  : cfg.sourcePlotName;
+        pane.xExpression = po.contains(QStringLiteral("xExpression"))
+                               ? po.value(QStringLiteral("xExpression")).toString()
+                               : cfg.xExpression;
+        pane.xAxis = po.contains(QStringLiteral("xAxis"))
+                         ? axisFromJson(po.value(QStringLiteral("xAxis")).toObject())
+                         : cfg.xAxis;
+        pane.hasCustomXAxis = true;
         pane.yAxis = axisFromJson(po.value(QStringLiteral("yAxis")).toObject());
         pane.showLegend = po.value(QStringLiteral("showLegend")).toBool(true);
 

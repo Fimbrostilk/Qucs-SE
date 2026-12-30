@@ -77,6 +77,10 @@ struct AxisConfig {
 
 struct PlotPaneConfig {
     QString title;
+    QString sourcePlotName; // Empty = inherit PlotFigureConfig::sourcePlotName
+    QString xExpression;    // Empty = default sweep variable for this pane's source
+    AxisConfig xAxis;
+    bool hasCustomXAxis = false;
     AxisConfig yAxis;
     QList<TraceConfig> traces;
     bool showLegend = true;
@@ -104,6 +108,38 @@ struct PlotFigureConfig {
     bool isBodeCoupled = false;
     double smithZ0 = 50.0;
     bool smithInputIsImpedance = false;
+
+    const AxisConfig &effectiveXAxis(int paneIndex) const {
+        if (paneIndex >= 0 && paneIndex < panes.size() && panes.at(paneIndex).hasCustomXAxis) {
+            return panes.at(paneIndex).xAxis;
+        }
+        return xAxis;
+    }
+    AxisConfig &mutableXAxis(int paneIndex) {
+        if (paneIndex >= 0 && paneIndex < panes.size()) {
+            auto &pane = panes[paneIndex];
+            if (!pane.hasCustomXAxis) {
+                pane.xAxis = xAxis;
+                pane.hasCustomXAxis = true;
+            }
+            return pane.xAxis;
+        }
+        return xAxis;
+    }
+    QString effectiveSourcePlotName(int paneIndex) const {
+        if (paneIndex >= 0 && paneIndex < panes.size() &&
+            !panes.at(paneIndex).sourcePlotName.isEmpty()) {
+            return panes.at(paneIndex).sourcePlotName;
+        }
+        return sourcePlotName;
+    }
+    QString effectiveXExpression(int paneIndex) const {
+        if (paneIndex >= 0 && paneIndex < panes.size() &&
+            (panes.at(paneIndex).hasCustomXAxis || !panes.at(paneIndex).xExpression.isEmpty())) {
+            return panes.at(paneIndex).xExpression;
+        }
+        return xExpression;
+    }
 
     static QString generateId(const QString &prefix = QStringLiteral("plot"));
     static PlotPaletteColors resolveColors(ThemePreset preset, const QPalette &systemPalette);

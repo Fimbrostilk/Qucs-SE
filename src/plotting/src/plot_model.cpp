@@ -116,6 +116,9 @@ PlotFigureConfig PlotFigureConfig::createBodeFigure(const simulation::Simulation
 
     PlotPaneConfig magPane;
     magPane.title = QStringLiteral("Magnitude");
+    magPane.sourcePlotName = plot.plotName;
+    magPane.xAxis = fig.xAxis;
+    magPane.hasCustomXAxis = true;
     magPane.yAxis.label = QStringLiteral("Magnitude");
     magPane.yAxis.unit = QStringLiteral("dB");
     TraceConfig magTrace;
@@ -126,6 +129,9 @@ PlotFigureConfig PlotFigureConfig::createBodeFigure(const simulation::Simulation
 
     PlotPaneConfig phasePane;
     phasePane.title = QStringLiteral("Phase");
+    phasePane.sourcePlotName = plot.plotName;
+    phasePane.xAxis = fig.xAxis;
+    phasePane.hasCustomXAxis = true;
     phasePane.yAxis.label = QStringLiteral("Phase");
     phasePane.yAxis.unit = QStringLiteral("°");
     TraceConfig phaseTrace;
@@ -221,6 +227,7 @@ PlotFigureConfig PlotFigureConfig::createEmptyFigure(PlotType type,
     fig.sourcePlotName = sourcePlotName;
 
     PlotPaneConfig pane;
+    pane.sourcePlotName = sourcePlotName;
     switch (type) {
     case PlotType::Polar:
         fig.title = QStringLiteral("Polar Plot");
@@ -255,6 +262,8 @@ PlotFigureConfig PlotFigureConfig::createEmptyFigure(PlotType type,
         break;
     }
 
+    pane.xAxis = fig.xAxis;
+    pane.hasCustomXAxis = true;
     fig.panes.push_back(std::move(pane));
     return fig;
 }
@@ -296,6 +305,9 @@ PlotFigureConfig PlotFigureConfig::createDefaultForPlot(const simulation::Simula
 
     PlotPaneConfig pane;
     pane.title = fig.title;
+    pane.sourcePlotName = plot.plotName;
+    pane.xAxis = fig.xAxis;
+    pane.hasCustomXAxis = true;
     pane.yAxis.label = QStringLiteral("Voltage");
     pane.yAxis.unit = QStringLiteral("V");
 
@@ -331,16 +343,36 @@ EvaluatedFigure EvaluatedFigure::evaluate(const PlotFigureConfig &config,
                                           const QMap<QString, EvaluatedTrace> *extraVars) {
     EvaluatedFigure out;
     out.panes.resize(config.panes.size());
-    if (!plot) {
+    if (!plot && (!dataset || dataset->plots.isEmpty())) {
         return out;
     }
 
+    auto resolvePanePlot = [&](int paneIdx) -> const simulation::SimulationPlot * {
+        const QString srcName = config.effectiveSourcePlotName(paneIdx);
+        if (dataset && !srcName.isEmpty()) {
+            for (const auto &dp : dataset->plots) {
+                if (dp.plotName.compare(srcName, Qt::CaseInsensitive) == 0) {
+                    return &dp;
+                }
+            }
+        }
+        if (plot) {
+            return plot;
+        }
+        return (dataset && !dataset->plots.isEmpty()) ? &dataset->plots.first() : nullptr;
+    };
+
     for (int p = 0; p < config.panes.size(); ++p) {
         const auto &paneCfg = config.panes.at(p);
+        const auto *panePlot = resolvePanePlot(p);
+        if (!panePlot) {
+            continue;
+        }
+        const QString xExpr = config.effectiveXExpression(p);
         out.panes[p].traces.reserve(paneCfg.traces.size());
         for (const auto &tr : paneCfg.traces) {
             EvaluatedTrace eval = ExpressionEngine::evaluate(
-                *plot, tr.expression, config.xExpression, dataset, extraVars);
+                *panePlot, tr.expression, xExpr, dataset, extraVars);
             if (config.plotType == PlotType::Fft && eval.valid) {
                 eval = FftEngine::computeSpectrum(eval, FftWindow::Hann, true);
             }

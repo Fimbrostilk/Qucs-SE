@@ -180,7 +180,7 @@ bool PlotCanvasWidget::findNearestTraceSample(const QPointF &pos,
     }
     const QRectF &pr = m_lastLayout.paneRects.at(paneIdx);
     const double clampedSx = std::clamp(pos.x(), pr.left(), pr.right());
-    const double dataX = m_lastLayout.screenToDataX(clampedSx, pr);
+    const double dataX = m_lastLayout.screenToDataX(clampedSx, pr, paneIdx);
 
     const auto &pCfg = m_config.panes.at(paneIdx);
     const auto &pEval = m_evaluated.panes.at(paneIdx);
@@ -276,10 +276,12 @@ void PlotCanvasWidget::setActiveTrace(int paneIndex, int traceIndex) {
 }
 
 void PlotCanvasWidget::initializeCursorPositions() {
-    double xMin = m_lastLayout.xMin;
-    double xMax = m_lastLayout.xMax;
-    if (m_lastLayout.paneRects.isEmpty() && !m_evaluated.panes.isEmpty()) {
-        for (const auto &tr : m_evaluated.panes.first().traces) {
+    const int ap = std::clamp(m_cursors.activePaneIndex, 0,
+                              std::max(0, static_cast<int>(m_config.panes.size()) - 1));
+    double xMin = m_lastLayout.xMinForPane(ap);
+    double xMax = m_lastLayout.xMaxForPane(ap);
+    if (m_lastLayout.paneRects.isEmpty() && ap < m_evaluated.panes.size()) {
+        for (const auto &tr : m_evaluated.panes.at(ap).traces) {
             if (tr.valid && !tr.x.isEmpty()) {
                 xMin = tr.x.first();
                 xMax = tr.x.last();
@@ -287,7 +289,7 @@ void PlotCanvasWidget::initializeCursorPositions() {
             }
         }
     }
-    if (m_config.xAxis.logScale && xMin > 0.0 && xMax > xMin) {
+    if (m_config.effectiveXAxis(ap).logScale && xMin > 0.0 && xMax > xMin) {
         const double lMin = safeLog10(xMin);
         const double lMax = safeLog10(xMax);
         m_cursors.x1 = std::pow(10.0, lMin + (lMax - lMin) * 0.25);
@@ -301,6 +303,7 @@ void PlotCanvasWidget::initializeCursorPositions() {
 void PlotCanvasWidget::autoscaleAll() {
     m_config.xAxis.autoRange = true;
     for (auto &pane : m_config.panes) {
+        pane.xAxis.autoRange = true;
         pane.yAxis.autoRange = true;
     }
     update();
@@ -315,10 +318,10 @@ CursorReadout PlotCanvasWidget::currentCursorReadout() const {
     r.x2 = m_cursors.x2;
     r.dx = r.x2 - r.x1;
     r.invDx = (std::abs(r.dx) > 1e-30) ? (1.0 / std::abs(r.dx)) : 0.0;
-    r.xUnit = m_config.xAxis.unit;
 
     const int p = m_cursors.activePaneIndex;
     const int t = m_cursors.activeTraceIndex;
+    r.xUnit = m_config.effectiveXAxis(p).unit;
     if (p >= 0 && p < m_evaluated.panes.size() && t >= 0 &&
         t < m_evaluated.panes.at(p).traces.size()) {
         const auto &tr = m_evaluated.panes.at(p).traces.at(t);
@@ -345,9 +348,10 @@ TraceStats PlotCanvasWidget::currentActiveTraceStats() const {
     const int t = m_cursors.activeTraceIndex;
     if (p >= 0 && p < m_evaluated.panes.size() && t >= 0 &&
         t < m_evaluated.panes.at(p).traces.size()) {
-        const bool useWindow = !isCircularPlotType(m_config.plotType) && !m_config.xAxis.autoRange;
+        const auto &xAx = m_config.effectiveXAxis(p);
+        const bool useWindow = !isCircularPlotType(m_config.plotType) && !xAx.autoRange;
         return TraceMeasurements::compute(m_evaluated.panes.at(p).traces.at(t), useWindow,
-                                          m_config.xAxis.minVal, m_config.xAxis.maxVal);
+                                          xAx.minVal, xAx.maxVal);
     }
     return {};
 }
@@ -411,22 +415,28 @@ void PlotCanvasWidget::zoomAtPoint(const QPointF &pos, double scaleFactor) {
     const double tx = std::clamp((pos.x() - pr.left()) / std::max(1.0, pr.width()), 0.0, 1.0);
     const double ty = std::clamp((pr.bottom() - pos.y()) / std::max(1.0, pr.height()), 0.0, 1.0);
 
-    // Zoom X (shared across all panes)
-    if (m_lastLayout.xLog) {
-        const double lMin = safeLog10(m_lastLayout.xMin);
-        const double lMax = safeLog10(m_lastLayout.xMax);
+    // Zoom X independently on hovered pane
+    auto &xAxis = m_config.mutableXAxis(paneIdx);
+    const double curXMin = m_lastLayout.xMinForPane(paneIdx);
+    const double curXMax = m_lastLayout.xMaxForPane(paneIdx);
+    if (m_lastLayout.xLogForPane(paneIdx)) {
+        const double lMin = safeLog10(curXMin);
+        const double lMax = safeLog10(curXMax);
         const double anchor = lMin + tx * (lMax - lMin);
         const double newSpan = std::clamp((lMax - lMin) * scaleFactor, 0.05, 18.0);
-        m_config.xAxis.autoRange = false;
-        m_config.xAxis.minVal = std::pow(10.0, anchor - tx * newSpan);
-        m_config.xAxis.maxVal = std::pow(10.0, anchor + (1.0 - tx) * newSpan);
+        xAxis.autoRange = false;
+        xAxis.minVal = std::pow(10.0, anchor - tx * newSpan);
+        xAxis.maxVal = std::pow(10.0, anchor + (1.0 - tx) * newSpan);
     } else {
-        const double span = m_lastLayout.xMax - m_lastLayout.xMin;
-        const double anchor = m_lastLayout.xMin + tx * span;
+        const double span = curXMax - curXMin;
+        const double anchor = curXMin + tx * span;
         const double newSpan = std::max(1e-15, span * scaleFactor);
-        m_config.xAxis.autoRange = false;
-        m_config.xAxis.minVal = anchor - tx * newSpan;
-        m_config.xAxis.maxVal = anchor + (1.0 - tx) * newSpan;
+        xAxis.autoRange = false;
+        xAxis.minVal = anchor - tx * newSpan;
+        xAxis.maxVal = anchor + (1.0 - tx) * newSpan;
+    }
+    if (paneIdx == 0) {
+        m_config.xAxis = xAxis;
     }
 
     // Zoom Y on hovered pane
@@ -546,6 +556,14 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
     if (m_cursors.activePaneIndex != paneIdx) {
         m_cursors.activePaneIndex = paneIdx;
         m_cursors.activeTraceIndex = 0;
+        if (m_cursors.enabled) {
+            const double pxMin = m_lastLayout.xMinForPane(paneIdx);
+            const double pxMax = m_lastLayout.xMaxForPane(paneIdx);
+            if (m_cursors.x1 < pxMin || m_cursors.x1 > pxMax || m_cursors.x2 < pxMin ||
+                m_cursors.x2 > pxMax) {
+                initializeCursorPositions();
+            }
+        }
         emit activePaneChanged(paneIdx);
         emitMetrics();
     }
@@ -555,8 +573,8 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
 
     if (event->button() == Qt::LeftButton) {
         if (m_cursors.enabled) {
-            const qreal sx1 = m_lastLayout.dataToScreenX(m_cursors.x1, pr);
-            const qreal sx2 = m_lastLayout.dataToScreenX(m_cursors.x2, pr);
+            const qreal sx1 = m_lastLayout.dataToScreenX(m_cursors.x1, pr, paneIdx);
+            const qreal sx2 = m_lastLayout.dataToScreenX(m_cursors.x2, pr, paneIdx);
             const qreal d1 = std::abs(pos.x() - sx1);
             const qreal d2 = std::abs(pos.x() - sx2);
             if (d1 <= 10.0 && d1 <= d2) {
@@ -577,8 +595,8 @@ void PlotCanvasWidget::mousePressEvent(QMouseEvent *event) {
             m_rightClickPending = true;
         }
         m_dragAction = DragAction::Pan;
-        m_panStartXMin = m_lastLayout.xMin;
-        m_panStartXMax = m_lastLayout.xMax;
+        m_panStartXMin = m_lastLayout.xMinForPane(paneIdx);
+        m_panStartXMax = m_lastLayout.xMaxForPane(paneIdx);
         m_panStartYMin = m_lastLayout.yRanges.at(paneIdx).first;
         m_panStartYMax = m_lastLayout.yRanges.at(paneIdx).second;
         setCursor(Qt::ClosedHandCursor);
@@ -603,12 +621,15 @@ void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
         }
         if (!isCircularPlotType(m_config.plotType) && m_cursors.enabled &&
             !m_lastLayout.paneRects.isEmpty()) {
-            const QRectF &pr = m_lastLayout.paneRects.first();
-            const qreal d1 = std::abs(pos.x() - m_lastLayout.dataToScreenX(m_cursors.x1, pr));
-            const qreal d2 = std::abs(pos.x() - m_lastLayout.dataToScreenX(m_cursors.x2, pr));
-            if (d1 <= 9.0 || d2 <= 9.0) {
-                setCursor(Qt::SizeHorCursor);
-                return;
+            const int hp = m_lastLayout.paneAtY(pos.y());
+            if (hp >= 0 && hp < m_lastLayout.paneRects.size()) {
+                const QRectF &pr = m_lastLayout.paneRects.at(hp);
+                const qreal d1 = std::abs(pos.x() - m_lastLayout.dataToScreenX(m_cursors.x1, pr, hp));
+                const qreal d2 = std::abs(pos.x() - m_lastLayout.dataToScreenX(m_cursors.x2, pr, hp));
+                if (d1 <= 9.0 || d2 <= 9.0) {
+                    setCursor(Qt::SizeHorCursor);
+                    return;
+                }
             }
         }
         unsetCursor();
@@ -638,7 +659,7 @@ void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
         } else if (mk.paneIndex >= 0 && mk.paneIndex < m_lastLayout.paneRects.size()) {
             const QRectF &pr = m_lastLayout.paneRects.at(mk.paneIndex);
             const double clampedX = std::clamp(pos.x(), pr.left(), pr.right());
-            mk.xValue = m_lastLayout.screenToDataX(clampedX, pr);
+            mk.xValue = m_lastLayout.screenToDataX(clampedX, pr, mk.paneIndex);
             update();
         }
         return;
@@ -654,7 +675,7 @@ void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
 
     if (m_dragAction == DragAction::Cursor1 || m_dragAction == DragAction::Cursor2) {
         const double clampedX = std::clamp(pos.x(), pr.left(), pr.right());
-        const double dataX = m_lastLayout.screenToDataX(clampedX, pr);
+        const double dataX = m_lastLayout.screenToDataX(clampedX, pr, m_dragPaneIndex);
         if (m_dragAction == DragAction::Cursor1) {
             m_cursors.x1 = dataX;
         } else {
@@ -680,17 +701,21 @@ void PlotCanvasWidget::mouseMoveEvent(QMouseEvent *event) {
         const double dxFrac = (pos.x() - m_dragStartPos.x()) / std::max(1.0, pr.width());
         const double dyFrac = (pos.y() - m_dragStartPos.y()) / std::max(1.0, pr.height());
 
-        m_config.xAxis.autoRange = false;
-        if (m_lastLayout.xLog) {
+        auto &xAxis = m_config.mutableXAxis(m_dragPaneIndex);
+        xAxis.autoRange = false;
+        if (m_lastLayout.xLogForPane(m_dragPaneIndex)) {
             const double lMin = safeLog10(m_panStartXMin);
             const double lMax = safeLog10(m_panStartXMax);
             const double shift = -dxFrac * (lMax - lMin);
-            m_config.xAxis.minVal = std::pow(10.0, lMin + shift);
-            m_config.xAxis.maxVal = std::pow(10.0, lMax + shift);
+            xAxis.minVal = std::pow(10.0, lMin + shift);
+            xAxis.maxVal = std::pow(10.0, lMax + shift);
         } else {
             const double shift = -dxFrac * (m_panStartXMax - m_panStartXMin);
-            m_config.xAxis.minVal = m_panStartXMin + shift;
-            m_config.xAxis.maxVal = m_panStartXMax + shift;
+            xAxis.minVal = m_panStartXMin + shift;
+            xAxis.maxVal = m_panStartXMax + shift;
+        }
+        if (m_dragPaneIndex == 0) {
+            m_config.xAxis = xAxis;
         }
 
         auto &yAxis = m_config.panes[m_dragPaneIndex].yAxis;
@@ -725,17 +750,23 @@ void PlotCanvasWidget::mouseReleaseEvent(QMouseEvent *event) {
         const QRectF sel = QRectF(m_dragStartPos, event->position()).normalized();
         const QRectF &pr = m_lastLayout.paneRects.at(m_dragPaneIndex);
         if (sel.width() >= 10.0 && sel.height() >= 10.0) {
-            const double xA = m_lastLayout.screenToDataX(std::max(sel.left(), pr.left()), pr);
-            const double xB = m_lastLayout.screenToDataX(std::min(sel.right(), pr.right()), pr);
+            const double xA =
+                m_lastLayout.screenToDataX(std::max(sel.left(), pr.left()), pr, m_dragPaneIndex);
+            const double xB =
+                m_lastLayout.screenToDataX(std::min(sel.right(), pr.right()), pr, m_dragPaneIndex);
             const double yTop =
                 m_lastLayout.screenToDataY(std::max(sel.top(), pr.top()), m_dragPaneIndex);
             const double yBot =
                 m_lastLayout.screenToDataY(std::min(sel.bottom(), pr.bottom()), m_dragPaneIndex);
 
             if (xB > xA && yTop > yBot) {
-                m_config.xAxis.autoRange = false;
-                m_config.xAxis.minVal = xA;
-                m_config.xAxis.maxVal = xB;
+                auto &xAxis = m_config.mutableXAxis(m_dragPaneIndex);
+                xAxis.autoRange = false;
+                xAxis.minVal = xA;
+                xAxis.maxVal = xB;
+                if (m_dragPaneIndex == 0) {
+                    m_config.xAxis = xAxis;
+                }
 
                 auto &yAxis = m_config.panes[m_dragPaneIndex].yAxis;
                 yAxis.autoRange = false;

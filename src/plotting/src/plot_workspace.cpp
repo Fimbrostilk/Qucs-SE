@@ -397,7 +397,7 @@ QWidget *PlotWorkspace::buildSidebar() {
     metaForm->addRow(tr("Pane Title:"), m_paneTitleEdit);
 
     m_tabAnalysisCombo = new QComboBox(axesGroup);
-    m_tabAnalysisCombo->setToolTip(tr("Base simulation analysis for this plot tab"));
+    m_tabAnalysisCombo->setToolTip(tr("Base simulation analysis for the active pane"));
     connect(m_tabAnalysisCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
             &PlotWorkspace::onTabSourceAnalysisChanged);
     metaForm->addRow(tr("Source:"), m_tabAnalysisCombo);
@@ -693,8 +693,9 @@ QString PlotWorkspace::qualifyVectorForCanvas(const QString &vectorName,
     if (!canvas || !vecPlot) {
         return vectorName;
     }
-    const QString tabSrc = canvas->figureConfig().sourcePlotName;
-    if (tabSrc.isEmpty() || vecPlot->plotName.compare(tabSrc, Qt::CaseInsensitive) == 0) {
+    const int p = canvas->activePaneIndex();
+    const QString paneSrc = canvas->figureConfig().effectiveSourcePlotName(p);
+    if (paneSrc.isEmpty() || vecPlot->plotName.compare(paneSrc, Qt::CaseInsensitive) == 0) {
         return vectorName;
     }
     const QString alias = analysisAliasForPlot(*vecPlot);
@@ -716,7 +717,9 @@ bool PlotWorkspace::probeNet(const QString &netName) {
 
     const QString vecExpr = QStringLiteral("v(%1)").arg(netName.trimmed());
     auto &cfg = canvas->mutableFigureConfig();
-    const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+    const auto *srcPlot = findPlotByName(cfg.effectiveSourcePlotName(p));
     if (!srcPlot) {
         srcPlot = selectedAnalysisPlot();
     }
@@ -727,8 +730,6 @@ bool PlotWorkspace::probeNet(const QString &netName) {
         return false;
     }
 
-    const int p = std::clamp(canvas->activePaneIndex(), 0,
-                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
     if (cfg.panes.isEmpty()) {
         cfg.panes.push_back(PlotPaneConfig{});
     }
@@ -754,7 +755,8 @@ bool PlotWorkspace::probeCurrent(const QString &designator) {
     }
 
     const QString curExpr = QStringLiteral("i(%1)").arg(designator.trimmed().toLower());
-    const auto *srcPlot = findPlotByName(canvas->figureConfig().sourcePlotName);
+    const int p = canvas->activePaneIndex();
+    const auto *srcPlot = findPlotByName(canvas->figureConfig().effectiveSourcePlotName(p));
     if (!srcPlot) {
         srcPlot = selectedAnalysisPlot();
     }
@@ -824,8 +826,18 @@ void PlotWorkspace::onAddStackedPane() {
         return;
     }
     auto &cfg = canvas->mutableFigureConfig();
+    const auto *selPlot = selectedAnalysisPlot();
     PlotPaneConfig pane;
     pane.title = tr("Pane %1").arg(cfg.panes.size() + 1);
+    pane.sourcePlotName = selPlot ? selPlot->plotName : cfg.sourcePlotName;
+    if (selPlot && !selPlot->vectors.isEmpty()) {
+        pane.xAxis.label = selPlot->vectors.first().name;
+        pane.xAxis.unit = SiFormatter::inferUnitFromType(selPlot->vectors.first().type);
+    } else {
+        pane.xAxis = cfg.effectiveXAxis(0);
+        pane.xAxis.autoRange = true;
+    }
+    pane.hasCustomXAxis = true;
     pane.yAxis.label = tr("Signal");
     cfg.panes.push_back(std::move(pane));
     canvas->reevaluate();
@@ -1011,13 +1023,14 @@ void PlotWorkspace::addTraceExpression(const QString &rawExpr) {
     }
     const int p = std::clamp(canvas->activePaneIndex(), 0, static_cast<int>(cfg.panes.size()) - 1);
 
-    const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    const auto *srcPlot = findPlotByName(cfg.effectiveSourcePlotName(p));
     if (!srcPlot && !m_dataset.plots.isEmpty()) {
         srcPlot = &m_dataset.plots.first();
     }
     if (srcPlot) {
         const auto check = ExpressionEngine::evaluate(
-            *srcPlot, expr, cfg.xExpression, &m_dataset, &m_calcContext.variablesByLowerName);
+            *srcPlot, expr, cfg.effectiveXExpression(p), &m_dataset,
+            &m_calcContext.variablesByLowerName);
         if (!check.valid) {
             QMessageBox::warning(this, tr("Invalid Expression"), check.error);
             return;
@@ -1137,13 +1150,14 @@ void PlotWorkspace::syncAxisRangeEdits(const PlotCanvasWidget *canvas) {
     const int p = std::clamp(canvas->activePaneIndex(), 0,
                              std::max(0, static_cast<int>(cfg.panes.size()) - 1));
 
-    m_xAutoCheck->setChecked(cfg.xAxis.autoRange);
-    const double xMin = cfg.xAxis.autoRange ? lay.xMin : cfg.xAxis.minVal;
-    const double xMax = cfg.xAxis.autoRange ? lay.xMax : cfg.xAxis.maxVal;
+    const auto &xAx = cfg.effectiveXAxis(p);
+    m_xAutoCheck->setChecked(xAx.autoRange);
+    const double xMin = xAx.autoRange ? lay.xMinForPane(p) : xAx.minVal;
+    const double xMax = xAx.autoRange ? lay.xMaxForPane(p) : xAx.maxVal;
     m_xMinEdit->setText(formatAxisEditValue(xMin));
     m_xMaxEdit->setText(formatAxisEditValue(xMax));
-    m_xMinEdit->setEnabled(!cfg.xAxis.autoRange);
-    m_xMaxEdit->setEnabled(!cfg.xAxis.autoRange);
+    m_xMinEdit->setEnabled(!xAx.autoRange);
+    m_xMaxEdit->setEnabled(!xAx.autoRange);
 
     if (p >= 0 && p < cfg.panes.size()) {
         const auto &yAx = cfg.panes.at(p).yAxis;
@@ -1256,13 +1270,14 @@ void PlotWorkspace::onTraceMetaEdited() {
         return;
     }
 
-    const auto *srcPlot = findPlotByName(cfg.sourcePlotName);
+    const auto *srcPlot = findPlotByName(cfg.effectiveSourcePlotName(p));
     if (!srcPlot && !m_dataset.plots.isEmpty()) {
         srcPlot = &m_dataset.plots.first();
     }
     if (srcPlot && newExpr != trace.expression) {
         const auto check = ExpressionEngine::evaluate(
-            *srcPlot, newExpr, cfg.xExpression, &m_dataset, &m_calcContext.variablesByLowerName);
+            *srcPlot, newExpr, cfg.effectiveXExpression(p), &m_dataset,
+            &m_calcContext.variablesByLowerName);
         if (!check.valid) {
             QMessageBox::warning(this, tr("Invalid Expression"), check.error);
             m_syncingUi = true;
@@ -1322,24 +1337,32 @@ void PlotWorkspace::onFigureMetaEdited() {
     const QString newXLabel = m_xLabelEdit->text().trimmed();
     const QString newYLabel = m_yLabelEdit->text().trimmed();
 
-    const bool xExprChanged = (cfg.xExpression != newXExpr);
     cfg.title = newTitle.isEmpty() ? tr("Plot") : newTitle;
-    cfg.xExpression = newXExpr;
-    cfg.xAxis.label = newXLabel;
-    if (xExprChanged) {
-        cfg.xAxis.unit.clear();
-        if (cfg.xAxis.label.isEmpty() && !newXExpr.isEmpty()) {
-            cfg.xAxis.label = newXExpr;
-        }
-    }
+    bool xExprChanged = false;
     if (p >= 0 && p < cfg.panes.size()) {
-        cfg.panes[p].yAxis.label = newYLabel;
+        auto &pane = cfg.panes[p];
+        auto &xAx = cfg.mutableXAxis(p);
+        xExprChanged = (pane.xExpression != newXExpr);
+        pane.xExpression = newXExpr;
+        xAx.label = newXLabel;
+        if (xExprChanged) {
+            xAx.unit.clear();
+            xAx.autoRange = true;
+            if (xAx.label.isEmpty() && !newXExpr.isEmpty()) {
+                xAx.label = newXExpr;
+            }
+        }
+        pane.yAxis.label = newYLabel;
+        if (p == 0) {
+            cfg.xExpression = pane.xExpression;
+            cfg.xAxis = xAx;
+        }
         if (cfg.panes.size() == 1) {
-            cfg.panes[p].title = cfg.title;
+            pane.title = cfg.title;
             m_syncingUi = true;
-            m_paneTitleEdit->setText(cfg.panes[p].title);
+            m_paneTitleEdit->setText(pane.title);
             if (p < m_paneSelectorCombo->count()) {
-                m_paneSelectorCombo->setItemText(p, cfg.panes[p].title);
+                m_paneSelectorCombo->setItemText(p, pane.title);
             }
             m_syncingUi = false;
         }
@@ -1401,13 +1424,29 @@ void PlotWorkspace::onTabSourceAnalysisChanged(int index) {
     }
     const QString plotName = m_tabAnalysisCombo->itemData(index).toString();
     auto &cfg = canvas->mutableFigureConfig();
-    cfg.sourcePlotName = plotName;
-    const auto *src = findPlotByName(plotName);
-    if (src && cfg.xExpression.isEmpty() && !src->vectors.isEmpty()) {
-        cfg.xAxis.label = src->vectors.first().name;
-        cfg.xAxis.unit = SiFormatter::inferUnitFromType(src->vectors.first().type);
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+    if (p < 0 || p >= cfg.panes.size()) {
+        return;
     }
-    canvas->setSourcePlot(src);
+
+    auto &pane = cfg.panes[p];
+    pane.sourcePlotName = plotName;
+    auto &xAx = cfg.mutableXAxis(p);
+    xAx.autoRange = true;
+    pane.yAxis.autoRange = true;
+    const auto *src = findPlotByName(plotName);
+    if (src && pane.xExpression.isEmpty() && !src->vectors.isEmpty()) {
+        xAx.label = src->vectors.first().name;
+        xAx.unit = SiFormatter::inferUnitFromType(src->vectors.first().type);
+    }
+    if (p == 0) {
+        cfg.sourcePlotName = plotName;
+        cfg.xAxis = xAx;
+        canvas->setSourcePlot(src);
+    } else {
+        canvas->reevaluate();
+    }
     syncSidebarFromActiveCanvas();
 }
 
@@ -1420,17 +1459,30 @@ void PlotWorkspace::onAxisSettingsEdited() {
         return;
     }
     auto &cfg = canvas->mutableFigureConfig();
-    const int p = canvas->activePaneIndex();
-    cfg.xAxis.logScale = m_logXCheck->isChecked();
-    cfg.xAxis.showMajorGrid = m_majorGridCheck->isChecked();
-    cfg.xAxis.showMinorGrid = m_minorGridCheck->isChecked();
-    if (p >= 0 && p < cfg.panes.size()) {
-        cfg.panes[p].yAxis.logScale = m_logYCheck->isChecked();
-        cfg.panes[p].yAxis.showMajorGrid = m_majorGridCheck->isChecked();
-        cfg.panes[p].yAxis.showMinorGrid = m_minorGridCheck->isChecked();
-        cfg.panes[p].showLegend = m_legendCheck->isChecked();
+    const int p = std::clamp(canvas->activePaneIndex(), 0,
+                             std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+    if (p < 0 || p >= cfg.panes.size()) {
+        return;
     }
-    canvas->autoscaleAll();
+    auto &xAx = cfg.mutableXAxis(p);
+    const bool logChanged = (xAx.logScale != m_logXCheck->isChecked()) ||
+                            (cfg.panes[p].yAxis.logScale != m_logYCheck->isChecked());
+    xAx.logScale = m_logXCheck->isChecked();
+    xAx.showMajorGrid = m_majorGridCheck->isChecked();
+    xAx.showMinorGrid = m_minorGridCheck->isChecked();
+    cfg.panes[p].yAxis.logScale = m_logYCheck->isChecked();
+    cfg.panes[p].yAxis.showMajorGrid = m_majorGridCheck->isChecked();
+    cfg.panes[p].yAxis.showMinorGrid = m_minorGridCheck->isChecked();
+    cfg.panes[p].showLegend = m_legendCheck->isChecked();
+    if (logChanged) {
+        xAx.autoRange = true;
+        cfg.panes[p].yAxis.autoRange = true;
+    }
+    if (p == 0) {
+        cfg.xAxis = xAx;
+    }
+    canvas->update();
+    syncAxisRangeEdits(canvas);
 }
 
 void PlotWorkspace::onAxisRangesEdited() {
@@ -1444,35 +1496,40 @@ void PlotWorkspace::onAxisRangesEdited() {
     auto &cfg = canvas->mutableFigureConfig();
     const int p = std::clamp(canvas->activePaneIndex(), 0,
                              std::max(0, static_cast<int>(cfg.panes.size()) - 1));
+    if (p < 0 || p >= cfg.panes.size()) {
+        return;
+    }
 
+    auto &xAx = cfg.mutableXAxis(p);
     const bool xAuto = m_xAutoCheck->isChecked();
-    cfg.xAxis.autoRange = xAuto;
+    xAx.autoRange = xAuto;
     m_xMinEdit->setEnabled(!xAuto);
     m_xMaxEdit->setEnabled(!xAuto);
     if (!xAuto) {
-        double lo = cfg.xAxis.minVal;
-        double hi = cfg.xAxis.maxVal;
+        double lo = xAx.minVal;
+        double hi = xAx.maxVal;
         if (parseAxisNumber(m_xMinEdit->text(), lo) && parseAxisNumber(m_xMaxEdit->text(), hi) &&
             hi > lo) {
-            cfg.xAxis.minVal = lo;
-            cfg.xAxis.maxVal = hi;
+            xAx.minVal = lo;
+            xAx.maxVal = hi;
         }
     }
+    if (p == 0) {
+        cfg.xAxis = xAx;
+    }
 
-    if (p >= 0 && p < cfg.panes.size()) {
-        auto &yAx = cfg.panes[p].yAxis;
-        const bool yAuto = m_yAutoCheck->isChecked();
-        yAx.autoRange = yAuto;
-        m_yMinEdit->setEnabled(!yAuto);
-        m_yMaxEdit->setEnabled(!yAuto);
-        if (!yAuto) {
-            double lo = yAx.minVal;
-            double hi = yAx.maxVal;
-            if (parseAxisNumber(m_yMinEdit->text(), lo) &&
-                parseAxisNumber(m_yMaxEdit->text(), hi) && hi > lo) {
-                yAx.minVal = lo;
-                yAx.maxVal = hi;
-            }
+    auto &yAx = cfg.panes[p].yAxis;
+    const bool yAuto = m_yAutoCheck->isChecked();
+    yAx.autoRange = yAuto;
+    m_yMinEdit->setEnabled(!yAuto);
+    m_yMaxEdit->setEnabled(!yAuto);
+    if (!yAuto) {
+        double lo = yAx.minVal;
+        double hi = yAx.maxVal;
+        if (parseAxisNumber(m_yMinEdit->text(), lo) &&
+            parseAxisNumber(m_yMaxEdit->text(), hi) && hi > lo) {
+            yAx.minVal = lo;
+            yAx.maxVal = hi;
         }
     }
     canvas->update();
@@ -1511,13 +1568,6 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
         std::max(0, m_presetCombo->findData(static_cast<int>(cfg.themePreset))));
 
     m_figureTitleEdit->setText(cfg.title);
-    m_xExprEdit->setText(cfg.xExpression);
-    m_xLabelEdit->setText(cfg.xAxis.label);
-
-    const int tabSrcIdx = m_tabAnalysisCombo->findData(cfg.sourcePlotName);
-    if (tabSrcIdx >= 0) {
-        m_tabAnalysisCombo->setCurrentIndex(tabSrcIdx);
-    }
 
     for (int p = 0; p < cfg.panes.size(); ++p) {
         const QString title =
@@ -1530,8 +1580,18 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
 
     if (activePane >= 0 && activePane < cfg.panes.size()) {
         const auto &pane = cfg.panes.at(activePane);
+        const auto &xAx = cfg.effectiveXAxis(activePane);
         m_paneTitleEdit->setText(pane.title);
+        m_xExprEdit->setText(cfg.effectiveXExpression(activePane));
+        m_xLabelEdit->setText(xAx.label);
         m_yLabelEdit->setText(pane.yAxis.label);
+
+        const int paneSrcIdx =
+            m_tabAnalysisCombo->findData(cfg.effectiveSourcePlotName(activePane));
+        if (paneSrcIdx >= 0) {
+            m_tabAnalysisCombo->setCurrentIndex(paneSrcIdx);
+        }
+
         for (const auto &tr : pane.traces) {
             auto *item = new QListWidgetItem(tr.displayLabel(), m_tracesList);
             item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
@@ -1547,7 +1607,7 @@ void PlotWorkspace::syncSidebarFromActiveCanvas() {
             m_traceLabelEdit->clear();
         }
 
-        m_logXCheck->setChecked(cfg.xAxis.logScale);
+        m_logXCheck->setChecked(xAx.logScale);
         m_logYCheck->setChecked(pane.yAxis.logScale);
         m_majorGridCheck->setChecked(pane.yAxis.showMajorGrid);
         m_minorGridCheck->setChecked(pane.yAxis.showMinorGrid);
