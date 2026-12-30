@@ -820,6 +820,7 @@ void MainWindow::setupMenusAndToolbars() {
     // Main Toolbar (modular sections toggleable from View -> Main Toolbar)
     m_mainToolbar = addToolBar(tr("Main"));
     m_mainToolbar->setObjectName(QStringLiteral("MainToolBar"));
+    m_mainToolbar->setIconSize(QSize(24, 20));
 
     m_engineCombo = new QComboBox(m_mainToolbar);
     m_engineCombo->setToolTip(tr("Select the simulation engine for the active schematic"));

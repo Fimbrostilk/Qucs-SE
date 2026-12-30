@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QIconEngine>
 #include <QPainter>
+#include <QPainterPath>
 #include <QProxyStyle>
 #include <QStyle>
 #include <QStyleFactory>
@@ -215,7 +216,12 @@ public:
     QString key() const override { return QStringLiteral("qucsse-font-glyph"); }
 
     QList<QSize> availableSizes(QIcon::Mode, QIcon::State) override {
-        return {QSize(16, 16), QSize(22, 22), QSize(24, 24), QSize(32, 32), QSize(48, 48)};
+        return {QSize(16, 16), QSize(20, 20), QSize(22, 22), QSize(24, 20), QSize(24, 24),
+                QSize(32, 32), QSize(48, 48)};
+    }
+
+    QSize actualSize(const QSize &size, QIcon::Mode, QIcon::State) override {
+        return size.isValid() && !size.isEmpty() ? size : QSize(24, 24);
     }
 
     QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override {
@@ -297,16 +303,45 @@ public:
         painter->setRenderHint(QPainter::Antialiasing, true);
         painter->setRenderHint(QPainter::TextAntialiasing, true);
 
-        const int dim = std::min(rect.width(), rect.height());
-        const int pixelSize = std::max(10, qRound(dim * 0.82));
-        drawFont.setPixelSize(pixelSize);
-        drawFont.setBold(false);
-        drawFont.setItalic(false);
+        const qreal dim = static_cast<qreal>(std::min(rect.width(), rect.height()));
+        const qreal basePx = std::max(9.0, dim * 0.76);
+        const qreal maxW = rect.width() * 0.84;
+        const qreal maxH = rect.height() * 0.84;
+
+        constexpr qreal kRefPx = 64.0;
+        QFont refFont = drawFont;
+        refFont.setPixelSize(qRound(kRefPx));
+        refFont.setBold(false);
+        refFont.setItalic(false);
+        refFont.setHintingPreference(QFont::PreferNoHinting);
+
+        QPainterPath path;
+        path.addText(QPointF(0.0, 0.0), refFont, glyphText);
+        const QRectF bounds = path.boundingRect();
 
         const QPalette pal = QApplication::palette();
-        painter->setFont(drawFont);
-        painter->setPen(iconColorForMode(mode, pal));
-        painter->drawText(rect, Qt::AlignCenter, glyphText);
+        const QColor color = iconColorForMode(mode, pal);
+
+        if (!bounds.isEmpty() && bounds.width() > 0.0 && bounds.height() > 0.0) {
+            const qreal nominalScale = basePx / kRefPx;
+            const qreal fitScale = std::min(maxW / bounds.width(), maxH / bounds.height());
+            const qreal scale = std::min(nominalScale, fitScale);
+
+            const QPointF targetCenter = QRectF(rect).center();
+            painter->translate(targetCenter);
+            painter->scale(scale, scale);
+            painter->translate(-bounds.center());
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(color);
+            painter->drawPath(path);
+        } else {
+            drawFont.setPixelSize(std::max(10, qRound(basePx)));
+            drawFont.setBold(false);
+            drawFont.setItalic(false);
+            painter->setFont(drawFont);
+            painter->setPen(color);
+            painter->drawText(rect, Qt::AlignCenter, glyphText);
+        }
         painter->restore();
     }
 
@@ -452,6 +487,7 @@ QString buildThemeStyleSheet(const QPalette &pal, bool isDark) {
                "QMenu::separator { height: 1px; background: %3; margin: 4px 6px; }"
                "QToolBar { background-color: %4; border-bottom: 1px solid %3; spacing: 3px; padding: 2px; }"
                "QToolButton { border-radius: 3px; padding: 3px; }"
+               "QToolBar#MainToolBar QToolButton { padding: 4px 6px; min-width: 24px; }"
                "QToolButton:hover { background-color: %8; }"
                "QToolButton:checked { background-color: %6; color: %7; }"
                "QPushButton {"
