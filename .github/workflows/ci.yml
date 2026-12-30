@@ -25,7 +25,6 @@ jobs:
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"
-          modules: "qtsvg"
 
       - name: Configure
         run: cmake --preset portable-qt6 -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
@@ -73,7 +72,6 @@ jobs:
           host: "windows"
           target: "desktop"
           arch: "win64_msvc2022_64"
-          modules: "qtsvg"
 
       - name: Set up MSVC developer environment
         uses: ilammy/msvc-dev-cmd@v1

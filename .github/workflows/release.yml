@@ -50,7 +50,6 @@ jobs:
           host: "linux"
           target: "desktop"
           arch: "linux_gcc_64"
-          modules: "qtsvg"
 
       - name: Configure & Build (Release)
         run: |
@@ -159,7 +158,6 @@ jobs:
           host: "windows"
           target: "desktop"
           arch: "win64_msvc2022_64"
-          modules: "qtsvg"
 
       - name: Set up MSVC developer environment
         uses: ilammy/msvc-dev-cmd@v1
